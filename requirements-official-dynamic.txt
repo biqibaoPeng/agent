@@ -1,0 +1,13 @@
+# Isolated reproduction environment for the authors' public implementation.
+# Keep this separate from the production API dependencies.
+-r third_party/official_dynamic/requirements.txt
+# Versions used for the paired run. Install the CUDA wheel first on GPU hosts.
+anthropic==0.40.0
+torch==2.11.0
+transformers==5.27.1
+tokenizers==0.23.3
+sentence-transformers==6.3.0
+huggingface-hub==2.8.0
+safetensors==0.8.0
+accelerate==1.16.0
+scikit-learn==1.9.1

@@ -338,6 +338,7 @@ class AgentOrchestrator:
         model: str = "claude-3-5-sonnet-20241022",
         skill_manager: Optional[Any] = None,
         client: ModelClient | None = None,
+        intent_strategy: str = "static",
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -347,7 +348,11 @@ class AgentOrchestrator:
         )
 
         self._intent_recognizer = IntentRecognizer(
-            api_key=api_key, base_url=base_url, model=model, client=client
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+            client=client,
+            intent_strategy=intent_strategy,
         )
         self._skill_manager = skill_manager
 

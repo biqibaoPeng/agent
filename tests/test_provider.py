@@ -50,8 +50,12 @@ class Provider:
         if isinstance(prompt, list):
             assert prompt[0]["type"] == "tool_result"
             blocks = text("查询结果 " + prompt[0]["content"])
+        elif "You name customer support intents" in prompt:
+            blocks = text('{"billing":"payment_support"}')
         elif "客服意图分析专家" in prompt:
             category = "query" if "工单" in prompt else "billing"
+            if "payment_support" in prompt:
+                category = "billing_payment_support"
             blocks = text(
                 json.dumps(
                     {
@@ -176,6 +180,40 @@ async def test_live_pipeline_includes_skill_history_and_rag(live):
         )
     ).json()
     assert report["judge"] == "llm" and report["pass_rate"] == 1
+
+
+async def test_refinement_in_chat_and_isolated_evaluator(tmp_path, monkeypatch, local_embeddings):
+    monkeypatch.setattr("core.settings.dotenv_values", lambda _: {})
+    monkeypatch.setenv("ECHOMIND_INTENT_STRATEGY", "dynamic")
+    assert Settings.from_env().intent_strategy == "dynamic"
+    provider = Provider()
+    transport = httpx.MockTransport(provider)
+    http = httpx.AsyncClient(transport=transport, trust_env=False)
+    settings = live_settings(tmp_path).model_copy(update={"intent_strategy": "dynamic"})
+    async with AsyncAnthropic(
+        api_key="test", base_url="https://mock.invalid", http_client=http, max_retries=0
+    ) as client:
+        async with session(settings, client) as (api, runtime):
+            message = "我想申请退款"
+            response = await api.post("/chat", headers=token(OWNER), json={"message": message})
+            data = response.json()
+            assert data["intent"] == data["agent_type"] == "billing"
+            assert data["entities"]["order_id"] == ["123"] and not data["degraded"]
+            evaluation = await api.post(
+                "/eval/run",
+                headers=token(ADMIN),
+                json={
+                    "intent_cases": [{"message": message, "expected_intent": "billing"}],
+                    "dialog_cases": [],
+                },
+            )
+            assert evaluation.json()["pass_rate"] == 1
+            calls = [op["messages"][0]["content"] for op in provider.calls]
+            assert sum("You name customer support intents" in prompt for prompt in calls) == 2
+            assert (
+                sum("客服意图分析专家" in p and "billing_payment_support" in p for p in calls) == 2
+            )
+            assert runtime.chat.pipeline.orch.recognizer.dynamic_stats["refinement_successes"] == 1
 
 
 async def test_service_failure_registers_real_ticket(live):

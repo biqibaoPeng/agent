@@ -1,6 +1,10 @@
 line-length = 100
 target-version = "py311"
-extend-exclude = [".venv*", "data", "logs"]
+extend-exclude = [".venv*", "data", "logs", "third_party/official_dynamic"]
 
 [lint]
 extend-select = ["I"]
+
+[lint.isort]
+# Keep the same import order with or without the optional source checkout.
+known-third-party = ["third_party"]

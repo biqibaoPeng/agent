@@ -4,6 +4,7 @@ FineEC-10 is an external English e-commerce benchmark. Its ten labels are
 mapped to EchoMind's coarser support intents for an engineering regression.
 The result is a project-side transfer score, not the official benchmark score.
 """
+
 import argparse
 import asyncio
 import json
@@ -26,8 +27,11 @@ FINEEC_LABELS = {
 }
 
 
-def macro_f1(expected: list[str], predicted: list[str]) -> float:
-    labels = sorted(set(expected) | set(predicted))
+def macro_f1(
+    expected: list[str], predicted: list[str], *, labels: list[str] | None = None
+) -> float:
+    if labels is None:
+        labels = sorted(set(expected) | set(predicted))
     scores = []
     for label in labels:
         tp = sum(a == b == label for a, b in zip(expected, predicted, strict=True))
@@ -38,7 +42,9 @@ def macro_f1(expected: list[str], predicted: list[str]) -> float:
 
 
 async def evaluate_fineec(path: Path) -> dict:
-    rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line.strip()]
+    rows = [
+        json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line.strip()
+    ]
     recognizer = IntentRecognizer("")
     predicted = [(await recognizer.recognize(row["text"])).intent.value for row in rows]
     expected = [FINEEC_LABELS[row["label"]].value for row in rows]

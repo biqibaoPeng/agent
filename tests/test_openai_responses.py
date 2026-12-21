@@ -12,6 +12,7 @@ from conftest import session
 from pydantic import ValidationError
 from responses_gateway import function_output, gateway, text_output
 
+from core.intent_recognizer import IntentCategory, IntentRecognizer
 from core.llm_utils import extract_text_content
 from core.openai_responses import OpenAIResponsesClient, ResponsesError
 from core.settings import Settings
@@ -258,6 +259,37 @@ async def test_probe_contacts_only_the_gateway(monkeypatch):
         with pytest.raises(ResponsesError, match="503"):
             await verify(probe=True)
         assert len(stub.calls) == 2
+
+
+async def test_dynamic_intent_via_responses_round_trips_aliases():
+    calls = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        reply = (
+            {"query": "package_status"}
+            if len(calls) == 1
+            else {"intent": "query_package_status", "confidence": 0.98}
+        )
+        return httpx.Response(
+            200, json={"status": "completed", "output": text_output(json.dumps(reply))}
+        )
+
+    client = message_client(handler)
+    try:
+        rec = IntentRecognizer("", model=MODEL, client=client, intent_strategy="dynamic")
+        message = "我的包裹现在到哪里了？"
+        result = await rec.recognize(message)
+        assert result.intent is IntentCategory.QUERY and not result.provider_failed
+        assert rec.dynamic_stats["refinement_successes"] == 1
+        assert client.requests == client.completed == len(calls) == 2
+        assert all(call["model"] == MODEL and call["store"] is False for call in calls)
+        refine, classify = [call["input"][0]["content"] for call in calls]
+        assert message not in refine and message in classify
+        assert "query_package_status" in classify
+    finally:
+        await client.close()
 
 
 async def test_nonstream_response_and_cancellation():

@@ -260,7 +260,11 @@ class Runtime:
             runtime.tickets = await asyncio.to_thread(TicketStore, root / "tickets.sqlite3")
             runtime.tools = MCPToolManager(**config)
             runtime.tools.register(knowledge_tool(runtime.kb))
-            orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
+            orch = AgentOrchestrator(
+                **config,
+                skill_manager=runtime.skills,
+                intent_strategy=settings.intent_strategy,
+            )
             runtime.monitor = PerformanceMonitor(
                 orch,
                 runtime.tools,
@@ -281,7 +285,11 @@ class Runtime:
 
     def evaluator(self):
         # Evaluation uses separate agent stats and caches, with read-only access to the same knowledge.
-        orch = AgentOrchestrator(**self.config, skill_manager=self.skills)
+        orch = AgentOrchestrator(
+            **self.config,
+            skill_manager=self.skills,
+            intent_strategy=self.settings.intent_strategy,
+        )
         tools = MCPToolManager(**self.config)
         tools.register(knowledge_tool(self.kb))
         return EndToEndEvaluator(
