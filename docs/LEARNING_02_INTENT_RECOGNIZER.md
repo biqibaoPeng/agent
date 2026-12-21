@@ -1,6 +1,6 @@
 # EchoMind 第二讲 · 跟着一句追问读懂 IntentRecognizer
 
-[上一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [打开意图识别源码](../core/intent_recognizer.py#L166) · [对照回归测试](../tests/test_intent_recognizer.py#L43)
+[上一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [打开意图识别源码](../core/intent_recognizer.py#L180) · [对照回归测试](../tests/test_intent_recognizer.py#L60) · [意图识别三组实测](INTENT_DYNAMIC_EVALUATION.md)
 
 用户先说“申请退款”，接着问“那多久能到账？”。第二句没有“退款”两个字，为什么请求仍然进了 `BillingAgent`？如果接下来问“那配送要多久？”，系统又是在哪一行换了话题？
 
@@ -59,7 +59,7 @@ if priority is None:
     req.context = ctx.to_prompt_text()
 ~~~
 
-[第二处](../core/intent_recognizer.py#L185) 在 `recognize` 内部，缓存未命中才执行。这里的 `priority` 决定本轮的正式分类结果。两处使用同一套本地规则，前一处没有把分类结果写进 `req.intent`，也没有调用大模型。这样独立运行识别器或评测器时也能得到同样的优先级判断。
+[第二处](../core/intent_recognizer.py#L199) 在 `recognize` 内部，缓存未命中才执行。这里的 `priority` 决定本轮的正式分类结果。两处使用同一套本地规则，前一处没有把分类结果写进 `req.intent`，也没有调用大模型。这样独立运行识别器或评测器时也能得到同样的优先级判断。
 
 `history` 保留最近 **6 条消息**，一次完整问答通常占两条。识别器和追问辅助函数只看其中最后 **3 条消息**。`context` 是给回答阶段使用的格式化记忆，可以包括摘要、相关历史和用户画像。分类入口只接收 `message` 和 `history`。
 
@@ -85,11 +85,11 @@ req.trace.append("intent")
 | `provider_failed` | 本次模型分类是否失败，随后并入 `degraded`。 |
 | `latency_ms`、`reasoning` | 分类阶段耗时和模型返回的简短说明。HTTP 的 `latency_ms` 由 `ChatService.answer` 单独计时，`reasoning` 不进入 `ChatResponse`。 |
 
-[`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L382) 只在 `req.intent is None` 时自行补做识别。正常的 `/chat` 路径已经由 `Pipeline` 填好意图，所以不会再次调用分类模型。
+[`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L387) 只在 `req.intent is None` 时自行补做识别。正常的 `/chat` 路径已经由 `Pipeline` 填好意图，所以不会再次调用分类模型。
 
 ## 3. recognize 的第一步是查缓存
 
-打开 [`recognize` 第 176–181 行](../core/intent_recognizer.py#L176)，再看 [`_cache_key`](../core/intent_recognizer.py#L504)。
+打开 [`recognize` 第 190–195 行](../core/intent_recognizer.py#L190)，再看 [`_cache_key`](../core/intent_recognizer.py#L706)。
 
 ~~~python
 key = self._cache_key(message, history)
@@ -115,7 +115,7 @@ self.cache_misses += 1
 
 ## 4. 先判断工单与转人工的优先级
 
-看 [`priority_intent` 第 150–164 行](../core/intent_recognizer.py#L150)。按表格自上而下判断，第一条命中的分支立即返回。
+看 [`priority_intent` 第 164–178 行](../core/intent_recognizer.py#L164)。按表格自上而下判断，第一条命中的分支立即返回。
 
 | 顺序 | 命中条件 | 返回结果 | 例子 |
 |---|---|---|---|
@@ -124,13 +124,13 @@ self.cache_misses += 1
 | 3 | 仍包含“工单” | `QUERY` | 我的工单呢 |
 | 4 | 都没有命中 | `None` | 申请退款、你好 |
 
-优先规则命中后，分类分数直接取 `1.0`。优先查询强制使用 `LOW`，所以“查询转人工的紧急工单”虽然有“紧急”和“转人工”，仍会进入 [`_ticket_query`](../agents/agent_orchestrator.py#L427)。查不到合适的编号时会请用户补充，查询分支不创建新工单。
+优先规则命中后，分类分数直接取 `1.0`。优先查询强制使用 `LOW`，所以“查询转人工的紧急工单”虽然有“紧急”和“转人工”，仍会进入 [`_ticket_query`](../agents/agent_orchestrator.py#L432)。查不到合适的编号时会请用户补充，查询分支不创建新工单。
 
 **这里跳过的是意图模型和知识检索。** live 下的工单查询仍可能通过 [`ticket_status` 工具](../agents/agent_orchestrator.py#L207)让模型组织回答。工具调用失败时，后端会尝试直接查状态。明确转人工则可以直接进入建单流程。两条路径最后都可以写本轮记忆。
 
 ### 4.1 三个看似相近的词，后果不同
 
-[`_NEGATED`](../core/intent_recognizer.py#L93) 处理已列出的否定表达，[`_urgency`](../core/intent_recognizer.py#L491) 在匹配紧急词前也会去掉这些片段。
+[`_NEGATED`](../core/intent_recognizer.py#L93) 处理已列出的否定表达，[`_urgency`](../core/intent_recognizer.py#L693) 在匹配紧急词前也会去掉这些片段。
 
 | 消息 | demo 意图与紧急度 | 决定性条件 |
 |---|---|---|
@@ -144,11 +144,11 @@ self.cache_misses += 1
 
 ## 5. 普通消息怎样识别出主意图
 
-从 [`recognize` 第 193–210 行](../core/intent_recognizer.py#L193) 继续。源代码先处理规则和历史，再按条件等待模型，然后计算字符向量，最后融合。这里没有让三路并发竞争。第一讲里的 `asyncio.gather` 用于后续的多 Agent 并发回答，检索模块也会单独并发处理子查询。
+从 [`recognize` 第 207–230 行](../core/intent_recognizer.py#L207) 继续。源代码先处理规则和历史，再按条件等待模型，然后计算字符向量，最后融合。这里没有让三路并发竞争。第一讲里的 `asyncio.gather` 用于后续的多 Agent 并发回答，检索模块也会单独并发处理子查询。
 
 ### 5.1 规则先匹配哪个类别
 
-[`_pattern_recognize`](../core/intent_recognizer.py#L333) 先将文本转成小写，剔除工单编号和已知的否定表达，再按字典插入顺序逐类检查。
+[`_pattern_recognize`](../core/intent_recognizer.py#L450) 先将文本转成小写，剔除工单编号和已知的否定表达，再按字典插入顺序逐类检查。
 
 ~~~python
 for category, keywords in patterns.items():
@@ -158,7 +158,7 @@ for category, keywords in patterns.items():
 
 顺序是 `escalation → technical → billing → account → complaint → request → feedback → query`。都没命中才检查完整问候语，问候命中为 `0.95`，否则是 `other / 0.0`。
 
-拿“登录报错且重复扣款”做一次单步调试。扫描到技术类时，“报错”命中，函数立即返回 `technical`。账单词仍保留在用户原话中。[`_collaboration_targets`](../agents/agent_orchestrator.py#L508) 后面还会检查原话，所以最终两个 Agent 都能参与。这里要分清 **一个主意图** 与 **多个参与回答的 Agent**。
+拿“登录报错且重复扣款”做一次单步调试。扫描到技术类时，“报错”命中，函数立即返回 `technical`。账单词仍保留在用户原话中。[`_collaboration_targets`](../agents/agent_orchestrator.py#L513) 后面还会检查原话，所以最终两个 Agent 都能参与。这里要分清 **一个主意图** 与 **多个参与回答的 Agent**。
 
 ### 5.2 追问用两次上文，作用各不相同
 
@@ -215,7 +215,7 @@ result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3
 
 ### 5.3 模型分类与实体提取共用一次请求
 
-看 [`_llm_recognize`](../core/intent_recognizer.py#L242) 和 [`extract_text_content`](../core/llm_utils.py#L12)。当识别器配置了模型客户端，且普通消息没有命中缓存时，程序会抽取每个已配置类别的第一条模板，把最后三条历史和当前问题放进提示词，再要求模型返回 JSON。
+看 [`_llm_recognize`](../core/intent_recognizer.py#L262) 和 [`extract_text_content`](../core/llm_utils.py#L12)。当请求进入模型分支时，默认的 `static` 策略会抽取每个已配置类别的第一条模板，把最后三条历史和当前问题放进提示词，再要求模型返回 JSON。
 
 ~~~python
 resp = await self.client.messages.create(
@@ -226,7 +226,7 @@ resp = await self.client.messages.create(
 )
 ~~~
 
-代码提取文本块后尝试解析 JSON，并校验枚举和字段。下方示例对照 [模拟供应商测试](../tests/test_provider.py#L193)。
+代码提取文本块后尝试解析 JSON，并校验枚举和字段。下方示例对照 [模拟供应商测试](../tests/test_provider.py#L231)。
 
 ~~~json
 {
@@ -242,9 +242,11 @@ resp = await self.client.messages.create(
 
 这里的“一次调用”限于**意图分类和实体抽取**。同一条 live 对话还可能发生查询改写、重排和生成回答等模型调用。
 
+可选策略通过 `ECHOMIND_INTENT_STRATEGY` 切换。`retrieval` 使用[最相似的 20 个示例](../core/intent_recognizer.py#L356)，分类仍只发一次请求。`dynamic` 先把这些示例按类别分组，再多发一次请求生成[本次分类专用的名称](../core/intent_recognizer.py#L369)。例如临时名称 `billing_payment_support` 在投票前会映射回 `billing`。名称不合法时重用默认提示词，临时故障结果不写缓存。无模型的 demo 跳过这两步。可以对照[接入前后测评](INTENT_DYNAMIC_EVALUATION.md)和[聊天、评测隔离测试](../tests/test_provider.py#L185)。
+
 ### 5.4 字符向量如何工作
 
-[`_local_embedding`](../core/intent_recognizer.py#L473) 计算 256 维字符哈希向量，随后 [`_embedding_recognize`](../core/intent_recognizer.py#L316) 把它与本地模板做余弦相似度比较。这个步骤不访问 Chroma，也不需要远程向量接口。
+[`_local_embedding`](../core/intent_recognizer.py#L675) 计算 256 维字符哈希向量，随后 [`_embedding_recognize`](../core/intent_recognizer.py#L412) 把它与本地模板做余弦相似度比较。这个步骤不访问 Chroma，也不需要远程向量接口。
 
 以“申请退款”为例，先生成以下去重后的连续片段。
 
@@ -263,7 +265,7 @@ resp = await self.client.messages.create(
 
 ## 6. 动手计算一次投票
 
-打开 [`_vote_with_confidence`](../core/intent_recognizer.py#L430)。默认阈值 `0.5` 在 [构造函数](../core/intent_recognizer.py#L125) 设置。旧接口 `_vote` 只保留类别，主流程直接调用同时返回类别和分数的 `_vote_with_confidence`。
+打开 [`_vote_with_confidence`](../core/intent_recognizer.py#L632)。默认阈值 `0.5` 在 [构造函数](../core/intent_recognizer.py#L125) 设置。旧接口 `_vote` 只保留类别，主流程直接调用同时返回类别和分数的 `_vote_with_confidence`。
 
 ### 6.1 有效模型结果走按类别加权
 
@@ -312,7 +314,7 @@ if llm.get("failed"):
 
 需要结合三处代码回答这个问题。
 
-**第一处，识别器限制自动升级。** 普通分支加权或回退后，如果最终类别为 `ESCALATION`，代码会重新取本轮规则结论，见 [第 208–210 行](../core/intent_recognizer.py#L208)。
+**第一处，识别器限制自动升级。** 普通分支加权或回退后，如果最终类别为 `ESCALATION`，代码会重新取本轮规则结论，见 [第 229–230 行](../core/intent_recognizer.py#L229)。
 
 ~~~python
 if intent == IntentCategory.ESCALATION:
@@ -321,7 +323,7 @@ if intent == IntentCategory.ESCALATION:
 
 “我要投诉！”恰好是升级类的一条相似度模板，向量最高分为 `1.0`。本地关键词“投诉”命中 `complaint`，demo 最终得到 `complaint / medium / 0.85`。如果用户说“我要投诉，转人工！”，则在前面的优先级判断就会命中升级。
 
-**第二处，编排器产生升级建议。** [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L389) 会处理明确升级和紧急请求，也会检查回答建议、执行失败等情况。因此 `intent != escalation` 的请求仍可能产生 `escalated=True`。工单查询走独立的只读分支。
+**第二处，编排器产生升级建议。** [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L394) 会处理明确升级和紧急请求，也会检查回答建议、执行失败等情况。因此 `intent != escalation` 的请求仍可能产生 `escalated=True`。工单查询走独立的只读分支。
 
 **第三处，业务层检查并执行。** [`Pipeline.run`](../api/service.py#L88) 对用户明确拒绝人工、且升级原因不属于 `urgent` 或 `requested` 的情况撤销自动升级。最后由 [`ChatService._turn`](../api/service.py#L174) 调用 [`TicketStore.create`](../tools/tickets.py#L64)。数据库可以返回已有的活动工单号。`trace` 中的 `create_ticket` 表示调用了建单逻辑，并不保证新插入一行，更不代表已有人工坐席接听。
 
@@ -473,12 +475,12 @@ asyncio.run(main())
 
 | 测试位置 | 可以验证什么 |
 |---|---|
-| [缓存和分数](../tests/test_intent_recognizer.py#L7) | 相同输入命中，改变历史后重新分类，分数在合法区间 |
-| [追问、否定与工单号](../tests/test_intent_recognizer.py#L43) | 延续退款话题、切到配送、拒绝人工、工单编号含 401 |
+| [缓存和分数](../tests/test_intent_recognizer.py#L12) | 相同输入命中，改变历史后重新分类，分数在合法区间 |
+| [追问、否定与工单号](../tests/test_intent_recognizer.py#L60) | 延续退款话题、切到配送、拒绝人工、工单编号含 401 |
 | [异常输出不入缓存](../tests/test_resilience.py#L130) | 无效模型分数回退到规则，缓存保持为空 |
-| [分类和实体提取](../tests/test_provider.py#L193) | 识别器只调用一次模型，过滤不合法实体 |
-| [拒绝人工时生成失败](../tests/test_provider.py#L200) | 系统标记降级，没有误建工单 |
-| [长会话优先升级](../tests/test_provider.py#L217) | 多次紧急转人工复用工单，跳过模型和普通历史读取 |
+| [分类和实体提取](../tests/test_provider.py#L231) | 默认策略只调用一次模型，过滤不合法实体 |
+| [拒绝人工时生成失败](../tests/test_provider.py#L238) | 系统标记降级，没有误建工单 |
+| [长会话优先升级](../tests/test_provider.py#L255) | 多次紧急转人工复用工单，跳过模型和普通历史读取 |
 | [HTTP 退款追问和复合问题](../tests/test_api_models.py#L102) | 确认知识来源、Agent、响应与指标 |
 | [工单状态与隔离](../tests/test_api_models.py#L165) | 并发建单复用活动工单，查询不会额外建单 |
 
@@ -489,11 +491,11 @@ asyncio.run(main())
 | 断点 | 建议查看的值 |
 |---|---|
 | [api/service.py 第 155 行](../api/service.py#L155) | 在这里用 `req.message` 设条件，单步观察 `priority` 和 `req.history` |
-| [core/intent_recognizer.py 第 176 行](../core/intent_recognizer.py#L176) | `history[-3:]`、`self.cache_stats`、生成的 `key` 是否命中 |
-| [core/intent_recognizer.py 第 194 行](../core/intent_recognizer.py#L194) | 观察 `pat` 从 query 变成 billing 的具体条件 |
-| [core/intent_recognizer.py 第 207 行](../core/intent_recognizer.py#L207) | `llm`、`emb`、`pat` 以及选择的分支 |
+| [core/intent_recognizer.py 第 190 行](../core/intent_recognizer.py#L190) | `history[-3:]`、`self.cache_stats`、生成的 `key` 是否命中 |
+| [core/intent_recognizer.py 第 208 行](../core/intent_recognizer.py#L208) | 观察 `pat` 从 query 变成 billing 的具体条件 |
+| [core/intent_recognizer.py 第 227 行](../core/intent_recognizer.py#L227) | `llm`、`emb`、`pat` 以及选择的分支 |
 | [api/service.py 第 80 行](../api/service.py#L80) | 同时展开 `req.message`、`query`、`req.intent` |
-| [agents/agent_orchestrator.py 第 408 行](../agents/agent_orchestrator.py#L408) | 单步进入 `_route`，确认 billing 是如何选中的 |
+| [agents/agent_orchestrator.py 第 413 行](../agents/agent_orchestrator.py#L413) | 单步进入 `_route`，确认 billing 是如何选中的 |
 
 ## 10. 面试复述与自测
 
@@ -525,7 +527,7 @@ asyncio.run(main())
 <details>
 <summary>4. 如果调用 learn 增加一条纠正样本，会发生什么？</summary>
 
-[`learn`](../core/intent_recognizer.py#L232) 把新样本追加到当前实例的类别模板中，使这个类别的向量缓存失效，并清空分类结果缓存。下次按需补算。这里没有训练模型参数，也没有持久化到数据库。模型提示词只取每类第一条模板，追加样例主要影响字符匹配。
+[`learn`](../core/intent_recognizer.py#L252) 把新样本追加到当前实例的类别模板中，使这个类别的向量缓存失效，并清空分类结果缓存。下次按需补算。这里没有训练模型参数，也没有持久化到数据库。`static` 只把每类第一条模板放进提示词，追加样例主要影响字符匹配。`retrieval`、`dynamic` 还可能把新样例选进分类提示词。
 
 </details>
 

@@ -60,6 +60,10 @@ py -3.11 -m venv .venv-win
 
 固定 demo 样例中，物流意图正确数从 7/10 提升到 10/10，13 轮对话的关键词从命中 6 轮提升到 13 轮。[实现与复盘](docs/LEARNING_07_LOGISTICS_IMPLEMENTATION.md) 和 [逐轮证据](docs/evidence/shipping_before_after.json) 记录了测试口径。当前支持物流指导和真实的本地工单流程，未连接承运商。
 
+### 意图识别对比
+
+`ECHOMIND_INTENT_STRATEGY` 默认是 `static`。有模型客户端时，`retrieval` 按提问检索示例，`dynamic` 在此基础上增加一次临时标签细化。无模型 demo 保持原流程。参见[四组数据上的对比、成本和复现命令](docs/INTENT_DYNAMIC_EVALUATION.md)。已有开发环境下运行 `python -m scripts.verify_intent_evidence` 可用 CPU 复核保存的结果。
+
 ## Docker Compose
 
 必须显式选择配置文件，避免把宿主机配置意外带入演示栈
@@ -94,9 +98,8 @@ Compose 会启动 Redis、ChromaDB、EchoMind、Prometheus 和 Nginx。端口只
 
 当前验证结果
 
-- Windows Python 3.11.9 通过 139 项测试
-- WSL Ubuntu Python 3.12.3 通过 139 项测试。此前 Docker Python 3.12.16 的回归记录为 124 项
-- 业务代码行覆盖率为 91.57%，门禁为 85%
+- Windows Python 3.11.9 和 Linux 容器 Python 3.12.16 各通过 174 项测试
+- 两个平台的业务代码行覆盖率均为 90.64%，门禁为 85%
 - 此前的基础 Compose 栈演练中五个服务均通过健康检查
 - 标准检索集 19 个问题的 Hit@1、Recall@3 和 MRR@3 均为 1.0
 - 困难检索集 10 个口语问题在 demo 的 Hit@1、Recall@3 和 MRR@3 均为 1.0，在 ONNX 模式下分别为 0.90、1.0 和 0.95
@@ -104,7 +107,7 @@ Compose 会启动 Redis、ChromaDB、EchoMind、Prometheus 和 Nginx。端口只
 - 版本化回归集包含 300 个有答案模板和 40 个库外模板，用于稳定性回归
 - demo 检索回归集的 5 次独立进程复测中，Hit@1 为 0.9167–0.9233，Recall@3 均为 0.9833，MRR@3 为 0.9461–0.9494。40 个库外问题均返回空结果。详见[评测范围与同批候选对照](docs/LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md#evaluation)
 
-Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告。使用 `-W default` 时本次每个平台各有 112 条同类警告。
+Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告。使用 `-W default` 时本次每个平台各有 113 条同类警告。
 
 ## 线上模式
 

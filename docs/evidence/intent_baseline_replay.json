@@ -1,0 +1,101 @@
+{
+  "commit": "b96c0a2a9bf8c77ffa83e7a61e0e54b63a2a4e87",
+  "recognizer_source_sha256": "3c95970971d90828f82ab723d73df9aaae2ee0d5faa4f623d6e1e549b91d4348",
+  "runtime": {
+    "model": "Qwen2.5-1.5B-Instruct",
+    "transformers": "5.27.1",
+    "torch": "2.11.0+cu128",
+    "dtype": "torch.bfloat16",
+    "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "decoding": "greedy"
+  },
+  "batch_size": 16,
+  "runs": {
+    "builtin/support_zh": {
+      "samples": 100,
+      "identical_predictions": 100,
+      "mismatched_indices": [],
+      "predictions_sha256": "889a349f140a30589e66b3ab70a56ec28b6574a497c8b391954255fec07a4e8d",
+      "correct": 81,
+      "calls": 88,
+      "input_tokens": 27225,
+      "output_tokens": 6963,
+      "cache_hits": 0,
+      "classification_failed_indices": [],
+      "same_counters": true
+    },
+    "builtin/shipping": {
+      "samples": 10,
+      "identical_predictions": 10,
+      "mismatched_indices": [],
+      "predictions_sha256": "a16b939c2a74543c3fe13b254fdd094f766b870ae2636db0a7e8d4147b7372a9",
+      "correct": 8,
+      "calls": 8,
+      "input_tokens": 2475,
+      "output_tokens": 650,
+      "cache_hits": 0,
+      "classification_failed_indices": [],
+      "same_counters": true
+    },
+    "builtin/fineec": {
+      "samples": 200,
+      "identical_predictions": 200,
+      "mismatched_indices": [],
+      "predictions_sha256": "3b70cef9c21bbe4cfba0297eca868569d17afd562d25c478028d1d5e9a18f602",
+      "correct": 84,
+      "calls": 200,
+      "input_tokens": 61280,
+      "output_tokens": 15372,
+      "cache_hits": 0,
+      "classification_failed_indices": [
+        104
+      ],
+      "same_counters": true
+    },
+    "builtin/curekart": {
+      "samples": 459,
+      "identical_predictions": 459,
+      "mismatched_indices": [],
+      "predictions_sha256": "7562e75131c99b40a99c8ec9e4610baba76634666ea8bd301fac337912b035fb",
+      "correct": 104,
+      "calls": 456,
+      "input_tokens": 141558,
+      "output_tokens": 38923,
+      "cache_hits": 3,
+      "classification_failed_indices": [
+        421
+      ],
+      "same_counters": true
+    },
+    "support/fineec": {
+      "samples": 200,
+      "identical_predictions": 200,
+      "mismatched_indices": [],
+      "predictions_sha256": "3b70cef9c21bbe4cfba0297eca868569d17afd562d25c478028d1d5e9a18f602",
+      "correct": 84,
+      "calls": 200,
+      "input_tokens": 61280,
+      "output_tokens": 15372,
+      "cache_hits": 0,
+      "classification_failed_indices": [
+        104
+      ],
+      "same_counters": true
+    },
+    "support/curekart": {
+      "samples": 459,
+      "identical_predictions": 459,
+      "mismatched_indices": [],
+      "predictions_sha256": "2020394df5696e66fe41bf36f787f63beaebe12240716cbab073ac0e102736f8",
+      "correct": 105,
+      "calls": 456,
+      "input_tokens": 141558,
+      "output_tokens": 38923,
+      "cache_hits": 3,
+      "classification_failed_indices": [
+        421
+      ],
+      "same_counters": true
+    }
+  }
+}
