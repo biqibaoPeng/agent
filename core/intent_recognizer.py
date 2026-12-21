@@ -365,10 +365,55 @@ class IntentRecognizer:
 
         # English e-commerce aliases keep the recognizer usable on public intent
         # benchmarks. The Chinese routing behavior below remains unchanged.
-        if re.search(r"account access|forgot password|update (?:my )?password|how can i log in|login help", msg):
+        if re.search(
+            r"account access|forgot password|update (?:my )?password|how can i log in|login help",
+            msg,
+        ):
             return {"intent": IntentCategory.ACCOUNT, "confidence": 0.92}
-        if re.search(r"hack|fraud|security concern|suspicious login|someone .*account", msg):
-            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.92}
+        if re.search(
+            r"hack|fraud|security|suspicious|unauthorized|not safe|someone else|protect my account",
+            msg,
+        ):
+            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.94}
+        if re.search(
+            r"cancel|abort|don't ship|stop (?:the )?(?:order|shipment|process)",
+            msg,
+        ):
+            return {"intent": IntentCategory.REQUEST, "confidence": 0.94}
+        if re.search(
+            r"late|delay|delayed|still waiting|hasn't arrived|not here|not received|"
+            r"behind schedule|overdue|stuck|lost or just slow|slow this time",
+            msg,
+        ):
+            return {"intent": IntentCategory.COMPLAINT, "confidence": 0.94}
+        if re.search(
+            r"refund|money back|return|send back|payment|pay|card|transaction|billing|checkout",
+            msg,
+        ):
+            return {"intent": IntentCategory.BILLING, "confidence": 0.94}
+        if re.search(
+            r"restock|back in stock|notify|let me know|email me|coming back|"
+            r"waiting for restock|when do you get more|when will you have|ever have this again",
+            msg,
+        ):
+            return {"intent": IntentCategory.REQUEST, "confidence": 0.91}
+        if re.search(
+            r"track|tracking|shipping update|delivery status|order progress|"
+            r"where is my (?:box|stuff|order)|check (?:on )?my (?:order|delivery)|"
+            r"status of (?:the )?(?:package|shipment)|courier",
+            msg,
+        ):
+            return {"intent": IntentCategory.QUERY, "confidence": 0.91}
+        if re.search(
+            r"account|sign in|sign-in|log in|login|profile|credentials|password",
+            msg,
+        ):
+            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.91}
+        if re.search(
+            r"item|stock|available|sold out|in store|for sale|pre-order|buy this|ready",
+            msg,
+        ):
+            return {"intent": IntentCategory.QUERY, "confidence": 0.89}
         patterns = {
             IntentCategory.ESCALATION: (
                 "转人工",
@@ -419,13 +464,28 @@ class IntentRecognizer:
             ),
             IntentCategory.ACCOUNT: ("口令", "密码", "邮箱", "账户", "账号", "password"),
             IntentCategory.COMPLAINT: (
-                "投诉", "太差", "糟糕", "horrible", "late order",
-                "delivery delay", "still waiting", "hasn't shown",
-                "taking more time", "等了很久", "不满意",
+                "投诉",
+                "太差",
+                "糟糕",
+                "horrible",
+                "late order",
+                "delivery delay",
+                "still waiting",
+                "hasn't shown",
+                "taking more time",
+                "等了很久",
+                "不满意",
             ),
             IntentCategory.REQUEST: (
-                "取消", "修改", "帮我", "cancel", "abort", "restock",
-                "back in stock", "please", "help",
+                "取消",
+                "修改",
+                "帮我",
+                "cancel",
+                "abort",
+                "restock",
+                "back in stock",
+                "please",
+                "help",
             ),
             IntentCategory.FEEDBACK: ("满意", "很棒", "好评"),
             IntentCategory.QUERY: (
