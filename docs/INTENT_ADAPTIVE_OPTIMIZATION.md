@@ -4,7 +4,7 @@
 
 本轮优化解决了意图识别在中英文混合场景中的主要问题。默认策略现在是 `adaptive`。它保留中文请求的稳定规则链路，为无中文的英文、数字和拉丁字符请求启用示例检索。`static`、`retrieval` 和 `dynamic` 仍然可以通过 `ECHOMIND_INTENT_STRATEGY` 显式选择。
 
-优化后的默认方案在当前项目的公开数据评测上明显优于原来的固定 few-shot 方案。独立 SofMattress holdout 上，检索分支为 158/253，准确率 62.45%，而旧版固定方案为 51/253，准确率 20.16%。这组结果用于验证迁移能力，数据没有参与规则调参。
+以下是历史本地模型实验。SofMattress 检索分支为 158/253，准确率 62.45%，同版本静态分支为 51/253，准确率 20.16%。查看结果后，曾根据一个纯数字输入调整 adaptive 分流规则，因此最终版本的该项结果属于跨域回归，不能作为独立盲测。
 
 ## 1. 发现的问题
 
@@ -35,11 +35,11 @@
 显式选择 dynamic           -> retrieval + 按需标签细化
 ```
 
-中文业务规则保持低延迟和确定性。英文公开数据使用检索示例补足领域语义。默认 adaptive 不强制触发动态标签细化，避免每个请求增加一次模型调用。需要研究动态标签细化时仍可设置 `ECHOMIND_INTENT_STRATEGY=dynamic`。
+中文输入的静态分支仍会按需调用模型。英文公开数据使用检索示例补足领域语义。默认 adaptive 不触发动态标签细化。需要研究动态标签细化时仍可设置 `ECHOMIND_INTENT_STRATEGY=dynamic`。
 
 ### 2.4 动态细化的失败保护
 
-动态模式只在检索结果跨标签或置信度不足时尝试细化。细化失败会保留已选示例，标记 fallback，并允许后续请求重试。检索失败、空结果、细化跳过、成功和回退都会记录在 `dynamic_stats` 中。
+动态模式要求最高相似度低于 0.95，且另一个标签的示例至少达到最高相似度的 70%，才会尝试细化。细化失败会保留已选示例，标记 fallback，并允许后续请求重试。检索失败、空结果、细化跳过、成功和回退都会记录在 `dynamic_stats` 中。
 
 ### 2.5 在线学习和投票仲裁
 
@@ -50,7 +50,7 @@
 - 本地模型是 `Qwen2.5-1.5B-Instruct`，greedy decoding，GPU 为 RTX 4060 Laptop。
 - 评测包含项目内中文支持集、物流十例、公开 FineEC-10 测试集和公开 CureKart 测试集。
 - CureKart 与 FineEC 的原始标签映射到项目意图。映射文件、样本 hash 和逐条预测保存在 `docs/evidence/`。
-- SofMattress 是额外 holdout。它来自官方动态标签数据的训练 taxonomy，测试集不参与模板调参。
+- SofMattress 的映射按训练集标签定义。测试集已用于分析路由边界，详见第 6 节。
 - 主要指标是 accuracy 和固定 gold 标签上的 macro-F1。`macro-F1` 反映类别不均衡下的小类表现，不能与原始数据集的 native label F1 直接混用。
 
 ## 4. 默认 adaptive 结果
@@ -64,7 +64,7 @@
 | FineEC-10，clean support | 200 | 174 | 87.00% | 87.10% | 200 | 200 |
 | CureKart，clean support | 459 | 378 | 82.35% | 66.77% | 455 | 454 |
 
-相对当前代码的固定 static arm，英文公开集的提升为 FineEC-10 `+35.50` 个百分点，CureKart `+47.06` 个百分点。中文支持集保持 83.00%，物流保持 80.00%，说明 adaptive 没有为了英文收益改变中文主链路。
+在只用内置示例时，FineEC-10 从静态分支的 90/200 到 adaptive 的 160/200，提升 35.00 个百分点。CureKart 从 120/459 到 336/459，提升 47.06 个百分点。中文支持集保持 83.00%，物流保持 80.00%。
 
 ## 5. 动态标签细化的专项结果
 
@@ -77,9 +77,9 @@
 
 CureKart 的 accuracy 有小幅提升，但 macro-F1 略有下降，说明动态细化不能被描述为所有指标都提升。默认 adaptive 选择成本更低的 retrieval，dynamic 作为需要更强泛化时的显式实验开关。
 
-## 6. 独立 SofMattress holdout
+## 6. SofMattress 跨域回归
 
-SofMattress 测试集共 253 条。本轮同一评测中的 fixed `static` arm 为 51/253，accuracy 20.16%，macro-F1 28.40%。修复后的 retrieval 为 158/253，accuracy 62.45%，macro-F1 38.36%。在 adaptive 的最终边界规则下，253 条样本全部进入 retrieval 分支，因此 adaptive 与 retrieval 结果一致。配对 McNemar 检验记录为 `p = 2.08e-25`，修正 115 条，回退 8 条。精简路由证据见 `docs/evidence/intent_v3_adaptive_holdout.json`。历史提交中的原始基线和本轮 static arm 的模板集合不同，严格回溯请同时参考历史报告。
+SofMattress 测试集共 253 条。同版本 `static` 为 51/253，准确率 20.16%，Macro-F1 为 28.40%。retrieval 为 158/253，准确率 62.45%，Macro-F1 为 38.36%。初始 adaptive 会将 `75*72` 分流到静态分支，补跑该样本并与其余检索预测合并得到 157/253。调整数字分流后，253 条均走检索。历史 adaptive 的 158/253 取自检索预测，未重新独立请求。static 与 retrieval 配对比较修正 115 条，回退 8 条，McNemar 检验 `p = 2.08e-25`。见[路由证据](evidence/intent_v3_adaptive_holdout.json)。
 
 该数据集类别分布明显偏向 query，且项目只做了四类迁移映射。结果说明跨领域迁移有收益，但不能替代线上真实标注集。后续上线应继续补充本项目真实业务的审计样本。
 
@@ -101,7 +101,7 @@ python -m pytest -q --disable-warnings `
 python -m pytest -q -W default `
   --cov=core --cov=api --cov=agents --cov=memory --cov=tools --cov=skills
 
-# 独立 holdout，需要本地 Qwen 模型
+# 历史跨域实验，需要本地 Qwen 模型
 python -m evaluation.dynamic_label_benchmark `
   --dataset sofmattress `
   --model data/models/Qwen2.5-1.5B-Instruct `
@@ -112,4 +112,4 @@ python -m evaluation.dynamic_label_benchmark `
 
 ## 8. 面试时可以如何说明
 
-这个模块不是简单把 LLM 调用换成另一个 prompt。先用高精度规则处理确定性业务，再按语言选择固定模板或可解释示例检索，最后用模型完成语义判别。动态标签细化只在检索结果确实含糊时触发，并把失败、成本和回退写入统计。评测同时保留中文回归集、公开英文集和未参与调参的 holdout，因此可以解释收益来自哪里，也能明确说明哪些指标没有提升。
+先用高精度规则处理确定性业务，再按语言选择固定模板或可解释示例检索，最后融合模型和本地信号。动态标签细化只在显式开启且检索结果含糊时触发。分别对照固定模板、检索和细化，可以解释哪些变化影响了模型调用、哪些影响了准确率。公开集已用于分析，泛化效果还要靠新的盲测数据验证。

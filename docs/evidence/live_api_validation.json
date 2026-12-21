@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-21",
+  "provider": "openai_responses",
+  "base_url": "https://tasksetly.com/v1",
+  "model": "gpt-6.1-sol",
+  "smoke": {
+    "requests": 1,
+    "completed": 1,
+    "input_tokens": 35,
+    "output_tokens": 13
+  },
+  "runtime_flow": {
+    "cases": 6,
+    "non_degraded": 6,
+    "provider_requests": 16,
+    "provider_completed": 15,
+    "fallbacks": 1,
+    "note": "One rewrite raised ResponsesError. The original query succeeded. Temporary Chroma cleanup failed after the run on Windows."
+  },
+  "http": {
+    "health": 200,
+    "ready": 200,
+    "chat": 200,
+    "metrics": 200,
+    "storage_mode": "local_chroma_and_in_process_memory"
+  },
+  "logistics": {
+    "initial_passed": 3,
+    "retest_changed_context_and_expectations": true,
+    "passed": 5,
+    "total": 5,
+    "shipping_trace_passed": 5,
+    "knowledge_passed": 5,
+    "non_degraded": 5,
+    "provider_requests": 22,
+    "provider_completed": 22,
+    "input_tokens": 13728,
+    "output_tokens": 1653
+  },
+  "full_evaluation": {
+    "intent_total": 8,
+    "intent_accuracy": 1.0,
+    "intent_macro_f1": 1.0,
+    "dialog_groups": 6,
+    "fully_passed_groups": 4,
+    "dialog_total": 7,
+    "dialog_passed": 5,
+    "intent_summary_passed": 1,
+    "evaluation_total": 8,
+    "evaluation_passed": 6,
+    "dialog_overall_by_turn": [0.95, 0.94, 0.845, 0.97, 0.7875, 0.7375, 0.4875],
+    "pass_rate": 0.75,
+    "avg_scores": {
+      "relevance": 0.9657,
+      "accuracy": 0.7514,
+      "completeness": 0.7471,
+      "helpfulness": 0.8029,
+      "overall": 0.8168
+    },
+    "provider_requests": 37,
+    "provider_completed": 36,
+    "input_tokens": 16135,
+    "output_tokens": 2923
+  }
+}
