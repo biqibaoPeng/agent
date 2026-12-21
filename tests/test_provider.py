@@ -194,7 +194,7 @@ async def test_refinement_in_chat_and_isolated_evaluator(tmp_path, monkeypatch, 
         api_key="test", base_url="https://mock.invalid", http_client=http, max_retries=0
     ) as client:
         async with session(settings, client) as (api, runtime):
-            message = "我想申请退款"
+            message = "我的订单发票"
             response = await api.post("/chat", headers=token(OWNER), json={"message": message})
             data = response.json()
             assert data["intent"] == data["agent_type"] == "billing"

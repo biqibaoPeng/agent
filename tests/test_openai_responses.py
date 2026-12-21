@@ -279,7 +279,9 @@ async def test_dynamic_intent_via_responses_round_trips_aliases():
     client = message_client(handler)
     try:
         rec = IntentRecognizer("", model=MODEL, client=client, intent_strategy="dynamic")
-        message = "我的包裹现在到哪里了？"
+        rec.learn("查看包裹配送", IntentCategory.QUERY)
+        rec.learn("查看包裹运费", IntentCategory.BILLING)
+        message = "查看包裹的进度"
         result = await rec.recognize(message)
         assert result.intent is IntentCategory.QUERY and not result.provider_failed
         assert rec.dynamic_stats["refinement_successes"] == 1

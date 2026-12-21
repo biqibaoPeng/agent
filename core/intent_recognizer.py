@@ -16,6 +16,13 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
+from core.intent_examples import (
+    Example,
+    ExampleIndex,
+    guided_prompt,
+    needs_refinement,
+    select_examples,
+)
 from core.llm_utils import ModelClient, extract_text_content
 from core.shipping import (
     ADDRESS_CHANGE,
@@ -61,15 +68,66 @@ class IntentResult:
 
 # ── Few-shot 模板（同时用于 LLM 示例和 Embedding 匹配）────────────────────────
 _TEMPLATES: Dict[IntentCategory, List[str]] = {
-    IntentCategory.QUERY: ["我的订单状态是什么？", "如何重置密码？", "快递什么时候到？"],
-    IntentCategory.COMPLAINT: ["等了好几个小时！", "服务太差了！", "一直没人处理！"],
-    IntentCategory.REQUEST: ["帮我取消订单", "我需要修改地址", "请协助退款"],
-    IntentCategory.GREETING: ["你好", "嗨，有人吗", "早上好"],
-    IntentCategory.ESCALATION: ["我要投诉！", "转人工客服", "找你们经理"],
-    IntentCategory.TECHNICAL: ["应用一直崩溃", "无法登录", "出现500错误"],
-    IntentCategory.BILLING: ["为什么扣了两次款？", "申请退款", "发票问题"],
-    IntentCategory.ACCOUNT: ["修改邮箱", "注销账户", "更新个人信息"],
-    IntentCategory.FEEDBACK: ["服务很棒！", "非常满意", "给个好评"],
+    # Keep Chinese examples first for the existing Chinese prompt. English examples
+    # make the local retrieval and embedding fallback useful across supported locales.
+    IntentCategory.QUERY: [
+        "我的订单状态是什么？",
+        "快递什么时候到？",
+        "Where is my order?",
+        "What products do you recommend?",
+        "Is this item available?",
+    ],
+    IntentCategory.COMPLAINT: [
+        "等了好几个小时！",
+        "服务太差了！",
+        "一直没人处理！",
+        "我要投诉！",
+        "My package is late.",
+        "The service was terrible.",
+    ],
+    IntentCategory.REQUEST: [
+        "帮我取消订单",
+        "我需要修改地址",
+        "Cancel my order.",
+        "Change my delivery address.",
+        "Notify me when it is back in stock.",
+    ],
+    IntentCategory.GREETING: ["你好", "嗨，有人吗", "早上好", "Hello, is anyone there?"],
+    IntentCategory.ESCALATION: [
+        "转人工客服",
+        "找你们经理",
+        "I want to speak with a human agent.",
+    ],
+    IntentCategory.TECHNICAL: [
+        "应用一直崩溃",
+        "无法登录",
+        "出现500错误",
+        "The app keeps crashing.",
+        "The login page is not working.",
+    ],
+    IntentCategory.BILLING: [
+        "为什么扣了两次款？",
+        "申请退款",
+        "发票问题",
+        "请协助退款",
+        "I need a refund.",
+        "I want to return my order.",
+        "Why was my card charged?",
+    ],
+    IntentCategory.ACCOUNT: [
+        "修改邮箱",
+        "注销账户",
+        "更新个人信息",
+        "如何重置密码？",
+        "I forgot my password.",
+        "Someone accessed my account.",
+    ],
+    IntentCategory.FEEDBACK: [
+        "服务很棒！",
+        "非常满意",
+        "给个好评",
+        "Thank you, the support was great.",
+    ],
 }
 
 # 紧急关键词
@@ -92,10 +150,85 @@ def _cosine(a: List[float], b: List[float]) -> float:
 TICKET_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 _NEGATED = re.compile(
     r"(?:不需要|不想|不用|无需|别|不要|不必|不|取消|暂缓)\s*(?:再|帮我|给我|联系|接通|找|转接)?"
-    r"(?:转人工(?:客服)?|人工(?:客服)?|找人工|找经理|创建工单|提交工单|紧急|立刻)"
+    r"(?:转(?:接)?(?:人工|真人)(?:客服)?|找人工|找经理|(?:人工|真人)客服|创建工单|提交工单|紧急|立刻)"
     r"|\bnot\s+(?:urgent|an emergency)\b",
     re.IGNORECASE,
 )
+
+
+# Requests to a human need explicit consent. Merely mentioning an agent is insufficient.
+_HUMAN = (
+    r"(?:a |an |the |your )?(?:(?:human|live|real|support|customer (?:service|care)) )?"
+    r"(?:agent|representative|person|supervisor|human|manager)"
+)
+_HANDOFF_REQUEST = re.compile(
+    rf"(?:^|[,.!?]\s*)(?:(?:hi|hey|hello|please)\s+)*"
+    rf"(?:(?:i (?:want|need|would like) to |i['’]d like to |can i |could i |let me )?"
+    rf"(?:speak|talk|chat) (?:to|with) |(?:(?:could|can) you )?(?:transfer|connect) me (?:to|with) "
+    rf"|i (?:want|need|would like) |i['’]d like ){_HUMAN}\b"
+    r"|^(?:human agent|live agent|supervisor)(?: please)?[.!?]*$",
+    re.IGNORECASE,
+)
+_DECLINED_EN = re.compile(
+    r"\b(?:not|no|never|don['’]?t|without|avoid)\b[^,.!?\n]{0,72}"
+    r"\b(?:agent|human|representative|supervisor|manager|transfer|real person|live chat)\b",
+    re.IGNORECASE,
+)
+
+# Scores of 0.90 or more are reserved for business-specific, high-precision phrases.
+# A single generic word such as 'available' is supporting evidence only.
+_EN_RULES = [
+    (cat, score, re.compile(rf"\b(?:{phrase})\b"))
+    for cat, score, phrase in (
+        (
+            IntentCategory.ACCOUNT,
+            0.94,
+            r"account access|forgot (?:my )?password|sign[- ]?in|log[- ]?(?:in|into)|passwords?|"
+            r"credentials|hack(?:ed|ing)?|fraud(?:ulent)?|security|suspicious|unauthorized|"
+            r"not safe|someone else|protect my account",
+        ),
+        (
+            IntentCategory.REQUEST,
+            0.94,
+            r"cancel(?:ing|ling|lation)?|abort|don['’]t ship|stop (?:the |my )?(?:order|shipment|process)|"
+            r"(?:change|modify|update|edit) (?:my |the )?(?:shipping |delivery )?address|"
+            r"(?:place|make) (?:a |an |my )?order|reschedule",
+        ),
+        (
+            IntentCategory.COMPLAINT,
+            0.94,
+            r"late|delay(?:ed|s)?|still waiting|hasn['’]t arrived|not (?:here|received)|"
+            r"behind schedule|overdue|(?:shipment|parcel|package|order) (?:is )?stuck|"
+            r"lost (?:my |the )?(?:parcel|order|package)|slow this time",
+        ),
+        (
+            IntentCategory.BILLING,
+            0.94,
+            r"refund(?:ed|s)?|money back|return(?:ing|s)?|send (?:it )?back|payments?|pay(?:ing)?|"
+            r"(?:credit|debit) cards?|transactions?|billing|invoices?|checkout|charged|debited",
+        ),
+        (
+            IntentCategory.REQUEST,
+            0.91,
+            r"restock(?:ed|ing)?|notify|alert(?:ed)?|let me know|email me|(?:back|return) in stock|"
+            r"coming back|waiting for restock|when do you get more|when will you have",
+        ),
+        (
+            IntentCategory.QUERY,
+            0.91,
+            r"track(?:ing)?|shipping update|delivery status|order (?:status|progress)|"
+            r"where is my (?:box|stuff|order)|(?:check|status) (?:on |of )?(?:my |the )?(?:package|shipment|order)|courier",
+        ),
+        (IntentCategory.ACCOUNT, 0.85, r"accounts?|profile"),
+        (
+            IntentCategory.QUERY,
+            0.85,
+            r"items?|stock|availability|available|sold out|in store|pre[- ]order|"
+            r"products?|recommend(?:ed|ations?)?|suggest(?:ions?)?|prices?|how much|"
+            r"stores?|locations?|delivery time|shipping (?:fees?|cost)|for sale|buy this",
+        ),
+    )
+]
 
 
 def follow_up_context(message: str, history: list[dict[str, str]] | None) -> str:
@@ -116,7 +249,10 @@ def follow_up_context(message: str, history: list[dict[str, str]] | None) -> str
 
 
 def declined_handoff(message: str) -> bool:
-    return any("人工" in m[0] or "经理" in m[0] for m in _NEGATED.finditer(message))
+    return bool(_DECLINED_EN.search(message)) or any(
+        any(word in m[0] for word in ("人工", "真人", "经理", "工单"))
+        for m in _NEGATED.finditer(message)
+    )
 
 
 class IntentRecognizer:
@@ -141,18 +277,22 @@ class IntentRecognizer:
         self.model = model
         self.threshold = confidence_threshold
         # Aliases belong to one prompt only. Routing always uses IntentCategory.
-        if intent_strategy not in {"static", "retrieval", "dynamic"}:
+        if intent_strategy not in {"static", "retrieval", "dynamic", "adaptive"}:
             raise ValueError("unknown intent strategy")
         self.intent_strategy = intent_strategy
         self.dynamic_top_k = max(3, min(dynamic_top_k, 20))
         self.dynamic_stats = {
             "retrievals": 0,
+            "retrieval_failures": 0,
+            "empty_retrievals": 0,
+            "refinement_skipped": 0,
             "refinement_attempts": 0,
             "refinement_successes": 0,
             "refinement_unchanged": 0,
             "refinement_fallbacks": 0,
         }
         self._templates = {k: list(v) for k, v in _TEMPLATES.items()}
+        self._example_index: ExampleIndex | None = None
         self._tpl_embeddings: Dict[IntentCategory, List[List[float]]] = {}
         self._cache: OrderedDict[str, IntentResult] = OrderedDict()
         self._embedding_lock = asyncio.Lock()
@@ -160,6 +300,16 @@ class IntentRecognizer:
         self.cache_misses = 0
 
     # ── 公开接口 ──────────────────────────────────────────────────────────────
+
+    def _effective_strategy(self, message: str) -> str:
+        """Use stable Chinese rules and bilingual retrieval for Latin-script input."""
+        if self.intent_strategy != "adaptive":
+            return self.intent_strategy
+        return (
+            "retrieval"
+            if re.search(r"[a-zA-Z0-9]", message) and not re.search(r"[一-鿿]", message)
+            else "static"
+        )
 
     def priority_intent(self, message: str) -> IntentCategory | None:
         """Decide which requests can be handled without reading historical context."""
@@ -220,10 +370,14 @@ class IntentRecognizer:
                 intent, fused_confidence = refined
                 llm = {"failed": False, "reasoning": "contrastive label refinement"}
             else:
-                if self.client is not None:
-                    llm = await self._llm_recognize(message, history)
-                    provider_failed = bool(llm.get("failed"))
-                emb = await self._embedding_recognize(message)
+                strategy = self._effective_strategy(message)
+                if self.client is not None and strategy != "static":
+                    llm, emb = await self._classify_with_examples(message, history, previous)
+                else:
+                    if self.client is not None:
+                        llm = await self._llm_recognize(message, history)
+                    emb = await self._embedding_recognize(message)
+                provider_failed = self.client is not None and bool(llm.get("failed"))
                 intent, fused_confidence = self._vote_with_confidence(llm, emb, pat)
             # Similarity to a handoff template or earlier requests is not consent.
             if intent == IntentCategory.ESCALATION:
@@ -250,46 +404,75 @@ class IntentRecognizer:
         return result
 
     def learn(self, message: str, correct: IntentCategory) -> None:
-        """在线学习：将纠正样本加入模板，清除对应 Embedding 缓存。"""
-        tpls = self._templates.setdefault(correct, [])
-        if message not in tpls:
-            tpls.append(message)
-            self._tpl_embeddings.pop(correct, None)  # 下次重新计算
+        """A reviewed correction replaces any earlier label for this example."""
+        changed = False
+        for label, texts in self._templates.items():
+            if label != correct and message in texts:
+                texts.remove(message)
+                self._tpl_embeddings.pop(label, None)
+                changed = True
+        texts = self._templates.setdefault(correct, [])
+        if message not in texts:
+            texts.append(message)
+            self._tpl_embeddings.pop(correct, None)
+            changed = True
+        if changed:
+            self._example_index = None
             self._cache.clear()
 
     # ── 三路识别策略 ──────────────────────────────────────────────────────────
+
+    async def _classify_with_examples(self, message, history, previous):
+        # One lookup supplies both the prompt and the local similarity vote.
+        query = f"{previous[:180]} {message}" if previous else message
+        retry = False
+        try:
+            neighbors = await self._retrieve_intent_examples(query)
+            examples = select_examples(neighbors)
+            if not examples:
+                self.dynamic_stats["empty_retrievals"] += 1
+        except Exception as exc:
+            logger.warning("意图示例检索失败 %s", type(exc).__name__)
+            self.dynamic_stats["retrieval_failures"] += 1
+            examples, retry = [], True
+
+        ambiguous = needs_refinement(examples)
+        aliases: dict[str, str] = {}
+        if self._effective_strategy(message) == "dynamic":
+            if ambiguous:
+                self.dynamic_stats["refinement_attempts"] += 1
+                try:
+                    async with asyncio.timeout(10):
+                        aliases = await self._dynamic_refine_labels(examples)
+                    status = "refinement_successes" if aliases else "refinement_unchanged"
+                    self.dynamic_stats[status] += 1
+                except Exception as exc:
+                    # Keep the selected examples and retry the refinement on the next request.
+                    logger.warning("动态标签细化失败 %s", type(exc).__name__)
+                    self.dynamic_stats["refinement_fallbacks"] += 1
+                    retry = True
+            else:
+                self.dynamic_stats["refinement_skipped"] += 1
+        llm = await self._llm_recognize(message, history, examples, aliases)
+        llm["refinement_failed"] = retry
+        vote = {
+            "intent": IntentCategory(examples[0].label) if examples else IntentCategory.OTHER,
+            "confidence": examples[0].score if examples else 0.0,
+            "ambiguous": ambiguous,
+        }
+        return llm, vote
 
     async def _llm_recognize(
         self,
         message: str,
         history: Optional[List[Dict[str, str]]],
+        neighbors: list[Example] | None = None,
+        aliases: dict[str, str] | None = None,
     ) -> Dict[str, Any]:
-        """策略 1：LLM 语义理解（Few-shot + 上下文）。"""
+        """One model response supplies a stable intent and any extracted entities."""
         message = self._clean_text(message)
-        aliases: dict[str, str] = {}
-        refinement_failed = False
-        samples = [(texts[0], cat.value) for cat, texts in self._templates.items() if texts]
-        if self.intent_strategy != "static" and self.client is not None:
-            try:
-                retrieved = await self._retrieve_intent_examples(message)
-                if self.intent_strategy == "dynamic":
-                    self.dynamic_stats["refinement_attempts"] += 1
-                    async with asyncio.timeout(10):
-                        aliases = await self._dynamic_refine_labels(retrieved)
-                    status = "refinement_successes" if aliases else "refinement_unchanged"
-                    self.dynamic_stats[status] += 1
-                samples = retrieved
-            except Exception as exc:
-                # Use exactly the original prompt. A transient failure must not populate cache.
-                logger.warning("动态标签细化失败 %s", type(exc).__name__)
-                self.dynamic_stats["refinement_fallbacks"] += 1
-                refinement_failed = True
-
-        reverse = {alias: original for original, alias in aliases.items()}
-        examples = "\n".join(
-            f'  消息: "{text}" → 意图: {aliases.get(label, label)}' for text, label in samples
-        )
-        choices = ", ".join(aliases.get(c.value, c.value) for c in IntentCategory)
+        reverse = {alias: original for original, alias in (aliases or {}).items()}
+        choices = ", ".join(c.value for c in IntentCategory)
         # 最近 3 轮对话上下文
         ctx = ""
         if history:
@@ -298,7 +481,15 @@ class IntentRecognizer:
                 for m in history[-3:]
             )
 
-        prompt = f"""你是客服意图分析专家。根据示例判断用户意图，返回 JSON。
+        if neighbors is not None:
+            prompt = guided_prompt(message, ctx, neighbors, aliases or {}, choices)
+        else:
+            examples = "\n".join(
+                f'  消息: "{texts[0]}" → 意图: {cat.value}'
+                for cat, texts in self._templates.items()
+                if texts
+            )
+            prompt = f"""你是客服意图分析专家。根据示例判断用户意图，返回 JSON。
 
 示例:
 {examples}
@@ -342,7 +533,6 @@ class IntentRecognizer:
                         ]
             return {key: data[key] for key in ("intent", "confidence", "reasoning")} | {
                 "entities": clean,
-                "refinement_failed": refinement_failed,
             }
         except Exception as ex:
             logger.warning("LLM 识别失败 %s", type(ex).__name__)
@@ -353,24 +543,22 @@ class IntentRecognizer:
                 "failed": True,
             }
 
-    async def _retrieve_intent_examples(self, message: str) -> list[tuple[str, str]]:
-        """Reuse the voting index, including corrections added through learn()."""
-        await self._load_template_embeddings()
-        query = await self._embed_text(message)
-        scored = (
-            (_cosine(query, vec), text, cat.value)
-            for cat, texts in self._templates.items()
-            for text, vec in zip(texts, self._tpl_embeddings[cat], strict=True)
-        )
-        nearest = sorted(scored, key=lambda row: row[0], reverse=True)[: self.dynamic_top_k]
+    async def _retrieve_intent_examples(self, message: str) -> list[Example]:
+        if self._example_index is None:
+            rows = [
+                (self._clean_text(text)[:160], cat.value)
+                for cat, texts in self._templates.items()
+                for text in texts
+            ]
+            self._example_index = ExampleIndex(rows)
         self.dynamic_stats["retrievals"] += 1
-        return [(self._clean_text(text)[:160], label) for _, text, label in nearest]
+        return self._example_index.search(self._clean_text(message), self.dynamic_top_k)
 
-    async def _dynamic_refine_labels(self, examples: list[tuple[str, str]]) -> dict[str, str]:
+    async def _dynamic_refine_labels(self, examples: list[Example]) -> dict[str, str]:
         """Refine retrieved groups as in Park et al. (ACL 2025), using the shared client."""
         groups: dict[str, list[str]] = {}
-        for text, label in examples:
-            groups.setdefault(label, []).append(text)
+        for row in examples:
+            groups.setdefault(row.label, []).append(row.text)
         # Only retrieved examples are needed. Do not send the user's history a second time.
         skeleton = json.dumps(dict.fromkeys(groups, ""))
         prompt = f"""You name customer support intents. Examples grouped by original intent:
@@ -451,57 +639,12 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
         """策略 3：关键词模式匹配（同步，零延迟兜底）。"""
         msg = _NEGATED.sub("", TICKET_ID.sub("", TRACKING_NUMBER.sub("单号", message.lower())))
 
-        # English e-commerce aliases keep the recognizer usable on public intent
-        # benchmarks. The Chinese routing behavior below remains unchanged.
-        if re.search(
-            r"account access|forgot password|update (?:my )?password|how can i log in|login help",
-            msg,
-        ):
-            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.92}
-        if re.search(
-            r"hack|fraud|security|suspicious|unauthorized|not safe|someone else|protect my account",
-            msg,
-        ):
-            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.94}
-        if re.search(
-            r"cancel|abort|don't ship|stop (?:the )?(?:order|shipment|process)",
-            msg,
-        ):
-            return {"intent": IntentCategory.REQUEST, "confidence": 0.94}
-        if re.search(
-            r"late|delay|delayed|still waiting|hasn't arrived|not here|not received|"
-            r"behind schedule|overdue|stuck|lost or just slow|slow this time",
-            msg,
-        ):
-            return {"intent": IntentCategory.COMPLAINT, "confidence": 0.94}
-        if re.search(
-            r"refund|money back|return|send back|payment|pay|card|transaction|billing|checkout",
-            msg,
-        ):
-            return {"intent": IntentCategory.BILLING, "confidence": 0.94}
-        if re.search(
-            r"restock|back in stock|notify|let me know|email me|coming back|"
-            r"waiting for restock|when do you get more|when will you have|ever have this again",
-            msg,
-        ):
-            return {"intent": IntentCategory.REQUEST, "confidence": 0.91}
-        if re.search(
-            r"track|tracking|shipping update|delivery status|order progress|"
-            r"where is my (?:box|stuff|order)|check (?:on )?my (?:order|delivery)|"
-            r"status of (?:the )?(?:package|shipment)|courier",
-            msg,
-        ):
-            return {"intent": IntentCategory.QUERY, "confidence": 0.91}
-        if re.search(
-            r"account|sign in|sign-in|log in|login|profile|credentials|password",
-            msg,
-        ):
-            return {"intent": IntentCategory.ACCOUNT, "confidence": 0.91}
-        if re.search(
-            r"item|stock|available|sold out|in store|for sale|pre-order|buy this|ready",
-            msg,
-        ):
-            return {"intent": IntentCategory.QUERY, "confidence": 0.89}
+        if _HANDOFF_REQUEST.search(msg.strip()) and not declined_handoff(message):
+            return {"intent": IntentCategory.ESCALATION, "confidence": 1.0}
+        if not re.search(r"[\u4e00-\u9fff]", msg):
+            for category, score, rule in _EN_RULES:
+                if rule.search(msg):
+                    return {"intent": category, "confidence": score}
         patterns = {
             IntentCategory.ESCALATION: (
                 "转人工",
@@ -513,8 +656,6 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 "找人工",
                 "人工客服",
                 "找经理",
-                "supervisor",
-                "human agent",
             ),
             IntentCategory.TECHNICAL: (
                 "崩溃",
@@ -522,6 +663,11 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 "卡顿",
                 "报错",
                 "错误",
+                "白屏",
+                "转圈",
+                "空白页",
+                "卡死",
+                "加载失败",
                 "无法登录",
                 "登录失败",
                 "打不开",
@@ -550,7 +696,19 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 "payment",
                 "checkout",
             ),
-            IntentCategory.ACCOUNT: ("口令", "密码", "邮箱", "账户", "账号", "password"),
+            IntentCategory.ACCOUNT: (
+                "口令",
+                "密码",
+                "邮箱",
+                "账户",
+                "账号",
+                "锁定",
+                "盗用",
+                "盗号",
+                "安全验证",
+                "换绑",
+                "password",
+            ),
             IntentCategory.COMPLAINT: (
                 "投诉",
                 "太差",
@@ -568,20 +726,38 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 "取消",
                 "修改",
                 "帮我",
+                "预约",
+                "提醒",
+                "安排",
+                "改成",
                 "cancel",
                 "abort",
                 "restock",
                 "back in stock",
-                "please",
-                "help",
             ),
-            IntentCategory.FEEDBACK: ("满意", "很棒", "好评"),
+            IntentCategory.FEEDBACK: (
+                "满意",
+                "很棒",
+                "好评",
+                "感谢",
+                "谢谢",
+                "表扬",
+                "点赞",
+                "真棒",
+            ),
             IntentCategory.QUERY: (
                 "工单",
                 "订单",
                 "单号",
                 "积分",
                 "会员",
+                "自提点",
+                "门店",
+                "营业",
+                "关门",
+                "推荐",
+                "商品",
+                "产品",
                 "status",
                 "track",
                 "tracking",
@@ -596,6 +772,12 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 "怎么",
             ),
         }
+        if re.search(
+            r"^(?:明白了|知道了|好的|好吧|不用了|没事|谢谢你)$|笑话|写首诗|天气|下雨", msg
+        ):
+            return {"intent": IntentCategory.OTHER, "confidence": 0.95}
+        if re.search(r"^(?:早|早上好|晚安|有人吗|在吗|在线吗)[！，。！？? ]*$", msg):
+            return {"intent": IntentCategory.GREETING, "confidence": 0.95}
         shipping = SHIPPING_TOPIC.search(msg)
         # "需要几天" asks about time, while "需要改地址" asks for an action.
         needs_action = "需要" in msg and not (
@@ -608,7 +790,10 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
                 return {"intent": category, "confidence": 0.85}
             if category == IntentCategory.QUERY and shipping:
                 return {"intent": category, "confidence": 0.85}
-            if any(word in msg for word in keywords):
+            if any(
+                re.search(rf"\b{re.escape(word)}\b", msg) if word.isascii() else word in msg
+                for word in keywords
+            ):
                 return {"intent": category, "confidence": 0.85}
         if msg.strip("！!。?？ ") in {
             "你好",
@@ -634,11 +819,40 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
     ) -> tuple[IntentCategory, float]:
         """加权投票并返回真实融合置信度。"""
         if llm.get("failed"):
-            for candidate in (pat, emb):
+            candidates = (pat, emb)
+            # An invoice attached to an order is ambiguous. Let the embedding
+            # vote decide when it has a real query signal instead of forcing billing.
+            if (
+                pat.get("intent") is IntentCategory.BILLING
+                and emb.get("intent") is not IntentCategory.OTHER
+                and emb.get("confidence", 0) >= 0.12
+            ):
+                candidates = (emb, pat)
+            for candidate in candidates:
                 score = self._clamp_confidence(candidate.get("confidence", 0))
                 if candidate.get("intent") != IntentCategory.OTHER and score >= self.threshold:
                     return candidate["intent"], score
             return IntentCategory.OTHER, 0.0
+
+        guided = "ambiguous" in emb
+        if guided:
+            # A near-identical, uncontested correction outranks a generic model response.
+            if not emb["ambiguous"] and emb["confidence"] >= max(0.65, self.threshold):
+                return emb["intent"], emb["confidence"]
+            if (
+                pat["intent"] is not IntentCategory.BILLING
+                and llm["intent"]
+                in {
+                    IntentCategory.QUERY,
+                    IntentCategory.OTHER,
+                    IntentCategory.COMPLAINT,
+                }
+                and pat["confidence"] >= max(0.85, self.threshold)
+            ):
+                return pat["intent"], pat["confidence"]
+            if llm["intent"] in {IntentCategory.OTHER, IntentCategory.ESCALATION}:
+                if pat["intent"] != IntentCategory.OTHER and pat["confidence"] >= self.threshold:
+                    return pat["intent"], pat["confidence"]
 
         weights = [(llm, 0.7), (emb, 0.2), (pat, 0.1)]
         scores: Dict[IntentCategory, float] = {}
@@ -648,7 +862,9 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
             scores[cat] = scores.get(cat, 0.0) + w * conf
 
         best = max(scores, key=scores.get)  # type: ignore
-        confidence = self._clamp_confidence(scores[best])
+        # Missing support should abstain, not push a valid prediction below the threshold.
+        mass = sum(w for item, w in weights if item.get("confidence", 0)) if guided else 1.0
+        confidence = self._clamp_confidence(scores[best] / mass if mass else 0.0)
         return (best if confidence >= self.threshold else IntentCategory.OTHER), confidence
 
     # ── 辅助 ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,32 @@
+{
+  "runtime": {
+    "model": "Qwen2.5-1.5B-Instruct",
+    "transformers": "5.27.1",
+    "torch": "2.11.0+cu128",
+    "dtype": "torch.bfloat16",
+    "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "decoding": "greedy"
+  },
+  "dataset": "sofmattress",
+  "revision": "b0665e615cc59d4bc90211a395dc9bae02ccfba2",
+  "full_test_size": 253,
+  "test_sha256": "ecf950771ff2c10abdc8c8ed0722d3b27f6d7a40beebf8c22f69b309c433ec83",
+  "strategy": "adaptive",
+  "routing_counts": {
+    "retrieval": 253,
+    "static": 0
+  },
+  "metrics": {
+    "correct": 158,
+    "accuracy": 0.6245059288537549,
+    "macro_f1": 0.38362858473940875,
+    "calls": 253,
+    "input_tokens": 71925,
+    "output_tokens": 19327,
+    "elapsed_s": 96.491,
+    "ms_per_case": 381.39,
+    "retrievals": 253
+  },
+  "source_system": "retrieval",
+  "note": "After the final boundary fix, all 253 holdout messages select retrieval under adaptive."
+}\n

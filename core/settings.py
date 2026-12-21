@@ -38,7 +38,7 @@ class Settings(BaseModel):
     baseline: Path | None = None
     chat_timeout: float = Field(default=45, gt=0, le=120)
     enable_profiles: bool = False
-    intent_strategy: Literal["static", "retrieval", "dynamic"] = "static"
+    intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "adaptive"
 
     @model_validator(mode="after")
     def check_credentials(self):
@@ -136,5 +136,5 @@ class Settings(BaseModel):
             baseline=env.get("EVAL_BASELINE_PATH") or None,
             chat_timeout=env.get("CHAT_TIMEOUT", 45),
             enable_profiles=env.get("ENABLE_PROFILES", "false"),
-            intent_strategy=env.get("ECHOMIND_INTENT_STRATEGY", "static"),
+            intent_strategy=env.get("ECHOMIND_INTENT_STRATEGY", "adaptive"),
         )

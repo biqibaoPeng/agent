@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from core.intent_examples import Example
 from core.intent_recognizer import IntentCategory, IntentRecognizer
 
 
@@ -136,8 +137,10 @@ async def test_alias_round_trip_cache_and_stable_taxonomy():
         {"intent": "query_delivery_status_lookup", "confidence": 0.98},
     )
     recognizer = IntentRecognizer("", client=client, intent_strategy="dynamic")
+    recognizer.learn("查看包裹配送", IntentCategory.QUERY)
+    recognizer.learn("查看包裹运费", IntentCategory.BILLING)
     history = [{"role": "user", "content": "上一轮的私密消息"}]
-    message = "我的包裹现在到哪里了？"
+    message = "查看包裹的进度"
     result = await recognizer.recognize(message, history)
     assert result.intent is IntentCategory.QUERY
     assert result.entities == {"order_id": ["A"]}
@@ -146,9 +149,10 @@ async def test_alias_round_trip_cache_and_stable_taxonomy():
     refine, classify = prompts(client)
     assert "上一轮的私密消息" not in refine and "上一轮的私密消息" in classify
     assert "query_delivery_status_lookup" in classify
+    assert "query_delivery_status_lookup" not in classify.split("可选意图: ")[1]
     assert recognizer.dynamic_stats["refinement_successes"] == 1
 
-    other = await recognizer.recognize("我想查订单进度")
+    other = await recognizer.recognize("能否查看包裹")
     assert other.provider_failed and other.intent is IntentCategory.QUERY
     assert "query_delivery_status_lookup" not in prompts(client)[-1]
     assert recognizer.cache_stats["size"] == 1
@@ -169,16 +173,17 @@ async def test_alias_round_trip_cache_and_stable_taxonomy():
         TimeoutError(),
     ],
 )
-async def test_refinement_failure_retries_and_uses_original_prompt(mapping):
+async def test_refinement_failure_retries_and_keeps_retrieved_prompt(mapping):
     answer = {"intent": "query", "confidence": 0.98}
     client = model_client(mapping, answer, {"query": "query"}, answer)
     rec = IntentRecognizer("", client=client, intent_strategy="dynamic")
     base = model_client(answer)
-    message = "我想查一下订单状态"
-    await IntentRecognizer("", client=base).recognize(message)
+    message = "我的订单发票"
+    await IntentRecognizer("", client=base, intent_strategy="retrieval").recognize(message)
     first = await rec.recognize(message)
     assert not first.provider_failed and first.intent is IntentCategory.QUERY
     assert prompts(client)[1] == prompts(base)[0]
+    assert "发票问题" in prompts(client)[1] and "订单状态" in prompts(client)[1]
     assert rec.cache_stats["size"] == 0
     await rec.recognize(message)
     assert rec.dynamic_stats["refinement_fallbacks"] == 1
@@ -195,9 +200,12 @@ async def test_retrieval_tracks_learn_and_priority_shortcuts():
     assert not any(rec.dynamic_stats.values())
     client.messages.create.assert_not_awaited()
     text = "更新联系电话"
-    assert len(await rec._retrieve_intent_examples(text)) == 3
+    before = await rec._retrieve_intent_examples(text)
+    assert len(before) < 3 and all(item.text != text for item in before)
     rec.learn(text, IntentCategory.ACCOUNT)
-    assert (await rec._retrieve_intent_examples(text))[0] == (text, "account")
+    first = (await rec._retrieve_intent_examples(text))[0]
+    assert (first.text, first.label) == (text, "account")
+    assert first.score == pytest.approx(1.0)
     with pytest.raises(asyncio.CancelledError):
         await rec.recognize(text)
 
@@ -229,8 +237,8 @@ async def test_retrieval_strategy_preserves_labels_and_uses_one_call():
     assert result.intent is IntentCategory.ACCOUNT and not result.provider_failed
     first, second = prompts(client)
     assert first != second
-    assert second.count("→ 意图:") == 3
-    assert f'消息: "{message}" → 意图: account' in second
+    assert 1 <= second.count(" -> ") <= 3
+    assert f'"{message}" -> account' in second
     assert ", ".join(cat.value for cat in IntentCategory) in second
     assert rec.dynamic_stats["retrievals"] == 2
     assert rec.dynamic_stats["refinement_attempts"] == 0
@@ -243,7 +251,10 @@ async def test_concurrent_refinements_do_not_share_temporary_names(monkeypatch):
     prompts_seen = []
 
     async def retrieve(message):
-        return [(message, "billing" if message == "发票抬头" else "account")]
+        return [
+            Example(message, "billing" if message == "发票抬头" else "account", 0.68),
+            Example("上次咨询", "query", 0.65),
+        ]
 
     async def create(*, messages, **kwargs):
         prompt = messages[0]["content"]
@@ -270,3 +281,29 @@ async def test_concurrent_refinements_do_not_share_temporary_names(monkeypatch):
         else:
             assert "account_details" in prompt and "billing_details" not in prompt
     assert rec.dynamic_stats["refinement_successes"] == 2
+
+
+def test_adaptive_strategy_selects_by_script_without_touching_demo():
+    rec = IntentRecognizer("", intent_strategy="adaptive")
+    assert rec._effective_strategy("申请退款") == "static"
+    assert rec._effective_strategy("Where is my order?") == "retrieval"
+    assert rec._effective_strategy("订单 status") == "static"
+    assert rec._effective_strategy("75*72") == "retrieval"
+
+
+@pytest.mark.parametrize(
+    "message,expected",
+    [
+        ("Where can I view my latest order?", IntentCategory.QUERY),
+        ("Does the store have chocolate?", IntentCategory.QUERY),
+        ("Please do not connect me to a human agent", IntentCategory.OTHER),
+        ("I do not want a supervisor", IntentCategory.OTHER),
+        ("明白了", IntentCategory.OTHER),
+        ("白屏之后一直转圈", IntentCategory.TECHNICAL),
+        ("可以到店的时候提醒我吗", IntentCategory.REQUEST),
+        ("这个客服值得表扬", IntentCategory.FEEDBACK),
+    ],
+)
+async def test_high_precision_locale_rules(message, expected):
+    result = await IntentRecognizer("").recognize(message)
+    assert result.intent is expected

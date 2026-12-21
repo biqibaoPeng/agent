@@ -89,16 +89,25 @@ async def test_paired_runner_uses_shared_inputs_and_counts_model_errors(monkeypa
         return outputs
 
     client.generate = generate
-    cases = [IntentTestCase("请查进度", "query"), IntentTestCase("转人工", "escalation")]
+    cases = [IntentTestCase("请查看进度", "query"), IntentTestCase("转人工", "escalation")]
     monkeypatch.setattr(
-        bench, "load_dataset", lambda *_: (cases, [IntentTestCase("请查状态", "query")], {})
+        bench,
+        "load_dataset",
+        lambda *_: (
+            cases,
+            [
+                IntentTestCase("请查看处理进度", "query"),
+                IntentTestCase("请查看返款进度", "billing"),
+            ],
+            {},
+        ),
     )
     result = await bench.compare(client, "fixture", batch_size=2)
     methods = result["systems"]
     assert [m["calls"] for m in methods.values()] == [1, 1, 2]
     assert methods["after"]["refinement"]["refinement_successes"] == 1
     assert result["changes"]["before_to_after"]["accuracy_pp"] == 50
-    assert "请查进度" not in prompts[2] and "请查进度" in prompts[3]
+    assert "请查看进度" not in prompts[2] and "请查看进度" in prompts[3]
 
     def broken(*args):
         raise RuntimeError("broken device")
@@ -124,7 +133,10 @@ async def test_fallback_predictions_are_not_dropped():
     assert result["samples"] == 3
     assert result["systems"]["after"]["classification_failed_indices"] == [0, 1, 2]
     assert result["systems"]["after"]["refinement"]["refinement_successes"] == 0
-    assert result["systems"]["after"]["refinement"]["refinement_fallbacks"] == 3
+    stats = result["systems"]["after"]["refinement"]
+    assert stats["refinement_fallbacks"] == stats["refinement_attempts"] == 0
+    assert stats["refinement_skipped"] == 3
+    assert result["systems"]["after"]["calls"] == 3
     assert result["changes"]["before_to_after"]["accuracy_pp"] == 0
     with pytest.raises(ValueError, match="partial split"):
         verify_scores(result)

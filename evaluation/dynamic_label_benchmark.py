@@ -23,6 +23,8 @@ DATA = ROOT / "evaluation" / "datasets"
 OFFICIAL_COMMIT = "b0665e615cc59d4bc90211a395dc9bae02ccfba2"
 FINE_COMMIT = "352079069bb49ca27f97cde99ef6a1f27de1320b"
 DATASETS = ("support_zh", "shipping", "fineec", "curekart")
+# Keep the original benchmark reproducible. Opt into this held-out domain explicitly.
+HOLDOUT = "sofmattress"
 
 # A project-side transfer task. Many-to-one mappings cannot measure native accuracy.
 CUREKART = {
@@ -58,6 +60,30 @@ CUREKART = {
     "technical": ("portal_issue",),
 }
 CUREKART_LABELS = {label: intent for intent, labels in CUREKART.items() for label in labels}
+
+# Chosen from the training taxonomy, before running either model on the test split.
+SOFMATTRESS = {
+    "query": (
+        "100_night_trial_offer",
+        "about_sof_mattress",
+        "check_pincode",
+        "comparison",
+        "distributors",
+        "ergo_features",
+        "mattress_cost",
+        "offers",
+        "order_status",
+        "ortho_features",
+        "pillows",
+        "product_variants",
+        "warranty",
+        "what_size_to_order",
+    ),
+    "billing": ("cod", "emi", "return_exchange"),
+    "request": ("cancel_order", "lead_gen", "size_customization"),
+    "complaint": ("delay_in_delivery",),
+}
+SOFMATTRESS_LABELS = {label: intent for intent, labels in SOFMATTRESS.items() for label in labels}
 
 
 def public_cases(path: Path, mapping: dict[str, str]) -> list[IntentTestCase]:
@@ -98,10 +124,11 @@ def load_dataset(name, use_train):
         cases = public_cases(FINE / "test.jsonl", mapping)
         train = public_cases(FINE / "train.jsonl", mapping)
         meta = {"revision": FINE_COMMIT, "mapping": mapping}
-    elif name == "curekart":
-        cases = public_cases(HINT / "test/curekart_test.csv", CUREKART_LABELS)
-        train = public_cases(HINT / "train/curekart_train.csv", CUREKART_LABELS)
-        meta = {"revision": OFFICIAL_COMMIT, "mapping": CUREKART_LABELS}
+    elif name in ("curekart", HOLDOUT):
+        mapping = CUREKART_LABELS if name == "curekart" else SOFMATTRESS_LABELS
+        cases = public_cases(HINT / "test" / f"{name}_test.csv", mapping)
+        train = public_cases(HINT / "train" / f"{name}_train.csv", mapping)
+        meta = {"revision": OFFICIAL_COMMIT, "mapping": mapping}
     else:
         raise ValueError(name)
     if not cases or any(not c.message.strip() for c in cases):
@@ -220,7 +247,7 @@ async def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, default=ROOT / "data/models/Qwen2.5-1.5B-Instruct")
-    parser.add_argument("--dataset", nargs="+", choices=DATASETS, default=DATASETS)
+    parser.add_argument("--dataset", nargs="+", choices=(*DATASETS, HOLDOUT), default=DATASETS)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--limit", type=int, help="Smoke only. Omit for complete test splits.")
     parser.add_argument(
