@@ -1,0 +1,6 @@
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv*", "data", "logs"]
+
+[lint]
+extend-select = ["I"]

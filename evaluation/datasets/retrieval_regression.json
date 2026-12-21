@@ -1,0 +1,1669 @@
+{
+  "version": "2026-12-20",
+  "source": "synthetic_template_regression",
+  "description": "基于脱敏客服知识库主题生成的回归数据。该数据用于稳定性和排序回归，不代表真实线上质量。",
+  "answerable": [
+    {
+      "query": "请问已经发货了还能退货吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下已经发货了还能退货吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认已经发货了还能退货吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道已经发货了还能退货吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明已经发货了还能退货吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问无理由退费有时间限制吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下无理由退费有时间限制吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认无理由退费有时间限制吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道无理由退费有时间限制吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明无理由退费有时间限制吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问质量有问题谁承担退货运费",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下质量有问题谁承担退货运费",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认质量有问题谁承担退货运费",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道质量有问题谁承担退货运费",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明质量有问题谁承担退货运费",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问审核完钱会退到哪里",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下审核完钱会退到哪里",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认审核完钱会退到哪里",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道审核完钱会退到哪里",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明审核完钱会退到哪里",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问申请退款后几天到账",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下申请退款后几天到账",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认申请退款后几天到账",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道申请退款后几天到账",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明申请退款后几天到账",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问超过七天还能退款吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下超过七天还能退款吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认超过七天还能退款吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道超过七天还能退款吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明超过七天还能退款吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问退款会退回原来的支付账户吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下退款会退回原来的支付账户吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认退款会退回原来的支付账户吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道退款会退回原来的支付账户吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明退款会退回原来的支付账户吗",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问商品质量问题退货运费谁出",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下商品质量问题退货运费谁出",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认商品质量问题退货运费谁出",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道商品质量问题退货运费谁出",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明商品质量问题退货运费谁出",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问退货流程完成后多久退款",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下退货流程完成后多久退款",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认退货流程完成后多久退款",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道退货流程完成后多久退款",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明退货流程完成后多久退款",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问退款政策怎么规定",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "想了解一下退款政策怎么规定",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "麻烦帮我确认退款政策怎么规定",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "我需要知道退款政策怎么规定",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "能否说明退款政策怎么规定",
+      "expected_title": "退款政策",
+      "category": "billing"
+    },
+    {
+      "query": "请问已经发货了多久能看到物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下已经发货了多久能看到物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认已经发货了多久能看到物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道已经发货了多久能看到物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明已经发货了多久能看到物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问下单后怎么查看物流信息",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下下单后怎么查看物流信息",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认下单后怎么查看物流信息",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道下单后怎么查看物流信息",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明下单后怎么查看物流信息",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问订单显示异常怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下订单显示异常怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认订单显示异常怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道订单显示异常怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明订单显示异常怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问订单号可以查到什么状态",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下订单号可以查到什么状态",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认订单号可以查到什么状态",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道订单号可以查到什么状态",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明订单号可以查到什么状态",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问物流信息一般多久更新",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下物流信息一般多久更新",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认物流信息一般多久更新",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道物流信息一般多久更新",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明物流信息一般多久更新",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问发货一周还没收到包裹怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下发货一周还没收到包裹怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认发货一周还没收到包裹怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道发货一周还没收到包裹怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明发货一周还没收到包裹怎么办",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问怎么查询我的订单进度",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下怎么查询我的订单进度",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认怎么查询我的订单进度",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道怎么查询我的订单进度",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明怎么查询我的订单进度",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问订单状态在哪里看",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下订单状态在哪里看",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认订单状态在哪里看",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道订单状态在哪里看",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明订单状态在哪里看",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问运输中的订单如何查物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下运输中的订单如何查物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认运输中的订单如何查物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道运输中的订单如何查物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明运输中的订单如何查物流",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问订单异常需要提供什么",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "想了解一下订单异常需要提供什么",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "麻烦帮我确认订单异常需要提供什么",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "我需要知道订单异常需要提供什么",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "能否说明订单异常需要提供什么",
+      "expected_title": "订单查询",
+      "category": "order"
+    },
+    {
+      "query": "请问忘记密码可以用邮箱恢复吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下忘记密码可以用邮箱恢复吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认忘记密码可以用邮箱恢复吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道忘记密码可以用邮箱恢复吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明忘记密码可以用邮箱恢复吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问如何防止账户异常登录",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下如何防止账户异常登录",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认如何防止账户异常登录",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道如何防止账户异常登录",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明如何防止账户异常登录",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问两步验证在哪里开启",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下两步验证在哪里开启",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认两步验证在哪里开启",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道两步验证在哪里开启",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明两步验证在哪里开启",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问密码忘了怎么重置",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下密码忘了怎么重置",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认密码忘了怎么重置",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道密码忘了怎么重置",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明密码忘了怎么重置",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问账户被异常登录怎么办",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下账户被异常登录怎么办",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认账户被异常登录怎么办",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道账户被异常登录怎么办",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明账户被异常登录怎么办",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问怎样提高账号安全性",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下怎样提高账号安全性",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认怎样提高账号安全性",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道怎样提高账号安全性",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明怎样提高账号安全性",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问绑定手机号能找回密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下绑定手机号能找回密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认绑定手机号能找回密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道绑定手机号能找回密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明绑定手机号能找回密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问安全设置在哪里打开",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下安全设置在哪里打开",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认安全设置在哪里打开",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道安全设置在哪里打开",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明安全设置在哪里打开",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问客服会索要我的密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下客服会索要我的密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认客服会索要我的密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道客服会索要我的密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明客服会索要我的密码吗",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问如何修改登录密码",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "想了解一下如何修改登录密码",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "麻烦帮我确认如何修改登录密码",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "我需要知道如何修改登录密码",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "能否说明如何修改登录密码",
+      "expected_title": "账户安全",
+      "category": "account"
+    },
+    {
+      "query": "请问打开应用就崩溃了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下打开应用就崩溃了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认打开应用就崩溃了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道打开应用就崩溃了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明打开应用就崩溃了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问网页加载太慢了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下网页加载太慢了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认网页加载太慢了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道网页加载太慢了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明网页加载太慢了",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问服务器返回了500",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下服务器返回了500",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认服务器返回了500",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道服务器返回了500",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明服务器返回了500",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问登录一直报401怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下登录一直报401怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认登录一直报401怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道登录一直报401怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明登录一直报401怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问应用打开后闪退怎么处理",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下应用打开后闪退怎么处理",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认应用打开后闪退怎么处理",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道应用打开后闪退怎么处理",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明应用打开后闪退怎么处理",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问接口请求超时如何排查",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下接口请求超时如何排查",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认接口请求超时如何排查",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道接口请求超时如何排查",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明接口请求超时如何排查",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问页面显示错误代码怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下页面显示错误代码怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认页面显示错误代码怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道页面显示错误代码怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明页面显示错误代码怎么办",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问系统无法登录是什么原因",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下系统无法登录是什么原因",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认系统无法登录是什么原因",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道系统无法登录是什么原因",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明系统无法登录是什么原因",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问服务响应很慢怎么解决",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下服务响应很慢怎么解决",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认服务响应很慢怎么解决",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道服务响应很慢怎么解决",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明服务响应很慢怎么解决",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问程序报错需要提供哪些信息",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "想了解一下程序报错需要提供哪些信息",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "麻烦帮我确认程序报错需要提供哪些信息",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "我需要知道程序报错需要提供哪些信息",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "能否说明程序报错需要提供哪些信息",
+      "expected_title": "技术故障排查",
+      "category": "technical"
+    },
+    {
+      "query": "请问金卡会员有几折优惠",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下金卡会员有几折优惠",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认金卡会员有几折优惠",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道金卡会员有几折优惠",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明金卡会员有几折优惠",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问生日月还有双倍积分吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下生日月还有双倍积分吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认生日月还有双倍积分吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道生日月还有双倍积分吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明生日月还有双倍积分吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问消费积分什么时候过期",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下消费积分什么时候过期",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认消费积分什么时候过期",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道消费积分什么时候过期",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明消费积分什么时候过期",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问升级银卡需要花多少钱",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下升级银卡需要花多少钱",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认升级银卡需要花多少钱",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道升级银卡需要花多少钱",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明升级银卡需要花多少钱",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问积分可以抵扣订单吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下积分可以抵扣订单吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认积分可以抵扣订单吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道积分可以抵扣订单吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明积分可以抵扣订单吗",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问会员等级有什么权益",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下会员等级有什么权益",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认会员等级有什么权益",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道会员等级有什么权益",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明会员等级有什么权益",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问积分多久会清零",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下积分多久会清零",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认积分多久会清零",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道积分多久会清零",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明积分多久会清零",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问如何查看我的会员等级",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下如何查看我的会员等级",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认如何查看我的会员等级",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道如何查看我的会员等级",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明如何查看我的会员等级",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问生日有没有额外积分",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下生日有没有额外积分",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认生日有没有额外积分",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道生日有没有额外积分",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明生日有没有额外积分",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问会员优惠怎么使用",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "想了解一下会员优惠怎么使用",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "麻烦帮我确认会员优惠怎么使用",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "我需要知道会员优惠怎么使用",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "能否说明会员优惠怎么使用",
+      "expected_title": "会员与积分",
+      "category": "membership"
+    },
+    {
+      "query": "请问同城配送是当天送吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下同城配送是当天送吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认同城配送是当天送吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道同城配送是当天送吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明同城配送是当天送吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问加急寄送要多少运费",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下加急寄送要多少运费",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认加急寄送要多少运费",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道加急寄送要多少运费",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明加急寄送要多少运费",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问想改一下收货地址",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下想改一下收货地址",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认想改一下收货地址",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道想改一下收货地址",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明想改一下收货地址",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问普通快递几天到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下普通快递几天到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认普通快递几天到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道普通快递几天到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明普通快递几天到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问配送范围包括哪些地区",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下配送范围包括哪些地区",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认配送范围包括哪些地区",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道配送范围包括哪些地区",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明配送范围包括哪些地区",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问发货后多久送到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下发货后多久送到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认发货后多久送到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道发货后多久送到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明发货后多久送到",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问修改收货地址怎么操作",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下修改收货地址怎么操作",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认修改收货地址怎么操作",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道修改收货地址怎么操作",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明修改收货地址怎么操作",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问加急配送费用如何计算",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下加急配送费用如何计算",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认加急配送费用如何计算",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道加急配送费用如何计算",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明加急配送费用如何计算",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问可以选择配送时间吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下可以选择配送时间吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认可以选择配送时间吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道可以选择配送时间吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明可以选择配送时间吗",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "请问物流配送延迟怎么办",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "想了解一下物流配送延迟怎么办",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "麻烦帮我确认物流配送延迟怎么办",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "我需要知道物流配送延迟怎么办",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    },
+    {
+      "query": "能否说明物流配送延迟怎么办",
+      "expected_title": "配送说明",
+      "category": "shipping"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "query": "请问怎么办理护照",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下怎么办理护照",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认怎么办理护照",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道怎么办理护照",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明怎么办理护照",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问哪种咖啡豆适合手冲",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下哪种咖啡豆适合手冲",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认哪种咖啡豆适合手冲",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道哪种咖啡豆适合手冲",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明哪种咖啡豆适合手冲",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问明天北京的天气怎么样",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下明天北京的天气怎么样",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认明天北京的天气怎么样",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道明天北京的天气怎么样",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明明天北京的天气怎么样",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问能推荐一本小说吗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下能推荐一本小说吗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认能推荐一本小说吗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道能推荐一本小说吗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明能推荐一本小说吗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问附近有没有宠物医院",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下附近有没有宠物医院",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认附近有没有宠物医院",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道附近有没有宠物医院",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明附近有没有宠物医院",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问如何学习日语",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下如何学习日语",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认如何学习日语",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道如何学习日语",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明如何学习日语",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问帮我写一首诗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下帮我写一首诗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认帮我写一首诗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道帮我写一首诗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明帮我写一首诗",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "请问今年的股票行情如何",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "想了解一下今年的股票行情如何",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "麻烦帮我确认今年的股票行情如何",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "我需要知道今年的股票行情如何",
+      "category": "out_of_scope"
+    },
+    {
+      "query": "能否说明今年的股票行情如何",
+      "category": "out_of_scope"
+    }
+  ]
+}

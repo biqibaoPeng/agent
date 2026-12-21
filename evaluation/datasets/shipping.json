@@ -1,0 +1,26 @@
+{
+  "intent_cases": [
+    {"message": "普通快递几天到", "expected_intent": "query"},
+    {"message": "发出以后多久能看到物流轨迹", "expected_intent": "query"},
+    {"message": "我想改一下收货地址", "expected_intent": "request"},
+    {"message": "包裹显示签收但我没收到", "expected_intent": "complaint"},
+    {"message": "物流还没到，退款可以吗", "expected_intent": "billing"},
+    {"message": "提供海外配送吗", "expected_intent": "query"},
+    {"message": "查一下我的物流", "expected_intent": "query"},
+    {"message": "快递超过 7 天还没收到，我要投诉", "expected_intent": "complaint"},
+    {"message": "请转人工，包裹一直没到", "expected_intent": "escalation"},
+    {"message": "运单号 SF123456789 到哪了", "expected_intent": "query"}
+  ],
+  "dialog_cases": [
+    {"turns": ["我的包裹已经发货了", "怎么还看不到物流轨迹？"], "expected": ["订单号", "24 小时"]},
+    {"turns": ["我想改收货地址", "订单已经发出了"], "expected": ["发货前", "人工"]},
+    {"turns": ["物流还没到", "我可以先申请退款吗？"], "expected": ["查件", "退款"]},
+    {"question": "普通快递几天到", "expected": ["3-5"]},
+    {"question": "查一下我的物流", "expected": ["运单号"]},
+    {"question": "包裹显示签收但我没收到", "expected": ["核实"]},
+    {"question": "快递超过 7 天还没收到，我要投诉", "expected": ["查件"]},
+    {"question": "物流还没到，退款可以吗", "expected": ["查件"]},
+    {"question": "提供海外配送吗", "expected": ["没有匹配"]},
+    {"question": "请转人工，包裹一直没到", "expected": ["人工处理"]}
+  ]
+}

@@ -1,0 +1,303 @@
+"""Application services shared by HTTP endpoints, CLI and evaluation."""
+
+import asyncio
+import logging
+import time
+from contextlib import AsyncExitStack, asynccontextmanager
+
+from anthropic import AsyncAnthropic
+
+from agents.agent_orchestrator import AgentOrchestrator, Request
+from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
+from core.lexicon import required_operations, supports_operation
+from core.openai_responses import OpenAIResponsesClient
+from core.shipping import shipping_guide
+from core.skill_loader import SkillManager
+from evaluation.evaluator import EndToEndEvaluator
+from mcp.knowledge_base import KnowledgeBase
+from mcp.tool_manager import MCPToolManager, Tool
+from memory.conversation_memory import MemoryManager
+from monitor.performance_monitor import PerformanceMonitor
+from tools.tickets import TicketStore
+
+logger = logging.getLogger(__name__)
+
+
+def knowledge_tool(kb):
+    return Tool(
+        name="knowledge_search",
+        description="检索知识库",
+        handler=kb.search_handler,
+        schema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "maxLength": 4000},
+                "top_k": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+        cache_ttl=300,
+        timeout_s=5,
+        supports_rerank=True,
+        # Keep policy constraints from the original query through model rewrites.
+        accept_result=lambda query, item: supports_operation(
+            required_operations(query), item.get("title", "") + " " + item["content"]
+        ),
+    )
+
+
+class Pipeline:
+    """Resolve intent before retrieval so escalation can bypass the model and index."""
+
+    def __init__(self, orch, tools):
+        self.orch = orch
+        self.tools = tools
+
+    async def run(self, req: Request):
+        recognition = await self.orch.recognizer.recognize(req.message, req.history)
+        req.intent, req.urgency = recognition.intent, recognition.urgency
+        req.confidence = recognition.confidence
+        req.entities = recognition.entities
+        req.provider_failed = recognition.provider_failed
+        req.trace.append("intent")
+        retrieval_failed = False
+        skip = req.intent in {
+            IntentCategory.GREETING,
+            IntentCategory.ESCALATION,
+            IntentCategory.FEEDBACK,
+        }
+        if not skip and req.urgency != UrgencyLevel.CRITICAL and "工单" not in req.message:
+            query = req.message
+            previous = follow_up_context(query, req.history)
+            if req.intent not in {IntentCategory.TECHNICAL, IntentCategory.ACCOUNT}:
+                req.shipping = shipping_guide(query, req.history)
+            if req.shipping:
+                query = f"{query} {req.shipping.keyword}"[:4000]
+                req.trace.append("shipping_guidance")
+            elif previous:
+                query = (previous[:180] + " " + query).strip()
+            result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3)
+            retrieval_failed = not result.success
+            req.knowledge = result.data or []
+            req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
+            if result.reranked:
+                req.trace.append("rerank")
+        result = await self.orch.run(req)
+        result.degraded |= retrieval_failed or recognition.provider_failed
+        if (
+            result.escalated
+            and result.reason not in {"urgent", "requested"}
+            and declined_handoff(req.message)
+        ):
+            result.escalated = False
+            result.reason = ""
+            result.response = (
+                "暂时无法自动处理，请补充问题细节或稍后重试。"
+                if result.degraded
+                else result.response
+            )
+        return result
+
+
+class ChatService:
+    def __init__(self, settings, pipeline, memory, tickets, monitor):
+        self.settings = settings
+        self.pipeline = pipeline
+        self.memory = memory
+        self.tickets = tickets
+        self.monitor = monitor
+        self._locks = [asyncio.Lock() for _ in range(128)]
+        self._profiles = {}
+
+    async def close(self):
+        pending = list(self._profiles.values())
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+
+    async def _profile(self, user, conv):
+        try:
+            await self.memory.update_profile(user, conv)
+        except Exception as exc:
+            logger.warning("画像更新失败 %s", type(exc).__name__)
+        finally:
+            self._profiles.pop(user, None)
+
+    async def answer(self, req: Request):
+        start = time.perf_counter()
+        status = "error"
+        reason = ""
+        try:
+            async with asyncio.timeout(self.settings.chat_timeout):
+                async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
+                    response = await self._turn(req)
+            elapsed = time.perf_counter() - start
+            reason = response.pop("reason")
+            status = "degraded" if response["degraded"] else "ok"
+            return {**response, "latency_ms": round(elapsed * 1000, 2)}
+        except TimeoutError:
+            status = "timeout"
+            raise
+        finally:
+            self.monitor.observe(status, time.perf_counter() - start, reason)
+            logger.info(
+                "chat request_id=%s status=%s duration_ms=%.1f",
+                req.request_id,
+                status,
+                (time.perf_counter() - start) * 1000,
+            )
+
+    async def _turn(self, req):
+        user, conv = req.user_id, req.conv_id
+        # Direct handoff must remain available during a Chroma or model outage.
+        # A status lookup receives only the supplied id, not previous conversation data.
+        priority = self.pipeline.orch.recognizer.priority_intent(req.message)
+        ctx = None
+        if priority is None:
+            ctx = await self.memory.get_context(user, conv, query=req.message)
+            req.history = [
+                {"role": m.role.value, "content": m.content} for m in ctx.recent_messages[-6:]
+            ]
+            req.context = ctx.to_prompt_text()
+
+        async def lookup(ticket_id):
+            try:
+                ticket = await asyncio.to_thread(self.tickets.get, ticket_id, user)
+                return ticket["status"]
+            except KeyError:
+                return "未找到"
+
+        req.ticket_lookup = lookup
+        result = await self.pipeline.run(req)
+        ticket_id = None
+        if result.escalated:
+            ticket_id = await asyncio.to_thread(
+                self.tickets.create, user, conv, result.reason, req.message
+            )
+            req.trace.append("create_ticket")
+            result.response += f"\n工单号 {ticket_id}，可凭编号查询处理进度。"
+        memory_degraded = await self.memory.add_turn(
+            user, conv, req.message, result.response, context=ctx, compact=priority is None
+        )
+        if (
+            self.settings.mode == "live"
+            and self.settings.enable_profiles
+            and len(self._profiles) < 32
+            and user not in self._profiles
+            and not result.escalated
+            and priority is None
+        ):
+            self._profiles[user] = asyncio.create_task(self._profile(user, conv))
+        return dict(
+            request_id=req.request_id,
+            conv_id=conv,
+            response=result.response,
+            intent=result.intent.value,
+            confidence=round(req.confidence, 4),
+            urgency=req.urgency.name.lower() if req.urgency else "low",
+            entities=req.entities,
+            agent_type=result.agent_type.value,
+            agents=result.agents,
+            escalated=result.escalated,
+            reason=result.reason,
+            ticket_id=ticket_id,
+            knowledge_used=bool(req.knowledge),
+            sources=[{k: d[k] for k in ("id", "title", "score", "chunk")} for d in req.knowledge],
+            trace=req.trace,
+            degraded=result.degraded or memory_degraded,
+            mode=self.settings.mode,
+        )
+
+
+class Runtime:
+    @classmethod
+    @asynccontextmanager
+    async def open(cls, settings, client=None, *, chroma_client=None):
+        async with AsyncExitStack() as stack:
+            runtime = cls()
+            runtime.settings = settings
+            demo = settings.mode == "demo"
+            root = settings.data_dir / settings.mode
+            if demo:
+                client = None
+            elif client is None:
+                if settings.provider == "openai":
+                    client = OpenAIResponsesClient(
+                        api_key=settings.api_key, base_url=settings.base_url
+                    )
+                else:
+                    client = AsyncAnthropic(
+                        api_key=settings.api_key,
+                        base_url=settings.base_url,
+                        timeout=10,
+                        max_retries=0,
+                    )
+                stack.push_async_callback(client.close)
+            config = dict(api_key="", client=client, model=settings.model)
+            runtime.skills = SkillManager(str(settings.skills_dir), settings.max_skill_chars)
+            await asyncio.to_thread(runtime.skills.load)
+            runtime.kb = await asyncio.to_thread(
+                KnowledgeBase,
+                settings.chroma_host,
+                settings.chroma_port,
+                settings.chroma_path or root / "chroma",
+                client=chroma_client,
+                local=demo,
+            )
+            stack.callback(runtime.kb.close)
+            memory = await asyncio.to_thread(
+                MemoryManager,
+                redis_url=settings.redis_url,
+                redis_password=settings.redis_password,
+                enable_profiles=settings.enable_profiles,
+                chroma=runtime.kb.client,
+                local=demo,
+                **config,
+            )
+            stack.push_async_callback(memory.close)
+            runtime.memory = memory
+            runtime.tickets = await asyncio.to_thread(TicketStore, root / "tickets.sqlite3")
+            runtime.tools = MCPToolManager(**config)
+            runtime.tools.register(knowledge_tool(runtime.kb))
+            orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
+            runtime.monitor = PerformanceMonitor(
+                orch,
+                runtime.tools,
+                settings.monitor_interval,
+                settings.webhook,
+                settings.prom_port or None,
+            )
+            stack.push_async_callback(runtime.monitor.stop)
+            runtime.chat = ChatService(
+                settings, Pipeline(orch, runtime.tools), memory, runtime.tickets, runtime.monitor
+            )
+            stack.push_async_callback(runtime.chat.close)
+            runtime.eval_lock = asyncio.Lock()
+            runtime.import_lock = asyncio.Lock()
+            runtime.config = config
+            await runtime.monitor.start()
+            yield runtime
+
+    def evaluator(self):
+        # Evaluation uses separate agent stats and caches, with read-only access to the same knowledge.
+        orch = AgentOrchestrator(**self.config, skill_manager=self.skills)
+        tools = MCPToolManager(**self.config)
+        tools.register(knowledge_tool(self.kb))
+        return EndToEndEvaluator(
+            Pipeline(orch, tools),
+            orch.recognizer,
+            **self.config,
+            baseline_path=self.settings.baseline,
+        )
+
+    async def ingest(self, documents):
+        async with self.import_lock:
+            try:
+                added = await asyncio.to_thread(self.kb.add_documents, documents)
+                return {
+                    "added_chunks": added,
+                    "total_chunks": await asyncio.to_thread(lambda: self.kb.doc_count),
+                }
+            finally:
+                self.tools.invalidate()

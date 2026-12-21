@@ -3,7 +3,8 @@
 # EchoMind 智能客服系统 - Docker 部署脚本
 
 
-set -e
+set -eo pipefail
+cd -- "$(dirname -- "$0")"
 
 # 颜色定义
 RED='\033[0;31m'
@@ -12,9 +13,11 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # 配置
-PROJECT_NAME="echomind"
-COMPOSE_FILE="docker-compose.yml"
-ENV_FILE=".env"
+ENV_FILE=${ECHOMIND_ENV_FILE:-.env.example}
+
+compose() {
+    docker compose --env-file "$ENV_FILE" "$@"
+}
 
 # 函数：打印信息
 print_info() {
@@ -38,7 +41,7 @@ check_dependencies() {
         exit 1
     fi
 
-    if ! command -v docker-compose &> /dev/null; then
+    if ! docker compose version >/dev/null 2>&1; then
         print_error "Docker Compose 未安装，请先安装 Docker Compose"
         exit 1
     fi
@@ -46,45 +49,16 @@ check_dependencies() {
     print_info "依赖检查完成"
 }
 
-# 函数：创建必要的目录
-create_directories() {
-    print_info "创建必要的目录..."
-
-    mkdir -p data/chroma
-    mkdir -p logs
-    mkdir -p config/nginx/ssl
-    mkdir -p config/grafana/provisioning
-    mkdir -p config/grafana/dashboards
-    mkdir -p config/alerts
-
-    print_info "目录创建完成"
-}
-
-# 函数：检查环境变量
 check_env_file() {
-    print_info "检查环境变量配置..."
-
-    if [ ! -f "$ENV_FILE" ]; then
-        print_warn ".env 文件不存在，从 .env.example 创建..."
-
-        if [ -f ".env.example" ]; then
-            cp .env.example .env
-            print_info "已创建 .env 文件，请编辑配置"
-            print_warn "特别注意：请设置 ANTHROPIC_API_KEY"
-        else
-            print_error ".env.example 文件不存在"
-            exit 1
-        fi
-    else
-        print_info "环境变量配置文件已存在"
-    fi
+    [[ -f "$ENV_FILE" ]] || { print_error "找不到配置文件 $ENV_FILE"; return 1; }
+    compose config --quiet
 }
 
 # 函数：构建镜像
 build_images() {
     print_info "构建 Docker 镜像..."
 
-    docker-compose build --no-cache
+    compose build
 
     print_info "镜像构建完成"
 }
@@ -93,7 +67,7 @@ build_images() {
 start_services() {
     print_info "启动服务..."
 
-    docker-compose up -d
+    compose up -d --wait
 
     print_info "服务启动完成"
 }
@@ -102,7 +76,7 @@ start_services() {
 stop_services() {
     print_info "停止服务..."
 
-    docker-compose down
+    compose down
 
     print_info "服务已停止"
 }
@@ -111,7 +85,7 @@ stop_services() {
 restart_services() {
     print_info "重启服务..."
 
-    docker-compose restart
+    compose restart
 
     print_info "服务已重启"
 }
@@ -120,7 +94,7 @@ restart_services() {
 status_services() {
     print_info "服务状态:"
 
-    docker-compose ps
+    compose ps
 }
 
 # 函数：查看日志
@@ -129,47 +103,20 @@ view_logs() {
 
     if [ -z "$service" ]; then
         print_info "查看所有服务日志..."
-        docker-compose logs -f
+        compose logs -f
     else
         print_info "查看 $service 服务日志..."
-        docker-compose logs -f "$service"
+        compose logs -f "$service"
     fi
 }
 
 # 函数：健康检查
 health_check() {
-    print_info "执行健康检查..."
-
-    # 等待服务启动
-    sleep 10
-
-    # 检查主应用
-    if curl -sf http://localhost:8000/health > /dev/null; then
-        print_info "✓ 主应用健康"
-    else
-        print_error "✗ 主应用不健康"
-    fi
-
-    # 检查 Redis
-    if docker-compose exec -T redis redis-cli ping | grep -q PONG; then
-        print_info "✓ Redis 健康"
-    else
-        print_error "✗ Redis 不健康"
-    fi
-
-    # 检查 ChromaDB
-    if curl -sf http://localhost:8001/api/v1/heartbeat > /dev/null; then
-        print_info "✓ ChromaDB 健康"
-    else
-        print_error "✗ ChromaDB 不健康"
-    fi
-
-    # 检查 Prometheus
-    if curl -sf http://localhost:9090/-/healthy > /dev/null; then
-        print_info "✓ Prometheus 健康"
-    else
-        print_error "✗ Prometheus 不健康"
-    fi
+    compose exec -T echomind curl -fsS http://localhost:8000/ready
+    compose exec -T redis sh -c 'if [ -n "$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping; else redis-cli ping; fi' | grep -q PONG
+    compose exec -T chromadb curl -fsS http://localhost:8000/api/v1/heartbeat
+    compose exec -T prometheus wget -qO- http://127.0.0.1:9090/-/healthy
+    compose exec -T nginx wget -qO- http://127.0.0.1/health
 }
 
 # 函数：清理资源
@@ -180,75 +127,60 @@ cleanup() {
     echo
 
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        docker-compose down -v
+        compose down -v
         print_info "清理完成"
     else
         print_info "清理已取消"
     fi
 }
 
-# 函数：备份数据
-backup_data() {
-    local backup_dir="backups/$(date +%Y%m%d_%H%M%S)"
-
-    print_info "备份数据到 $backup_dir..."
-
-    mkdir -p "$backup_dir"
-
-    # 备份 Redis 数据
-    docker-compose exec -T redis redis-cli SAVE
-    docker cp echomind-redis:/data/dump.rdb "$backup_dir/"
-
-    # 备份 ChromaDB 数据
-    docker cp echomind-chromadb:/chroma/chroma "$backup_dir/"
-
-    # 备份配置
-    cp .env "$backup_dir/"
-    cp -r config "$backup_dir/"
-
-    print_info "备份完成: $backup_dir"
+# Cold volume snapshots. Never copy a running database file.
+volume_tar() {
+    local service=$1 directory=$2
+    shift 2
+    compose run --rm -T --no-deps --user 0 --entrypoint tar "$service" -C "$directory" "$@"
 }
 
-# 函数：恢复数据
+backup_data() {
+    umask 077
+    local destination="backups/$(date +%Y%m%d_%H%M%S)"
+    health_check
+    mkdir -p backups
+    mkdir "$destination"
+    trap 'compose start redis chromadb echomind' EXIT
+    compose stop echomind
+    compose stop redis chromadb
+    volume_tar redis /data -cf - . > "$destination/redis.tar"
+    volume_tar chromadb /chroma/chroma -cf - . > "$destination/chroma.tar"
+    volume_tar echomind /app/data -cf - . > "$destination/appdata.tar"
+    compose start redis chromadb echomind
+    trap - EXIT
+    touch "$destination/complete"
+    print_info "备份完成 $destination"
+}
+
 restore_data() {
-    local backup_dir=$1
-
-    if [ -z "$backup_dir" ]; then
-        print_error "请指定备份目录"
-        exit 1
-    fi
-
-    if [ ! -d "$backup_dir" ]; then
-        print_error "备份目录不存在: $backup_dir"
-        exit 1
-    fi
-
-    print_warn "从 $backup_dir 恢复数据..."
-    read -p "确认恢复？这将覆盖现有数据 (y/N): " -n 1 -r
-    echo
-
-    if [[ $REPLY =~ ^[Yy]$ ]]; then
-        # 停止服务
-        docker-compose stop
-
-        # 恢复 Redis 数据
-        docker cp "$backup_dir/dump.rdb" echomind-redis:/data/
-
-        # 恢复 ChromaDB 数据
-        docker cp "$backup_dir/chroma" echomind-chromadb:/chroma/
-
-        # 恢复配置
-        cp "$backup_dir/.env" .env
-        rm -rf config
-        cp -r "$backup_dir/config" config
-
-        # 启动服务
-        docker-compose start
-
-        print_info "恢复完成"
-    else
-        print_info "恢复已取消"
-    fi
+    local source=$1
+    [[ -n "$source" && -f "$source/complete" ]] || { print_error "请指定完整的备份目录"; return 1; }
+    # Restore into a separate project. Never overlay live AOF segments or SQLite journals.
+    [[ -n "${COMPOSE_PROJECT_NAME:-}" && -z "$(compose ps -aq)" ]] || {
+        print_error "请为恢复指定全新的 COMPOSE_PROJECT_NAME"
+        return 1
+    }
+    for file in redis chroma appdata; do tar -tf "$source/$file.tar" >/dev/null; done
+    for volume in redis-data chromadb-data runtime-data; do
+        if docker volume inspect "${COMPOSE_PROJECT_NAME}_$volume" >/dev/null 2>&1; then
+            print_error "目标卷已经存在，请改用空项目"
+            return 1
+        fi
+    done
+    read -r -p "确认把备份恢复到新项目 $COMPOSE_PROJECT_NAME (y/N)？" answer
+    [[ "$answer" =~ ^[Yy]$ ]] || return 0
+    compose build echomind
+    volume_tar redis /data -xf - < "$source/redis.tar"
+    volume_tar chromadb /chroma/chroma -xf - < "$source/chroma.tar"
+    volume_tar echomind /app/data -xf - < "$source/appdata.tar"
+    print_info "恢复完成。请为新项目选择空闲端口后执行 start"
 }
 
 # 函数：显示帮助信息
@@ -259,7 +191,7 @@ EchoMind 智能客服系统 - Docker 部署脚本
 用法: ./docker-deploy.sh [命令]
 
 命令:
-    install     初始化安装（检查依赖、创建目录、构建镜像）
+    install     初始化安装（检查依赖和配置、构建镜像）
     start       启动所有服务
     stop        停止所有服务
     restart     重启所有服务
@@ -277,10 +209,11 @@ EchoMind 智能客服系统 - Docker 部署脚本
     ./docker-deploy.sh start
     ./docker-deploy.sh logs echomind
     ./docker-deploy.sh backup
-    ./docker-deploy.sh restore backups/20231201_120000
+    COMPOSE_PROJECT_NAME=restored ./docker-deploy.sh restore backups/20231201_120000
 
 环境变量:
-    在 .env 文件中配置相关参数
+    默认使用 .env.example。设置 ECHOMIND_ENV_FILE 可切换配置。
+    恢复只允许使用全新的 COMPOSE_PROJECT_NAME。
 
 EOF
 }
@@ -291,7 +224,6 @@ main() {
         install)
             check_dependencies
             check_env_file
-            create_directories
             build_images
             print_info "安装完成！运行 './docker-deploy.sh start' 启动服务"
             ;;

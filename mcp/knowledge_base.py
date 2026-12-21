@@ -1,173 +1,245 @@
-"""
-RAG 知识库 —— 基于 ChromaDB 的真实检索实现。
+"""Chunked Chroma retrieval. Demo and neural indexes use separate collections."""
 
-功能：
-  1. 文档导入：将文本切片后存入 ChromaDB（自动生成 Embedding）
-  2. 语义检索：根据 query 从知识库中检索最相关的文档片段
-  3. 与 MCP 工具框架集成：作为 knowledge_search 工具的真实 handler
-
-ChromaDB 在这里的角色：
-  - memory/ 中用于存储对话记忆（情景记忆 + 用户画像）
-  - 这里用于存储知识库文档（RAG 检索）
-  两者是不同的 collection，互不干扰。
-"""
+import asyncio
 import hashlib
+import json
 import logging
-from typing import Any, Dict, List, Optional
+import math
+import sqlite3
+import threading
+from typing import Any, Dict, List
 
 import chromadb
+import numpy as np
+
+from core.lexicon import concepts, lexical_terms, required_operations, supports_operation, terms
 
 logger = logging.getLogger(__name__)
 
 
+class LocalEmbedding:
+    """Normalized Chinese bigram/ASCII token vectors. No external model download."""
+
+    def __call__(self, input):
+        vectors = []
+        for text in input:
+            vec = [0.0] * 1024
+            for token in terms(text) or {text}:
+                h = hashlib.sha256(token.encode()).digest()
+                vec[int.from_bytes(h[:2], "big") % len(vec)] += 1 if h[2] & 1 else -1
+            norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+            vectors.append(np.asarray(vec, dtype=np.float32) / norm)
+        return vectors
+
+
+def connect_chroma(host, port, path):
+    settings = chromadb.Settings(anonymized_telemetry=False)
+    if host:
+        return chromadb.HttpClient(host=host, port=port, settings=settings)
+    return chromadb.PersistentClient(path=str(path), settings=settings)
+
+
+def collection(client, name, local):
+    if local:
+        return client.get_or_create_collection(
+            name=name + "_ngram_v1",
+            embedding_function=LocalEmbedding(),
+            metadata={"hnsw:space": "cosine"},
+        )
+    return client.get_or_create_collection(name=name)
+
+
+class KeywordIndex:
+    """A disposable per-worker FTS5 index. Chroma remains the source of truth."""
+
+    def __init__(self):
+        self._db = sqlite3.connect(":memory:", check_same_thread=False)
+        self._db.execute(
+            "CREATE VIRTUAL TABLE chunks USING fts5(id UNINDEXED, title, body, concepts)"
+        )
+        self._lock = threading.Lock()
+
+    def close(self):
+        with self._lock:
+            self._db.close()
+
+    def add(self, rows):
+        records = [
+            (
+                key,
+                " ".join(sorted(lexical_terms(title))),
+                " ".join(sorted(lexical_terms(body))),
+                " ".join(sorted(concepts(title + " " + body))),
+            )
+            for key, title, body in rows
+        ]
+        with self._lock, self._db:
+            self._db.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?)", records)
+
+    def search(self, tokens, limit):
+        if not tokens:
+            return []
+        # Tokens contain only ASCII alphanumerics or CJK characters. Limit FTS work.
+        expression = " OR ".join(f'"{token}"' for token in sorted(tokens)[:64])
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id FROM chunks WHERE chunks MATCH ? "
+                "ORDER BY bm25(chunks, 0, 2, 1, 4), id LIMIT ?",
+                (expression, limit),
+            ).fetchall()
+        return [row[0] for row in rows]
+
+
 class KnowledgeBase:
-    """
-    基于 ChromaDB 的 RAG 知识库。
-
-    ChromaDB 内置了 Embedding 模型（all-MiniLM-L6-v2），
-    调用 add() 时自动生成向量，query() 时自动做语义匹配。
-    不需要额外调用 Anthropic Embeddings API。
-    """
-
-    COLLECTION_NAME = "knowledge_base"
-
     def __init__(
         self,
-        chroma_host: str = "localhost",
-        chroma_port: int = 8000,
-        chroma_path: str = "./data/chroma",
+        chroma_host="",
+        chroma_port=8000,
+        chroma_path="./data/chroma",
+        *,
+        client=None,
+        local=False,
     ):
-        # 优先连接独立 ChromaDB 服务（服务端内置 embedding 模型，客户端无需下载）
-        self._use_server = False
-        try:
-            # HttpClient 默认也会初始化 ChromaDB telemetry；显式关闭避免 posthog 兼容性错误日志。
-            self._client = chromadb.HttpClient(
-                host=chroma_host,
-                port=chroma_port,
-                settings=chromadb.Settings(anonymized_telemetry=False),
-            )
-            self._client.heartbeat()
-            self._use_server = True
-            logger.info(f"知识库 ChromaDB 已连接: {chroma_host}:{chroma_port}")
-        except Exception:
-            logger.info(f"知识库 ChromaDB 服务不可用，使用本地模式: {chroma_path}")
-            self._client = chromadb.PersistentClient(
-                path=chroma_path,
-                settings=chromadb.Settings(anonymized_telemetry=False),
-            )
-
-        # 使用服务端时不传 embedding_function，让服务端处理
-        # 本地模式时也不传，使用 ChromaDB 默认的（会触发模型下载）
-        self._collection = self._client.get_or_create_collection(
-            name=self.COLLECTION_NAME,
-            metadata={"description": "EchoMind RAG 知识库"},
-        )
-
-        # 如果知识库为空，导入默认文档
-        if self._collection.count() == 0:
+        self.client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
+        self.local = local
+        self._collection = collection(self.client, "knowledge_base", local)
+        self._lock = threading.Lock()
+        self._keywords = KeywordIndex()
+        if not self.doc_count:
             self._load_default_docs()
+        else:
+            self._load_keywords()
 
-    # ── 文档管理 ──────────────────────────────────────────────────────────────
+    def _load_keywords(self):
+        for start in range(0, self.doc_count, 256):
+            batch = self._collection.get(
+                limit=256, offset=start, include=["documents", "metadatas"]
+            )
+            self._keywords.add(
+                (key, (meta or {}).get("title", ""), body)
+                for key, meta, body in zip(batch["ids"], batch["metadatas"], batch["documents"])
+            )
 
-    def add_documents(self, documents: List[Dict[str, str]]) -> int:
-        """
-        批量导入文档到知识库。
+    def close(self):
+        self._keywords.close()
 
-        documents 格式: [{"title": "...", "content": "..."}, ...]
-        长文档会自动切片（每片 500 字）。
-        """
-        ids, docs, metas = [], [], []
-
+    def add_documents(self, documents: list[dict[str, str]]) -> int:
+        # Index immutable chunks by full identity. Different content is a new source.
+        rows = {}
         for doc in documents:
-            title   = doc.get("title", "")
-            content = doc.get("content", "")
-            chunks  = self._chunk_text(content, chunk_size=500)
-
+            title = doc["title"].strip()
+            chunks = self._chunk_text(doc["content"].strip())
             for i, chunk in enumerate(chunks):
-                doc_id = hashlib.md5(f"{title}_{i}_{chunk[:50]}".encode()).hexdigest()
-                ids.append(doc_id)
-                docs.append(chunk)
-                metas.append({"title": title, "chunk_index": i, "total_chunks": len(chunks)})
-
-        if ids:
-            # ChromaDB 会自动生成 Embedding
-            self._collection.add(ids=ids, documents=docs, metadatas=metas)
-            logger.info(f"知识库导入 {len(ids)} 个文档片段")
-
-        return len(ids)
+                key = hashlib.sha256(
+                    json.dumps([title, i, chunk], ensure_ascii=False).encode()
+                ).hexdigest()
+                rows[key] = (chunk, {"title": title, "chunk_index": i, "total_chunks": len(chunks)})
+        added = 0
+        with self._lock:
+            keys = list(rows)
+            for start in range(0, len(keys), 128):
+                batch = keys[start : start + 128]
+                existing = set(self._collection.get(ids=batch, include=[])["ids"])
+                ids = [k for k in batch if k not in existing]
+                if ids:
+                    self._collection.upsert(
+                        ids=ids,
+                        documents=[rows[k][0] for k in ids],
+                        metadatas=[rows[k][1] for k in ids],
+                    )
+                    self._keywords.add((k, rows[k][1]["title"], rows[k][0]) for k in ids)
+                    added += len(ids)
+        return added
 
     def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
-        """
-        语义检索：根据 query 返回最相关的文档片段。
-
-        ChromaDB 内部自动将 query 转为向量，与存储的文档向量做余弦相似度匹配。
-        """
-        results = self._collection.query(
-            query_texts=[query],
-            n_results=top_k,
-        )
+        query = query.strip()
+        if not query:
+            return []
+        count = self.doc_count
+        k = min(max(1, top_k), 20, count)
+        if not k:
+            return []
+        # Independent candidate lists make title-only and rare keyword hits reachable
+        # even when the embedding model ranks them outside its top-k.
+        tokens = lexical_terms(query)
+        operations = required_operations(query)
+        if not tokens:
+            return []
+        depth = min(count, max(10, k * 3))
+        results = self._collection.query(query_texts=[query], n_results=depth)
+        documents = {
+            key: (body, meta)
+            for key, body, meta in zip(
+                results["ids"][0], results["documents"][0], results["metadatas"][0]
+            )
+        }
+        dense_ranks = {key: i for i, key in enumerate(documents, start=1)}
+        lexical = self._keywords.search(tokens, depth)
+        lexical_ranks = {key: i for i, key in enumerate(lexical, start=1)}
+        missing = [key for key in lexical if key not in documents]
+        if missing:
+            extra = self._collection.get(ids=missing, include=["metadatas", "documents"])
+            documents.update(
+                {
+                    key: (body, meta)
+                    for key, body, meta in zip(extra["ids"], extra["documents"], extra["metadatas"])
+                }
+            )
 
         items = []
-        if results["documents"] and results["documents"][0]:
-            for doc, meta, dist in zip(
-                results["documents"][0],
-                results["metadatas"][0],
-                results["distances"][0],
-            ):
-                items.append({
-                    "title":    meta.get("title", ""),
-                    "content":  doc,
-                    "score":    round(1.0 - dist, 4),  # ChromaDB 返回距离，转为相似度
-                    "chunk":    meta.get("chunk_index", 0),
-                })
-
-        return items
+        for key, (doc, meta) in documents.items():
+            meta = meta or {}
+            title = meta.get("title", "")
+            # A nearest neighbour always exists. Require an anchor in the current
+            # query (or in one of its rewrites) before giving a source to the agent.
+            source = title + " " + doc
+            if not supports_operation(operations, source):
+                continue
+            if key not in lexical_ranks and not tokens.intersection(lexical_terms(source)):
+                continue
+            # Weighted reciprocal rank fusion. The score is not a probability.
+            score = 0.0
+            if key in dense_ranks:
+                score += 0.35 / (10 + dense_ranks[key])
+            if key in lexical_ranks:
+                score += 0.65 / (10 + lexical_ranks[key])
+            # A direct title anchor should win over a generic body-only match.
+            if tokens.intersection(lexical_terms(title)):
+                score += 0.15
+            items.append(
+                {
+                    "id": key,
+                    "title": title,
+                    "content": doc,
+                    "score": round(score, 6),
+                    "chunk": meta.get("chunk_index", 0),
+                }
+            )
+        return sorted(items, key=lambda item: (-item["score"], item["id"]))[:k]
 
     @property
-    def doc_count(self) -> int:
+    def doc_count(self):
         return self._collection.count()
 
-    # ── MCP 工具 handler ─────────────────────────────────────────────────────
+    async def search_handler(self, params, context):
+        return await asyncio.to_thread(self.search, params["query"], params.get("top_k", 5))
 
-    async def search_handler(self, params: Dict[str, Any], context: Any) -> List[Dict]:
-        """
-        作为 MCP 工具的 handler 注册。
-
-        MCPToolManager.register(Tool(
-            name="knowledge_search",
-            handler=kb.search_handler,
-            ...
-        ))
-        """
-        query = params.get("query", "")
-        top_k = params.get("top_k", 5)
-        return self.search(query, top_k=top_k)
-
-    # ── 内部方法 ──────────────────────────────────────────────────────────────
-
-    def _chunk_text(self, text: str, chunk_size: int = 500) -> List[str]:
-        """将长文本按 chunk_size 切片，保留语义完整性（按句号/换行切分）。"""
-        if len(text) <= chunk_size:
-            return [text] if text.strip() else []
-
+    @staticmethod
+    def _chunk_text(text: str, chunk_size: int = 500):
+        if chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
         chunks = []
-        current = ""
-        # 按句子切分
-        sentences = text.replace("\n", "。").split("。")
-        for sent in sentences:
-            sent = sent.strip()
-            if not sent:
-                continue
-            if len(current) + len(sent) + 1 > chunk_size:
-                if current:
-                    chunks.append(current)
-                current = sent
-            else:
-                current = f"{current}。{sent}" if current else sent
-
-        if current:
-            chunks.append(current)
-
+        start = 0
+        while start < len(text):
+            end = start + chunk_size
+            if end < len(text):
+                split = max(text.rfind(c, start + chunk_size // 2, end) for c in "。\n！？")
+                if split >= 0:
+                    end = split + 1
+            part = text[start:end]
+            if part.strip():
+                chunks.append(part)
+            start = end
         return chunks
 
     def _load_default_docs(self) -> None:

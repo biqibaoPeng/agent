@@ -5,28 +5,26 @@ services:
 
   # ── Redis 缓存（工作记忆）────────────────────────────────────────────────────
   redis:
-    image: redis:7-alpine
-    container_name: echomind-redis
-    ports:
-      - "6379:6379"
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-echomind123}
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["sh", "-c", "if [ -n \"$REDIS_PASSWORD\" ]; then exec redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\"; else exec redis-server --appendonly yes; fi"]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     volumes:
       - redis-data:/data
     restart: unless-stopped
     networks:
       - echomind-network
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-echomind123}", "ping"]
+      test:
+        - CMD-SHELL
+        - 'if [ -n "${REDIS_PASSWORD}" ]; then REDISCLI_AUTH="${REDIS_PASSWORD}" redis-cli ping; else redis-cli ping; fi'
       interval: 10s
       timeout: 5s
       retries: 5
 
   # ── ChromaDB 向量数据库（情景记忆 + 用户画像）────────────────────────────────
   chromadb:
-    image: chromadb/chroma:0.5.23
-    container_name: echomind-chromadb
-    ports:
-      - "8001:8000"
+    image: chromadb/chroma:0.6.3@sha256:e0e78dc7609a599b63c99753442c7d01b1d3d369ce0e3bf3e0540536fec4fa7a
     environment:
       - IS_PERSISTENT=TRUE
       - PERSIST_DIRECTORY=/chroma/chroma
@@ -45,15 +43,13 @@ services:
 
   # ── Prometheus 监控 ─────────────────────────────────────────────────────────
   prometheus:
-    image: prom/prometheus:latest
-    container_name: echomind-prometheus
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     ports:
-      - "9090:9090"
+      - "127.0.0.1:${PROM_HOST_PORT:-9090}:9090"
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=200h'
-      - '--web.enable-lifecycle'
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -73,22 +69,37 @@ services:
       context: .
       dockerfile: Dockerfile
       target: production
-    container_name: echomind-app
     ports:
-      - "8000:8000"
-    env_file:
-      - .env
+      - "127.0.0.1:${ECHOMIND_PORT:-8000}:8000"
     environment:
-      # 容器内固定值，覆盖 .env 中的本地路径
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-echomind123}@redis:6379/0
-      - CHROMA_PERSIST_DIRECTORY=/app/data/chroma
-      - EVAL_BASELINE_PATH=/app/data/eval/baseline.json
-      - ECHOMIND_SKILLS_DIR=/app/skills
+      ECHOMIND_MODE: "${ECHOMIND_MODE:-demo}"
+      ECHOMIND_MODEL_PROVIDER: "${ECHOMIND_MODEL_PROVIDER:-anthropic}"
+      ECHOMIND_OPENAI_BASE_URL: "${ECHOMIND_OPENAI_BASE_URL:-}"
+      ECHOMIND_OPENAI_MODEL: "${ECHOMIND_OPENAI_MODEL:-}"
+      ECHOMIND_OPENAI_API_KEY: "${ECHOMIND_OPENAI_API_KEY:-}"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
+      MAX_REQUEST_BYTES: "${MAX_REQUEST_BYTES:-11534336}"
+      EVAL_BASELINE_PATH: "${EVAL_BASELINE_PATH:-}"
+      ECHOMIND_ADMIN_KEY: "${ECHOMIND_ADMIN_KEY:-}"
+      ECHOMIND_USERS: "${ECHOMIND_USERS:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-}"
+      ANTHROPIC_BASE_URL: "${ANTHROPIC_BASE_URL:-}"
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-}"
+      ENABLE_PROFILES: "${ENABLE_PROFILES:-false}"
+      MONITOR_INTERVAL: "${MONITOR_INTERVAL:-10}"
+      CHAT_TIMEOUT: "${CHAT_TIMEOUT:-45}"
+      ALERT_WEBHOOK_URL: "${ALERT_WEBHOOK_URL:-}"
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: 8000
+      ECHOMIND_DATA_DIR: /app/data/runtime
+      ECHOMIND_SKILLS_DIR: /app/skills
+      ECHOMIND_SKILLS_MAX_PROMPT_CHARS: "${ECHOMIND_SKILLS_MAX_PROMPT_CHARS:-5000}"
     volumes:
-      - ./data/chroma:/app/data/chroma
-      - ./data/eval:/app/data/eval
-      - ./skills:/app/skills
-      - ./logs:/app/logs
+      - runtime-data:/app/data
+      - ./skills:/app/skills:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -98,7 +109,7 @@ services:
     networks:
       - echomind-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/ready || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -106,10 +117,9 @@ services:
 
   # ── Nginx 反向代理 ──────────────────────────────────────────────────────────
   nginx:
-    image: nginx:alpine
-    container_name: echomind-nginx
+    image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     ports:
-      - "80:80"
+      - "127.0.0.1:${NGINX_PORT:-8080}:80"
     volumes:
       - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - nginx-logs:/var/log/nginx
@@ -120,7 +130,7 @@ services:
     networks:
       - echomind-network
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -130,12 +140,10 @@ services:
 networks:
   echomind-network:
     driver: bridge
-    ipam:
-      config:
-        - subnet: 172.28.0.0/16
 
 # ── 数据卷 ──────────────────────────────────────────────────────────────────
 volumes:
+  runtime-data:
   redis-data:
   chromadb-data:
   prometheus-data:

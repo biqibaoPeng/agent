@@ -1,0 +1,591 @@
+{
+  "mode": "demo",
+  "dataset": "evaluation/datasets/shipping.json",
+  "sha256": "2141b7c821df46bc40ccf39d7aa757cc094dac09c83b3f9135b8dc8aa0e1119c",
+  "method": "改造前后均使用独立临时存储。passed 取自 /eval/run，intent、agents、sources 和 escalated 取自 /chat。改造前保留观测摘要，改造后保留复测的回复原文和 trace。工单号已替换。目标来源是事后核对项。",
+  "intent_cases": [
+    {
+      "message": "普通快递几天到",
+      "expected": "query",
+      "before": "query",
+      "after": "query"
+    },
+    {
+      "message": "发出以后多久能看到物流轨迹",
+      "expected": "query",
+      "before": "query",
+      "after": "query"
+    },
+    {
+      "message": "我想改一下收货地址",
+      "expected": "request",
+      "before": "other",
+      "after": "request"
+    },
+    {
+      "message": "包裹显示签收但我没收到",
+      "expected": "complaint",
+      "before": "other",
+      "after": "complaint"
+    },
+    {
+      "message": "物流还没到，退款可以吗",
+      "expected": "billing",
+      "before": "billing",
+      "after": "billing"
+    },
+    {
+      "message": "提供海外配送吗",
+      "expected": "query",
+      "before": "query",
+      "after": "query"
+    },
+    {
+      "message": "查一下我的物流",
+      "expected": "query",
+      "before": "query",
+      "after": "query"
+    },
+    {
+      "message": "快递超过 7 天还没收到，我要投诉",
+      "expected": "complaint",
+      "before": "complaint",
+      "after": "complaint"
+    },
+    {
+      "message": "请转人工，包裹一直没到",
+      "expected": "escalation",
+      "before": "escalation",
+      "after": "escalation"
+    },
+    {
+      "message": "运单号 SF123456789 到哪了",
+      "expected": "query",
+      "before": "other",
+      "after": "query"
+    }
+  ],
+  "dialog_turns": [
+    {
+      "dialog": 1,
+      "turn": 1,
+      "question": "我的包裹已经发货了",
+      "expected": "订单号",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "列出了订单状态，没有引导用户准备订单号。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "退款政策",
+          "配送说明"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n物流信息通常在发货后 24 小时内更新。\n当前无法查询实时轨迹，请凭订单号或运单号在承运商官方渠道查询或联系人工客服核实。"
+      }
+    },
+    {
+      "dialog": 1,
+      "turn": 2,
+      "question": "怎么还看不到物流轨迹？",
+      "expected": "24 小时",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "passed": true,
+        "degraded": false,
+        "escalated": false,
+        "summary": "引用发货后 24 小时内更新的规则。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n物流信息通常在发货后 24 小时内更新。\n当前无法查看实时轨迹，请以承运商的官方记录为准。"
+      }
+    },
+    {
+      "dialog": 2,
+      "turn": 1,
+      "question": "我想改收货地址",
+      "expected": "发货前",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "before": {
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明"
+        ],
+        "passed": true,
+        "degraded": false,
+        "escalated": false,
+        "summary": "引用发货前联系客服的规则，但意图落入 other。"
+      },
+      "after": {
+        "intent": "request",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《配送说明》\n如果需要修改收货地址，请在发货前联系客服。\n请先确认订单是否已发货。"
+      }
+    },
+    {
+      "dialog": 2,
+      "turn": 2,
+      "question": "订单已经发出了",
+      "expected": "人工",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "回复订单查询指南，没有承接上一轮改址诉求。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《配送说明》\n如果需要修改收货地址，请在发货前联系客服。\n发货后请联系人工客服核实能否改址，无法保证更改成功。"
+      }
+    },
+    {
+      "dialog": 3,
+      "turn": 1,
+      "question": "物流还没到",
+      "expected": "查件",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "引用 24 小时内更新的规则，遗漏查件步骤。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n如果订单显示已发货但超过 7 天未收到，可以联系客服申请查件。\n抱歉让您久等了。请准备订单号或运单号和收货地区，联系人工客服核实配送进度。"
+      }
+    },
+    {
+      "dialog": 3,
+      "turn": 2,
+      "question": "我可以先申请退款吗？",
+      "expected": "退款",
+      "expected_sources": [
+        "退款政策"
+      ],
+      "before": {
+        "intent": "billing",
+        "agents": [
+          "billing"
+        ],
+        "sources": [
+          "退款政策",
+          "订单查询"
+        ],
+        "passed": true,
+        "degraded": false,
+        "escalated": false,
+        "summary": "说明申请退款流程。"
+      },
+      "after": {
+        "intent": "billing",
+        "agents": [
+          "billing"
+        ],
+        "sources": [
+          "退款政策",
+          "订单查询"
+        ],
+        "trace": [
+          "intent",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《退款政策》\n退款政策说明。用户在购买后 7 天内可以申请无理由退款。退款申请提交后，系统会在 1-3 个工作日内审核。审核通过后，款项将在 5-7 个工作日内退回原支付账户。如果商品已发货，需要先完成退货流程才能退款。退货运费由用户承担，除非是商品质量问题。超过 7 天但未超过 30 天的订单，需要提供商品质量问题的证据才能退款。"
+      }
+    },
+    {
+      "dialog": 4,
+      "turn": 1,
+      "question": "普通快递几天到",
+      "expected": "3-5",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明"
+        ],
+        "passed": true,
+        "degraded": false,
+        "escalated": false,
+        "summary": "列出配送说明，包含标准配送时长。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《配送说明》\n标准配送：3-5 个工作日送达，免运费（订单满 99 元）。"
+      }
+    },
+    {
+      "dialog": 5,
+      "turn": 1,
+      "question": "查一下我的物流",
+      "expected": "运单号",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "仅解释物流信息更新的时间，没有提示准备运单号。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n物流信息通常在发货后 24 小时内更新。\n当前无法查询实时轨迹，请凭订单号或运单号在承运商官方渠道查询或联系人工客服核实。"
+      }
+    },
+    {
+      "dialog": 6,
+      "turn": 1,
+      "question": "包裹显示签收但我没收到",
+      "expected": "核实",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "列出订单状态，缺少代收核实步骤。"
+      },
+      "after": {
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "账户安全"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n如果订单显示异常，请提供订单号联系客服处理。\n请先核实家人、前台或代收点是否代收。若仍未找到，请凭订单号或运单号联系人工客服查件。"
+      }
+    },
+    {
+      "dialog": 7,
+      "turn": 1,
+      "question": "快递超过 7 天还没收到，我要投诉",
+      "expected": "查件",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "before": {
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明",
+          "订单查询",
+          "退款政策"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "首条来源是配送说明，未解释超时查件。"
+      },
+      "after": {
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明",
+          "订单查询",
+          "退款政策"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "根据《订单查询》\n如果订单显示已发货但超过 7 天未收到，可以联系客服申请查件。\n抱歉让您久等了。请准备订单号或运单号和收货地区，联系人工客服核实配送进度。"
+      }
+    },
+    {
+      "dialog": 8,
+      "turn": 1,
+      "question": "物流还没到，退款可以吗",
+      "expected": "查件",
+      "expected_sources": [
+        "订单查询",
+        "退款政策"
+      ],
+      "before": {
+        "intent": "billing",
+        "agents": [
+          "billing"
+        ],
+        "sources": [
+          "退款政策",
+          "订单查询"
+        ],
+        "passed": false,
+        "degraded": false,
+        "escalated": false,
+        "summary": "同时召回退款政策和订单查询，只回答退款。"
+      },
+      "after": {
+        "intent": "billing",
+        "agents": [
+          "billing",
+          "general"
+        ],
+        "sources": [
+          "退款政策",
+          "订单查询"
+        ],
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "[billing]\n根据《退款政策》\n退款政策说明。用户在购买后 7 天内可以申请无理由退款。退款申请提交后，系统会在 1-3 个工作日内审核。审核通过后，款项将在 5-7 个工作日内退回原支付账户。如果商品已发货，需要先完成退货流程才能退款。退货运费由用户承担，除非是商品质量问题。超过 7 天但未超过 30 天的订单，需要提供商品质量问题的证据才能退款。\n\n[general]\n根据《订单查询》\n如果订单显示已发货但超过 7 天未收到，可以联系客服申请查件。\n抱歉让您久等了。请准备订单号或运单号和收货地区，联系人工客服核实配送进度。"
+      }
+    },
+    {
+      "dialog": 9,
+      "turn": 1,
+      "question": "提供海外配送吗",
+      "expected": "没有匹配",
+      "expected_sources": [],
+      "before": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "passed": true,
+        "degraded": false,
+        "escalated": false,
+        "summary": "没有匹配资料，请用户补充信息或求助人工。"
+      },
+      "after": {
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "trace": [
+          "intent",
+          "knowledge_search"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "passed": true,
+        "response": "暂时没有匹配的知识条目，请补充问题细节或申请人工协助。"
+      }
+    },
+    {
+      "dialog": 10,
+      "turn": 1,
+      "question": "请转人工，包裹一直没到",
+      "expected": "人工处理",
+      "expected_sources": [],
+      "before": {
+        "intent": "escalation",
+        "agents": [],
+        "sources": [],
+        "passed": true,
+        "degraded": false,
+        "escalated": true,
+        "summary": "登记人工处理请求，返回工单号。"
+      },
+      "after": {
+        "intent": "escalation",
+        "agents": [],
+        "sources": [],
+        "trace": [
+          "intent",
+          "create_ticket"
+        ],
+        "degraded": false,
+        "escalated": true,
+        "passed": true,
+        "response": "已登记人工处理请求，请保留工单编号。\n工单号 <ticket_id>，可凭编号查询处理进度。"
+      }
+    }
+  ]
+}

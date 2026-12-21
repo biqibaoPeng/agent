@@ -1,5 +1,12 @@
-"""LLM response helpers shared by Anthropic-compatible providers."""
+"""Shared messages interface for Anthropic and the Responses adapter."""
+
 from typing import Any, Iterable, List
+
+from anthropic import AsyncAnthropic
+
+from core.openai_responses import OpenAIResponsesClient
+
+ModelClient = AsyncAnthropic | OpenAIResponsesClient
 
 
 def extract_text_content(content: Iterable[Any]) -> str:

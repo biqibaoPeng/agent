@@ -4,6 +4,7 @@ EchoMind Skill 加载器。
 Skill 是一段可热加载的业务能力说明，用来补充 Agent 的 system prompt。
 它适合放置企业话术、处理流程、合规边界、排障 SOP 等需要运营侧快速调整的规则。
 """
+
 import json
 import logging
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class Skill:
     """单个 Skill 的标准化表示，屏蔽 Markdown/JSON 等不同文件格式差异。"""
+
     name: str
     description: str
     content: str
@@ -102,6 +104,8 @@ class SkillManager:
 
         for path in self._discover_files(self.root_dir):
             try:
+                if not path.resolve().is_relative_to(self.root_dir):
+                    raise ValueError("目录外文件")
                 skill = self._load_file(path)
                 if skill is not None:
                     loaded.append(skill)
@@ -117,7 +121,12 @@ class SkillManager:
 
     def reload(self) -> List[Skill]:
         """运行时热加载入口，供 API 调用。"""
-        return self.load()
+        candidate = SkillManager(str(self.root_dir), self.max_prompt_chars)
+        candidate.load()
+        self._errors = candidate.errors
+        if not candidate.errors:
+            self._skills = candidate.skills
+        return self.skills
 
     def prompt_for(self, message: str, agent_type: Optional[str] = None) -> str:
         """
@@ -125,51 +134,14 @@ class SkillManager:
 
         只注入匹配的 Skill，并按总长度截断，避免挤占主对话上下文。
         """
-        blocks: List[str] = []
-        matched: List[tuple[Skill, List[str]]] = []
-        remaining = self.max_prompt_chars
-        lowered_message = (message or "").lower()
-
-        for skill in self._skills:
-            if not skill.matches(message, agent_type):
-                continue
-            matched_keywords = [
-                keyword for keyword in skill.keywords
-                if keyword.lower() in lowered_message
-            ]
-            block = skill.to_prompt_block()
-            if len(block) > remaining:
-                block = block[:remaining].rstrip() + "\n..."
-            blocks.append(block)
-            matched.append((skill, matched_keywords))
-            remaining -= len(block)
-            if remaining <= 0:
-                break
-
-        if not blocks:
-            logger.debug(
-                "Skills 未命中: agent=%s message=%r",
-                agent_type or "all",
-                (message or "")[:80],
-            )
+        prefix = "业务规则仅补充当前职责，以系统安全边界为准。\n\n"
+        if self.max_prompt_chars <= len(prefix):
             return ""
-
-        detail = "; ".join(
-            f"{skill.name}(keywords={', '.join(keywords) if keywords else 'all'})"
-            for skill, keywords in matched
-        )
-        logger.info(
-            "Skills 已注入: agent=%s matched=%s message=%r",
-            agent_type or "all",
-            detail,
-            (message or "")[:80],
-        )
-
-        return (
-            "以下是当前请求可用的 EchoMind Skills。"
-            "请优先遵循这些业务规则；如果与系统角色冲突，以系统角色和安全边界为准。\n\n"
-            + "\n\n".join(blocks)
-        )
+        blocks = [s.to_prompt_block() for s in self._skills if s.matches(message, agent_type)]
+        if not blocks:
+            return ""
+        logger.debug("注入 %d 个 Skill (agent=%s)", len(blocks), agent_type)
+        return (prefix + "\n\n".join(blocks))[: self.max_prompt_chars]
 
     def summary(self) -> Dict[str, Any]:
         """返回 Skill 管理器状态，用于 /skills 接口和排障。"""
@@ -195,12 +167,14 @@ class SkillManager:
                 keywords = ", ".join(skill.keywords[:8]) if skill.keywords else "all"
                 if len(skill.keywords) > 8:
                     keywords += ", ..."
-                lines.extend([
-                    f"{index}. {skill.name}",
-                    f"   agents: {agents}",
-                    f"   keywords: {keywords}",
-                    f"   path: {skill.path}",
-                ])
+                lines.extend(
+                    [
+                        f"{index}. {skill.name}",
+                        f"   agents: {agents}",
+                        f"   keywords: {keywords}",
+                        f"   path: {skill.path}",
+                    ]
+                )
         else:
             lines.append("未加载任何 Skill。")
 
@@ -301,7 +275,7 @@ class SkillManager:
 
         if end_idx is None:
             return {}, raw
-        return meta, "\n".join(lines[end_idx + 1:])
+        return meta, "\n".join(lines[end_idx + 1 :])
 
     @staticmethod
     def _first_heading(body: str) -> Optional[str]:

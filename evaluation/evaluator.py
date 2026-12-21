@@ -1,53 +1,39 @@
-"""
-亮点：端到端 Agent 评测框架
+"""Evaluate intent accuracy, per-turn replies and regressions against a fixed baseline."""
 
-核心问题：如何评测端到端 Agent？
-
-评测维度：
-  1. 意图识别准确率 —— 预测意图 vs 标注意图，计算 Accuracy / F1
-  2. 响应质量评分 —— 用 LLM 作为评判者（LLM-as-Judge），
-     从相关性、准确性、完整性、有用性四个维度打分
-  3. 端到端对话评测 —— 模拟完整多轮对话，评估整体体验
-  4. 回归测试 —— 与历史基线对比，防止性能退化
-
-LLM-as-Judge 是评测 Agent 质量的关键技术：
-  人工标注成本高、主观性强；用 LLM 评判可以规模化、可重复。
-"""
-import asyncio
 import json
 import logging
 import pathlib
 import statistics
-import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
-from core.llm_utils import extract_text_content
-
-from core.intent_recognizer import IntentCategory, IntentRecognizer
+from core.intent_recognizer import IntentRecognizer
+from core.llm_utils import ModelClient, extract_text_content
 
 logger = logging.getLogger(__name__)
 
 
 # ── 数据结构 ──────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class IntentTestCase:
-    message:          str
-    expected_intent:  str
-    context:          Optional[Dict[str, Any]] = None
+    message: str
+    expected_intent: str
+    context: Optional[Dict[str, Any]] = None
 
 
 @dataclass
 class QualityScores:
     """LLM-as-Judge 评分结果。"""
-    relevance:    float   # 相关性：回答是否针对问题
-    accuracy:     float   # 准确性：信息是否正确
-    completeness: float   # 完整性：是否完整解决问题
-    helpfulness:  float   # 有用性：用户是否能据此行动
+
+    relevance: float  # 相关性：回答是否针对问题
+    accuracy: float  # 准确性：信息是否正确
+    completeness: float  # 完整性：是否完整解决问题
+    helpfulness: float  # 有用性：用户是否能据此行动
     judge_failed: bool = False
     error: Optional[str] = None
 
@@ -58,39 +44,32 @@ class QualityScores:
 
 @dataclass
 class EvalResult:
-    test_id:    str
-    passed:     bool
-    scores:     Dict[str, float]
-    detail:     str = ""
-    metadata:   Dict[str, Any] = field(default_factory=dict)
+    test_id: str
+    passed: bool
+    scores: Dict[str, float]
+    detail: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class EvalReport:
     """评测报告。"""
-    timestamp:        str
-    total:            int
-    passed:           int
-    pass_rate:        float
-    avg_scores:       Dict[str, float]
-    regressions:      List[str]          # 相比基线退化的指标
-    recommendations:  List[str]
-    results:          List[EvalResult]
+
+    timestamp: str
+    total: int
+    passed: int
+    pass_rate: float
+    avg_scores: Dict[str, float]
+    regressions: List[str]  # 相比基线退化的指标
+    recommendations: List[str]
+    results: List[EvalResult]
 
 
 # ── LLM-as-Judge ─────────────────────────────────────────────────────────────
 
+
 class LLMJudge:
-    """
-    用 LLM 评判 Agent 响应质量。
-
-    为什么用 LLM 而不是人工？
-    - 可规模化：数千条测试用例自动评测
-    - 可重复：相同输入得到稳定评分
-    - 多维度：同时评估相关性、准确性等多个维度
-
-    注意：LLM Judge 本身也有偏差，建议定期用人工标注校准。
-    """
+    """Model-based grading is noisy. Validate with human annotations before relying on it."""
 
     JUDGE_PROMPT = """你是一个客服质量评估专家。请对以下客服响应进行评分。
 
@@ -106,9 +85,9 @@ Agent 响应: {response}
 
 只返回 JSON，例如: {{"relevance": 0.9, "accuracy": 0.8, "completeness": 0.7, "helpfulness": 0.85}}"""
 
-    def __init__(self, client: AsyncAnthropic, model: str):
+    def __init__(self, client: ModelClient, model: str):
         self._client = client
-        self._model  = model
+        self._model = model
 
     async def judge(
         self,
@@ -125,24 +104,27 @@ Agent 响应: {response}
         prompt = self._clean_text(prompt)
         try:
             resp = await self._client.messages.create(
-                model=self._model, max_tokens=256, temperature=0.0,
+                model=self._model,
+                max_tokens=256,
+                temperature=0.0,
                 messages=[{"role": "user", "content": prompt}],
             )
             raw = extract_text_content(resp.content)
             s, e = raw.find("{"), raw.rfind("}") + 1
             data = json.loads(raw[s:e])
-            return QualityScores(
-                relevance=float(data.get("relevance", 0.5)),
-                accuracy=float(data.get("accuracy", 0.5)),
-                completeness=float(data.get("completeness", 0.5)),
-                helpfulness=float(data.get("helpfulness", 0.5)),
-            )
+            fields = ("relevance", "accuracy", "completeness", "helpfulness")
+            if any(type(data[k]) not in (float, int) or not 0 <= data[k] <= 1 for k in fields):
+                raise ValueError("invalid judge score")
+            return QualityScores(**{k: data[k] for k in fields})
         except Exception as ex:
-            logger.warning(f"LLM Judge 失败: {ex}")
+            logger.warning("LLM Judge 失败 %s", type(ex).__name__)
             return QualityScores(
-                0.5, 0.5, 0.5, 0.5,
+                0,
+                0,
+                0,
+                0,
                 judge_failed=True,
-                error=str(ex),
+                error=type(ex).__name__,
             )
 
     @staticmethod
@@ -157,6 +139,7 @@ Agent 响应: {response}
 
 # ── 意图识别评测 ──────────────────────────────────────────────────────────────
 
+
 class IntentEvaluator:
     """评测意图识别的准确率和 F1。"""
 
@@ -168,17 +151,21 @@ class IntentEvaluator:
         case_details: List[Dict[str, Any]] = []
 
         for case in cases:
-            result = await self._recognizer.recognize(case.message)
+            result = await self._recognizer.recognize(
+                case.message, history=(case.context or {}).get("history")
+            )
             predicted = result.intent.value
             predictions.append(predicted)
             ground_truth.append(case.expected_intent)
-            case_details.append({
-                "message": case.message,
-                "expected": case.expected_intent,
-                "predicted": predicted,
-                "confidence": result.confidence,
-                "reasoning": result.reasoning,
-            })
+            case_details.append(
+                {
+                    "message": case.message,
+                    "expected": case.expected_intent,
+                    "predicted": predicted,
+                    "confidence": result.confidence,
+                    "provider_failed": result.provider_failed,
+                }
+            )
 
         # 纯 Python 计算指标
         correct = sum(p == g for p, g in zip(predictions, ground_truth))
@@ -192,23 +179,24 @@ class IntentEvaluator:
             fp = sum(p == label and g != label for p, g in zip(predictions, ground_truth))
             fn = sum(p != label and g == label for p, g in zip(predictions, ground_truth))
             prec = tp / (tp + fp) if (tp + fp) else 0.0
-            rec  = tp / (tp + fn) if (tp + fn) else 0.0
-            f1   = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+            rec = tp / (tp + fn) if (tp + fn) else 0.0
+            f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
             per_class[label] = {"precision": prec, "recall": rec, "f1": f1}
 
         macro_f1 = statistics.mean(v["f1"] for v in per_class.values()) if per_class else 0.0
 
         return {
-            "accuracy":   round(accuracy, 4),
-            "macro_f1":   round(macro_f1, 4),
-            "per_class":  per_class,
-            "total":      len(cases),
-            "correct":    correct,
-            "cases":      case_details,
+            "accuracy": round(accuracy, 4),
+            "macro_f1": round(macro_f1, 4),
+            "per_class": per_class,
+            "total": len(cases),
+            "correct": correct,
+            "cases": case_details,
         }
 
 
 # ── 端到端评测器 ──────────────────────────────────────────────────────────────
+
 
 class EndToEndEvaluator:
     """
@@ -228,27 +216,31 @@ class EndToEndEvaluator:
         self,
         orchestrator,
         recognizer: IntentRecognizer,
-        api_key:  str,
+        api_key: str,
         base_url: Optional[str] = None,
-        model:    str = "claude-3-5-sonnet-20241022",
+        model: str = "claude-3-5-sonnet-20241022",
         baseline_path: Optional[str] = None,
+        client=None,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
             kwargs["base_url"] = base_url
-        client = AsyncAnthropic(**kwargs)
+        client = client or (
+            AsyncAnthropic(**kwargs, timeout=10, max_retries=0) if api_key else None
+        )
+        self.demo = client is None
 
-        self._orchestrator     = orchestrator
-        self._judge            = LLMJudge(client, model)
+        self._orchestrator = orchestrator
+        self._judge = LLMJudge(client, model)
         self._intent_evaluator = IntentEvaluator(recognizer)
-        self._history:         List[EvalReport] = []
+        self._history: List[EvalReport] = []
         self._baseline_path = pathlib.Path(baseline_path) if baseline_path else None
         self._baseline: Optional[EvalReport] = self._load_baseline()
 
     async def run(
         self,
-        intent_cases:    Optional[List[IntentTestCase]] = None,
-        dialog_cases:    Optional[List[Dict[str, Any]]] = None,
+        intent_cases: Optional[List[IntentTestCase]] = None,
+        dialog_cases: Optional[List[Dict[str, Any]]] = None,
     ) -> EvalReport:
         """
         运行完整评测。
@@ -260,25 +252,37 @@ class EndToEndEvaluator:
         """
         results: List[EvalResult] = []
         all_scores: Dict[str, List[float]] = {
-            "relevance": [], "accuracy": [], "completeness": [], "helpfulness": []
+            "relevance": [],
+            "accuracy": [],
+            "completeness": [],
+            "helpfulness": [],
+            "expected_match": [],
+            "overall": [],
         }
 
         # 1. 意图识别评测
         intent_metrics: Dict[str, Any] = {}
         if intent_cases:
             intent_metrics = await self._intent_evaluator.evaluate(intent_cases)
-            passed = intent_metrics["accuracy"] >= self.PASS_THRESHOLD
-            results.append(EvalResult(
-                test_id="intent_recognition",
-                passed=passed,
-                scores={"accuracy": intent_metrics["accuracy"], "macro_f1": intent_metrics["macro_f1"]},
-                detail=f"准确率 {intent_metrics['accuracy']:.1%}，Macro-F1 {intent_metrics['macro_f1']:.3f}",
-                metadata={
-                    "total": intent_metrics.get("total", 0),
-                    "correct": intent_metrics.get("correct", 0),
-                    "cases": intent_metrics.get("cases", []),
-                },
-            ))
+            passed = intent_metrics["accuracy"] >= self.PASS_THRESHOLD and not any(
+                c["provider_failed"] for c in intent_metrics["cases"]
+            )
+            results.append(
+                EvalResult(
+                    test_id="intent_recognition",
+                    passed=passed,
+                    scores={
+                        "accuracy": intent_metrics["accuracy"],
+                        "macro_f1": intent_metrics["macro_f1"],
+                    },
+                    detail=f"准确率 {intent_metrics['accuracy']:.1%}，Macro-F1 {intent_metrics['macro_f1']:.3f}",
+                    metadata={
+                        "total": intent_metrics.get("total", 0),
+                        "correct": intent_metrics.get("correct", 0),
+                        "cases": intent_metrics.get("cases", []),
+                    },
+                )
+            )
 
         # 2. 对话质量评测（调用 orchestrator 产出回复，再用 LLM Judge 评分）
         if dialog_cases:
@@ -291,14 +295,12 @@ class EndToEndEvaluator:
                             all_scores[k].append(r.scores[k])
 
         # 3. 汇总
-        avg_scores = {
-            k: round(statistics.mean(v), 4) for k, v in all_scores.items() if v
-        }
+        avg_scores = {k: round(statistics.mean(v), 4) for k, v in all_scores.items() if v}
         if intent_metrics:
             avg_scores["intent_accuracy"] = intent_metrics["accuracy"]
 
         passed_count = sum(1 for r in results if r.passed)
-        pass_rate    = passed_count / len(results) if results else 0.0
+        pass_rate = passed_count / len(results) if results else 0.0
 
         # 4. 回归检测
         regressions = self._detect_regressions(avg_scores)
@@ -317,7 +319,10 @@ class EndToEndEvaluator:
             results=results,
         )
         self._history.append(report)
-        self._save_baseline(report)
+        if passed_count < len(results) or regressions:
+            report.recommendations = [
+                r for r in recommendations if not r.startswith("所有指标")
+            ] or ["请检查失败用例、模型状态和回归项"]
         return report
 
     async def _evaluate_dialog_case(self, case: Dict[str, Any], case_idx: int) -> List[EvalResult]:
@@ -345,35 +350,53 @@ class EndToEndEvaluator:
             orch_result = await self._orchestrator.run(orch_req)
             actual_answer = orch_result.response
 
-            scores = await self._judge.judge(question, actual_answer, context=context or None)
-            passed = scores.overall >= self.PASS_THRESHOLD
+            if self.demo:
+                expected = case.get("expected") or []
+                if len(expected) != len(questions):
+                    raise ValueError("demo 评测需为每轮提供 expected 关键词")
+                matched = expected[turn_idx] in actual_answer
+                measures = {"expected_match": float(matched)}
+                passed = matched
+                judge_failed = False
+                judge_error = None
+            else:
+                scores = await self._judge.judge(question, actual_answer, context=context or None)
+                passed = not scores.judge_failed and scores.overall >= self.PASS_THRESHOLD
+                judge_failed, judge_error = scores.judge_failed, scores.error
+                measures = {
+                    key: getattr(scores, key)
+                    for key in ("relevance", "accuracy", "completeness", "helpfulness", "overall")
+                }
+            passed = passed and not orch_result.degraded
 
             history.append({"role": "user", "content": question})
             history.append({"role": "assistant", "content": actual_answer})
 
-            test_id = f"dialog_{case_idx}" if len(questions) == 1 else f"dialog_{case_idx}_turn_{turn_idx}"
-            results.append(EvalResult(
-                test_id=test_id,
-                passed=passed,
-                scores={
-                    "relevance": scores.relevance,
-                    "accuracy": scores.accuracy,
-                    "completeness": scores.completeness,
-                    "helpfulness": scores.helpfulness,
-                    "overall": scores.overall,
-                },
-                detail=f"Q: {question[:30]}... → 综合评分 {scores.overall:.3f}",
-                metadata={
-                    "question": question,
-                    "response": actual_answer,
-                    "agent_type": orch_result.agent_type.value,
-                    "intent": orch_result.intent.value if orch_result.intent else None,
-                    "turn": turn_idx,
-                    "conv_id": conv_id,
-                    "judge_failed": scores.judge_failed,
-                    "judge_error": scores.error,
-                },
-            ))
+            test_id = (
+                f"dialog_{case_idx}"
+                if len(questions) == 1
+                else f"dialog_{case_idx}_turn_{turn_idx}"
+            )
+            results.append(
+                EvalResult(
+                    test_id=test_id,
+                    passed=passed,
+                    scores=measures,
+                    detail=f"第 {turn_idx+1} 轮" + ("通过" if passed else "未通过"),
+                    metadata={
+                        "question": question,
+                        "response": actual_answer,
+                        "agent_type": orch_result.agent_type.value,
+                        "intent": orch_result.intent.value if orch_result.intent else None,
+                        "turn": turn_idx,
+                        "conv_id": conv_id,
+                        "judge_failed": judge_failed,
+                        "judge_error": judge_error,
+                        "degraded": orch_result.degraded,
+                        "trace": orch_req.trace,
+                    },
+                )
+            )
 
         return results
 
@@ -394,7 +417,7 @@ class EndToEndEvaluator:
 
     def _detect_regressions(self, current: Dict[str, float]) -> List[str]:
         """与上一次评测对比，找出退化超过 5% 的指标。"""
-        prev_report = self._history[-1] if self._history else self._baseline
+        prev_report = self._baseline
         if prev_report is None:
             return []
         prev = prev_report.avg_scores
@@ -415,7 +438,9 @@ class EndToEndEvaluator:
     ) -> List[str]:
         recs = []
         if scores.get("intent_accuracy", 1.0) < 0.90:
-            recs.append("意图识别准确率 < 90%：增加 Few-shot 示例，或对低 F1 的意图类别补充训练数据")
+            recs.append(
+                "意图识别准确率 < 90%：增加 Few-shot 示例，或对低 F1 的意图类别补充训练数据"
+            )
         if scores.get("relevance", 1.0) < 0.75:
             recs.append("相关性偏低：检查 Agent system_prompt，确保 Agent 聚焦于用户问题")
         if scores.get("completeness", 1.0) < 0.75:
@@ -439,19 +464,6 @@ class EndToEndEvaluator:
         except Exception as ex:
             logger.warning(f"读取评测基线失败: {ex}")
             return None
-
-    def _save_baseline(self, report: EvalReport) -> None:
-        if not self._baseline_path:
-            return
-        try:
-            self._baseline_path.parent.mkdir(parents=True, exist_ok=True)
-            self._baseline_path.write_text(
-                json.dumps(asdict(report), ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            self._baseline = report
-        except Exception as ex:
-            logger.warning(f"保存评测基线失败: {ex}")
 
     @staticmethod
     def _report_from_dict(data: Dict[str, Any]) -> EvalReport:
@@ -479,20 +491,21 @@ class EndToEndEvaluator:
 # ── 内置测试用例（开箱即用）──────────────────────────────────────────────────
 
 DEFAULT_INTENT_CASES: List[IntentTestCase] = [
-    IntentTestCase("我的订单什么时候到？",       "query"),
-    IntentTestCase("帮我取消订单",               "request"),
-    IntentTestCase("你们服务太差了！",            "complaint"),
-    IntentTestCase("应用一直报500错误",           "technical"),
-    IntentTestCase("为什么扣了两次款？",          "billing"),
-    IntentTestCase("我要投诉，转人工！",          "escalation"),
-    IntentTestCase("你好",                        "greeting"),
-    IntentTestCase("修改我的邮箱地址",            "account"),
+    IntentTestCase("我的订单什么时候到？", "query"),
+    IntentTestCase("帮我取消订单", "request"),
+    IntentTestCase("你们服务太差了！", "complaint"),
+    IntentTestCase("应用一直报500错误", "technical"),
+    IntentTestCase("为什么扣了两次款？", "billing"),
+    IntentTestCase("我要投诉，转人工！", "escalation"),
+    IntentTestCase("你好", "greeting"),
+    IntentTestCase("修改我的邮箱地址", "account"),
 ]
 
 DEFAULT_DIALOG_CASES: List[Dict[str, Any]] = [
-    {"question": "我的订单 #12345 还没到，已经超时了"},
-    {"question": "应用登录一直报错 401"},
-    {"question": "为什么这个月多扣了 50 块钱？"},
-    {"question": "帮我把收货地址改成北京市朝阳区"},
-    {"turns": ["你好，我想退款", "订单号是 #12345", "退款多久能到账？"]},
+    {"question": "标准配送需要几天？", "expected": ["3-5"]},
+    {"question": "应用登录一直报错 401", "expected": ["认证失败"]},
+    {"question": "为什么这个月多扣了 50 块钱？", "expected": ["交易凭证"]},
+    {"question": "如何重置密码？", "expected": ["手机号"]},
+    {"turns": ["你好，我想退款", "那多久能到账？"], "expected": ["审核", "5-7"]},
+    {"question": "紧急，登录失败还被重复扣款，转人工", "expected": ["人工处理"]},
 ]

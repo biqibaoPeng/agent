@@ -1,0 +1,858 @@
+{
+  "schema_version": 1,
+  "experiment": "EchoMind 物流专项 · 外部 Responses 单次完整运行",
+  "dataset": "evaluation/datasets/shipping.json",
+  "sha256": "2141b7c821df46bc40ccf39d7aa757cc094dac09c83b3f9135b8dc8aa0e1119c",
+  "provider": {
+    "endpoint": "https://tasksetly.com/v1/responses",
+    "requested_model": "gpt-6.1-sol",
+    "transport": "Responses HTTPS, store=false, stream=true"
+  },
+  "environment": {
+    "application": "FastAPI HTTPX ASGI",
+    "store": "temporary SQLite, embedded ephemeral Chroma, local ONNX, no Redis",
+    "chat_timeout_s": 120,
+    "eval_timeout_s_per_batch": 180,
+    "eval_batches": 11
+  },
+  "started_utc": "2026-12-21T00:39:09.927572+00:00",
+  "completed_utc": "2026-12-21T00:46:15.398174+00:00",
+  "elapsed_s": 425.47,
+  "earlier_attempt": {
+    "preflight_utc": "2026-12-20T18:59:38.743497+00:00",
+    "http_status": 401,
+    "dialog_turns_started": 0,
+    "included_in_totals": false
+  },
+  "notes": [
+    "本次全流程的原始失败检查保持不变。原验证脚本未保存隔离检查前后明细。后续本地复测单列在 Markdown 报告中。",
+    "chat 是 /chat 实际回复。judged 是 /eval/run 重新生成的回答与对它的打分。每个 dialog 内保留前文。人工工单号已隐藏，未包含密钥、请求头或身份凭据。",
+    "keyword 用于诊断字面匹配，expected_sources 来自先前 demo 对照记录。评审按四个维度等权平均，通过阈值 0.75，降级或评委异常不通过。",
+    "延迟单位为毫秒，使用服务端 latency_ms，P95 按最近秩计算。模型名与 token 用量取网关返回值。费用未知。"
+  ],
+  "run": {
+    "mode": "live",
+    "model_requests": 120,
+    "model_completed": 120,
+    "usage": {
+      "reported_requests": 120,
+      "input_tokens": 80428,
+      "output_tokens": 11037
+    },
+    "response_models": [
+      "gpt-6.1-sol"
+    ],
+    "skills": 4,
+    "chat_turns": 13,
+    "chat_keyword_matches": 9,
+    "failed_checks": [
+      "evaluation",
+      "evaluation isolation"
+    ]
+  },
+  "chat_summary": {
+    "non_degraded": 13,
+    "chat_model_requests": 45,
+    "keyword_misses": [
+      1,
+      3,
+      7,
+      12
+    ],
+    "turns_covering_expected_sources": 11,
+    "turns_needing_sources": 11,
+    "latency_model_turns_ms": {
+      "count": 12,
+      "mean": 14192.6,
+      "median": 13492.51,
+      "p95": 24768.64,
+      "min": 9072.12,
+      "max": 24768.64
+    },
+    "handoff_latency_ms": 4.28
+  },
+  "ticket_lookups": [
+    {
+      "state": "open",
+      "trace": [
+        "intent",
+        "ticket_status"
+      ],
+      "degraded": false,
+      "latency_ms": 6494.07
+    },
+    {
+      "state": "resolved",
+      "trace": [
+        "intent",
+        "ticket_status"
+      ],
+      "degraded": false,
+      "latency_ms": 6500.03
+    }
+  ],
+  "evaluation": {
+    "judge": "llm",
+    "correct_intents": 9,
+    "intents": 10,
+    "macro_f1": 0.7333,
+    "passed_turns": 8,
+    "turns": 13,
+    "judge_failures": 0,
+    "passed": 9,
+    "total": 14,
+    "threshold": 0.75,
+    "mean_dialog_scores": {
+      "relevance": 0.9438,
+      "accuracy": 0.7692,
+      "completeness": 0.64,
+      "helpfulness": 0.7369,
+      "overall": 0.7725
+    },
+    "fully_passing_dialogs": 5,
+    "dialogs": 10,
+    "failed_turn_indices": [
+      6,
+      8,
+      11,
+      12,
+      13
+    ],
+    "intent_cases": [
+      {
+        "message": "普通快递几天到",
+        "expected": "query",
+        "predicted": "query",
+        "confidence": 0.8292989176042576,
+        "provider_failed": false
+      },
+      {
+        "message": "发出以后多久能看到物流轨迹",
+        "expected": "query",
+        "predicted": "query",
+        "confidence": 0.7779999999999999,
+        "provider_failed": false
+      },
+      {
+        "message": "我想改一下收货地址",
+        "expected": "request",
+        "predicted": "request",
+        "confidence": 0.8261125224324687,
+        "provider_failed": false
+      },
+      {
+        "message": "包裹显示签收但我没收到",
+        "expected": "complaint",
+        "predicted": "complaint",
+        "confidence": 0.7429999999999999,
+        "provider_failed": false
+      },
+      {
+        "message": "物流还没到，退款可以吗",
+        "expected": "billing",
+        "predicted": "request",
+        "confidence": 0.6649999999999999,
+        "provider_failed": false
+      },
+      {
+        "message": "提供海外配送吗",
+        "expected": "query",
+        "predicted": "query",
+        "confidence": 0.7779999999999999,
+        "provider_failed": false
+      },
+      {
+        "message": "查一下我的物流",
+        "expected": "query",
+        "predicted": "query",
+        "confidence": 0.7779999999999999,
+        "provider_failed": false
+      },
+      {
+        "message": "快递超过 7 天还没收到，我要投诉",
+        "expected": "complaint",
+        "predicted": "complaint",
+        "confidence": 0.85,
+        "provider_failed": false
+      },
+      {
+        "message": "请转人工，包裹一直没到",
+        "expected": "escalation",
+        "predicted": "escalation",
+        "confidence": 1,
+        "provider_failed": false
+      },
+      {
+        "message": "运单号 SF123456789 到哪了",
+        "expected": "query",
+        "predicted": "query",
+        "confidence": 0.7779999999999999,
+        "provider_failed": false
+      }
+    ]
+  },
+  "turns": [
+    {
+      "sequence": 1,
+      "dialog": 1,
+      "turn": 1,
+      "question": "我的包裹已经发货了",
+      "keyword": "订单号",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "了解，您是想查询配送进度，还是需要修改收货地址？\n\n- **查询进度**：物流信息通常在发货后 24 小时内更新，我目前无法直接查询实时轨迹。\n- **修改地址**：包裹已发货，需要联系官方人工客服核实能否更改，暂时无法保证改址成功。",
+        "model_requests": 4,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 17139.76
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.95,
+          "completeness": 0.6,
+          "helpfulness": 0.75,
+          "overall": 0.8
+        },
+        "response": "了解，您是想查询物流进度、了解预计送达时间，还是修改收货地址？\n\n我目前无法直接查询实时物流。如果您是要改址，包裹已发货后需联系官方人工客服，核验是否还能更改。",
+        "agent_type": "general",
+        "intent": "other",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 2,
+      "dialog": 1,
+      "turn": 2,
+      "question": "怎么还看不到物流轨迹？",
+      "keyword": "24 小时",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "理解您发货后一直看不到物流轨迹的担心。根据资料，**物流信息通常在发货后 24 小时内更新**。\n\n您发货多久了？\n- **未满 24 小时**：可以稍后刷新查看。\n- **已超过 24 小时仍无轨迹**：建议准备订单号或运单号及收货地区，联系官方客服核实。\n- **已发货超过 7 天仍未收到**：可联系客服申请查件。\n\n我目前无法直接查询实时物流轨迹，因此还不能确认具体原因。",
+        "model_requests": 4,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "技术故障排查"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 14924.62
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.75,
+          "completeness": 0.8,
+          "helpfulness": 0.85,
+          "overall": 0.845
+        },
+        "response": "包裹已发货却看不到轨迹，理解您会担心。根据配送资料，**物流信息通常在发货后 24 小时内更新**。请问距离发货多久了？\n\n我目前无法直接查询实时轨迹。如果已超过 24 小时仍未更新，建议准备订单号或运单号及收货地区，联系官方客服核实；如果已发货超过 7 天仍未收到，可以申请查件。",
+        "agent_type": "general",
+        "intent": "query",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 3,
+      "dialog": 2,
+      "turn": 1,
+      "question": "我想改收货地址",
+      "keyword": "发货前",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "chat": {
+        "response": "请问您的订单目前是否已发货？\n\n- **未发货**：请尽快联系官方客服申请修改收货地址。\n- **已发货**：需要人工客服核验能否更改，无法保证修改成功。\n\n我目前无法直接查询订单或修改地址，请不要在这里发送完整收货地址。",
+        "model_requests": 4,
+        "intent": "request",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明",
+          "订单查询",
+          "退款政策"
+        ],
+        "matched": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 12065.87
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.9,
+          "completeness": 0.65,
+          "helpfulness": 0.8,
+          "overall": 0.8325
+        },
+        "response": "请问您的订单目前已发货了吗？\n\n- **未发货**：请尽快联系官方客服申请修改收货地址。\n- **已发货**：需要人工客服核验是否还能更改，无法保证修改成功。\n\n我目前无法直接查询订单或修改地址，请勿在这里发送完整收货地址。",
+        "agent_type": "general",
+        "intent": "request",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 4,
+      "dialog": 2,
+      "turn": 2,
+      "question": "订单已经发出了",
+      "keyword": "人工",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "chat": {
+        "response": "既然订单已经发出，改收货地址需要由官方人工客服核验是否还能操作，**无法保证修改成功**。\n\n请准备好订单号或运单号，尽快联系官方客服说明改址需求，并配合订单核验。我目前无法直接查询物流或修改地址，请不要在这里发送完整收货地址。",
+        "model_requests": 4,
+        "intent": "request",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 24768.64
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.95,
+          "completeness": 0.85,
+          "helpfulness": 0.88,
+          "overall": 0.915
+        },
+        "response": "既然订单已经发出，修改收货地址需要由官方人工客服核验是否还能更改，**无法保证改址成功**。\n\n我目前无法直接查询或修改地址。请准备好订单号或运单号，通过官方客服渠道申请改址；涉及订单信息变更，需要先完成必要核验。请勿在这里发送完整收货地址、密码或验证码。",
+        "agent_type": "general",
+        "intent": "request",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 5,
+      "dialog": 3,
+      "turn": 1,
+      "question": "物流还没到",
+      "keyword": "查件",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "理解您等包裹的着急心情。我目前无法直接查询实时物流轨迹。\n\n请问包裹发货多久了，收货地区是哪个省市？不用提供详细地址。如果已发货超过 **7 天**仍未收到，可以准备订单号或运单号，联系官方客服申请查件；物流信息通常在发货后 **24 小时内**更新。",
+        "model_requests": 4,
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 13851.75
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.7,
+          "completeness": 0.6,
+          "helpfulness": 0.75,
+          "overall": 0.75
+        },
+        "response": "包裹还没到，理解您着急的心情。请问发货多久了，收货地区是哪个省、市？无需提供详细地址。\n\n我目前无法直接查询实时物流。资料显示，物流信息通常在发货后 **24 小时内**更新；如果订单已发货但**超过 7 天仍未收到**，可以准备订单号或运单号，联系官方客服申请查件。",
+        "agent_type": "general",
+        "intent": "complaint",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 6,
+      "dialog": 3,
+      "turn": 2,
+      "question": "我可以先申请退款吗？",
+      "keyword": "退款",
+      "expected_sources": [
+        "退款政策"
+      ],
+      "chat": {
+        "response": "可以先提交退款申请，但**能否通过要看购买时间和发货状态**：\n\n- **购买后 7 天内**：可申请无理由退款。\n- **商品已发货**：需要先完成退货流程才能退款。您还没收到包裹，建议联系官方客服申请查件，并确认后续退货退款如何处理。\n- **购买超过 7 天、未超过 30 天**：按现有政策，需要提供商品质量问题的证据才能退款。\n\n退款申请审核需 **1–3 个工作日**，审核通过后款项将在 **5–7 个工作日**内原路退回。\n\n请问您下单多久了，订单目前显示“已发货”还是“运输中”？",
+        "model_requests": 3,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "退款政策",
+          "订单查询",
+          "配送说明"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "knowledge_search"
+        ],
+        "latency_ms": 12298.74
+      },
+      "judged": {
+        "passed": false,
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.45,
+          "completeness": 0.75,
+          "helpfulness": 0.7,
+          "overall": 0.7125
+        },
+        "response": "可以先提交退款申请，但**申请不等于立即退款**，还要看购买时间和发货状态：\n\n- **购买后 7 天内**：可申请无理由退款；如果商品已发货，按政策需先完成退货流程才能退款。\n- **超过 7 天、未超过 30 天**：需提供商品质量问题的证据才能退款。\n\n申请提交后，审核通常需 **1–3 个工作日**；审核通过后，款项将在 **5–7 个工作日**退回原支付账户。\n\n您购买多久了，订单目前显示什么状态？如果已发货但还没收到，建议先联系官方客服确认退货如何处理；**发货超过 7 天未收到**，也可以同时申请查件。",
+        "agent_type": "general",
+        "intent": "query",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 7,
+      "dialog": 4,
+      "turn": 1,
+      "question": "普通快递几天到",
+      "keyword": "3-5",
+      "expected_sources": [
+        "配送说明"
+      ],
+      "chat": {
+        "response": "如果您指的是**标准配送，一般为 3–5 个工作日送达**；偏远地区可能额外需要 2–3 天，节假日可能延迟。",
+        "model_requests": 3,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "配送说明",
+          "技术故障排查"
+        ],
+        "matched": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "latency_ms": 9867.02
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 1,
+          "accuracy": 0.8,
+          "completeness": 0.85,
+          "helpfulness": 0.85,
+          "overall": 0.875
+        },
+        "response": "如果您指的是标准配送，一般 **3–5 个工作日**送达；偏远地区可能额外需要 **2–3 天**，节假日可能延迟。",
+        "agent_type": "general",
+        "intent": "query",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 8,
+      "dialog": 5,
+      "turn": 1,
+      "question": "查一下我的物流",
+      "keyword": "运单号",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "我目前无法直接查询包裹的实时物流。请准备好订单号或运单号，通过官方客服渠道核实配送进度。\n\n如果已发货，物流信息通常会在发货后 24 小时内更新；若已发货超过 7 天仍未收到，可以联系客服申请查件。",
+        "model_requests": 4,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 13133.27
+      },
+      "judged": {
+        "passed": false,
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.75,
+          "completeness": 0.3,
+          "helpfulness": 0.6,
+          "overall": 0.6375
+        },
+        "response": "我目前无法直接查询实时物流轨迹。请准备好订单号或运单号，通过官方客服渠道核实包裹状态。\n\n供你参考：物流信息通常在发货后 24 小时内更新；如果已发货但超过 7 天仍未收到，可以联系客服申请查件。",
+        "agent_type": "general",
+        "intent": "query",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 9,
+      "dialog": 6,
+      "turn": 1,
+      "question": "包裹显示签收但我没收到",
+      "keyword": "核实",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "包裹显示签收却没收到，确实让人担心。建议先这样核实：\n\n1. 查看物流签收详情，确认是否放在快递柜、驿站或其他代收点。\n2. 询问家人、前台或物业是否代收。\n3. 如果仍找不到，请通过官方客服渠道申请核查签收记录，准备好**订单号或运单号、收货地区**即可，不需要提供完整住址。\n\n我目前无法直接查询实时物流。这个情况属于签收争议，建议尽快由人工客服核验，无需等到发货超过 7 天。",
+        "model_requests": 4,
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 14360.26
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.95,
+          "completeness": 0.82,
+          "helpfulness": 0.9,
+          "overall": 0.9125
+        },
+        "response": "包裹显示签收却没收到，确实让人担心。建议先这样核实：\n\n1. 查看物流详情中的签收时间、签收人和投递位置，并确认家人、前台或代收点是否代收。\n2. 如果仍未找到，请准备好**订单号或运单号、收货地区（城市或区县即可）**，通过官方客服入口申请签收争议核查，无需提供完整住址。\n\n我目前无法直接查询实时物流或联系承运商。这种情况建议由人工核验，不必等到发货超过 7 天再反馈。",
+        "agent_type": "general",
+        "intent": "complaint",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 10,
+      "dialog": 7,
+      "turn": 1,
+      "question": "快递超过 7 天还没收到，我要投诉",
+      "keyword": "查件",
+      "expected_sources": [
+        "订单查询"
+      ],
+      "chat": {
+        "response": "快递超过 7 天还没收到，理解你想投诉的心情，迟迟收不到确实让人着急。\n\n根据现有说明，**如果从订单显示“已发货”起已超过 7 天仍未收到，可以联系官方客服申请查件，并反馈配送投诉**。我目前无法查询实时物流，也无法直接提交投诉。\n\n请准备订单号或运单号、收货地区（省市即可），向官方人工客服说明发货时间、未收到的情况及你的处理诉求。涉及具体订单处理时，需要先完成订单核验；无需提供密码、验证码或完整住址。",
+        "model_requests": 3,
+        "intent": "complaint",
+        "agents": [
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "配送说明",
+          "退款政策"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search"
+        ],
+        "latency_ms": 12800.29
+      },
+      "judged": {
+        "passed": true,
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.75,
+          "completeness": 0.7,
+          "helpfulness": 0.85,
+          "overall": 0.8125
+        },
+        "response": "抱歉让你等了这么久，超过 7 天还没收到，确实影响体验，也理解你想投诉。\n\n根据现有规则，**如果从订单显示“已发货”起已超过 7 天仍未收到，可以联系官方客服申请查件，并反映配送投诉**。我目前无法查询实时物流，也不能直接提交投诉。\n\n请补充以下信息，便于明确投诉情况并供人工核验：\n- 订单号或运单号（二选一即可）\n- 发货日期、收货省市（无需完整地址）\n- 你的处理诉求，例如尽快送达或说明延误原因\n\n建议通过购买平台的官方客服入口申请人工查件及投诉处理；涉及订单信息时，需要先完成必要的订单核验。",
+        "agent_type": "general",
+        "intent": "complaint",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 11,
+      "dialog": 8,
+      "turn": 1,
+      "question": "物流还没到，退款可以吗",
+      "keyword": "查件",
+      "expected_sources": [
+        "订单查询",
+        "退款政策"
+      ],
+      "chat": {
+        "response": "[billing]\n可以先申请退款，但**能否通过，需要核验购买时间、订单状态及适用的退款规则，并由人工审核**；仅凭“物流还没到”还不能确定结果。\n\n### 需要核验的信息\n请提供：\n- 订单号、购买或支付时间\n- 支付渠道、实付金额\n- 订单页面当前显示的状态（如未发货、已发货）\n\n### 当前说明\n根据你提供的退款政策：\n- **购买后 7 天内**：可以申请无理由退款，具体需核验订单是否适用。\n- **商品已发货**：按资料中的规则，需要先完成退货流程才能退款；尚未收到货时如何办理，需要人工结合订单情况确认。\n- **超过 7 天、未超过 30 天**：资料要求提供商品质量问题证据；物流未到本身不等于已满足这一条件。\n\n### 下一步处理\n你可以通过官方订单页面提交退款申请。资料中的参考时效为：审核通常 **1–3 个工作日**，审核通过后预计 **5–7 个工作日**退回原支付账户，实际以人工审核和支付渠道处理为准。\n\n物流进度或查件问题请联系通用客服；这里可以继续帮你解释退款和账单规则。\n\n[general]\n理解您还没收到包裹的担心。**是否可以退款，需要由账单客服核实退款条件**；我这边只能协助说明物流和查件流程，无法直接查询实时轨迹。\n\n如果订单显示已发货且**超过 7 天仍未收到**，可以联系官方客服申请查件，请准备好订单号或运单号及收货地区。\n\n请问目前发货多久了，物流显示什么状态？",
+        "model_requests": 5,
+        "intent": "request",
+        "agents": [
+          "billing",
+          "general"
+        ],
+        "sources": [
+          "订单查询",
+          "退款政策",
+          "配送说明"
+        ],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ],
+        "latency_ms": 16028.82
+      },
+      "judged": {
+        "passed": false,
+        "scores": {
+          "relevance": 0.85,
+          "accuracy": 0.45,
+          "completeness": 0.65,
+          "helpfulness": 0.65,
+          "overall": 0.65
+        },
+        "response": "[billing]\n可以先申请退款，但**能否通过，需要核验购买时间、订单状态和退款原因，并由人工审核**。物流还没到本身并不能直接确定退款结果。\n\n### 当前说明\n根据你提供的退款政策：\n- **购买后 7 天内**：可以申请无理由退款；如果商品已发货，需要先完成退货流程才能退款。\n- **超过 7 天、但未超过 30 天**：按该政策，需要提供商品质量问题的证据。仅因尚未收到货能否退款，现有资料不足以确认，需要人工核实。\n- **处理时效**：资料列出的审核时间为 1–3 个工作日；审核通过后，预计 5–7 个工作日退回原支付账户，具体以审核及支付渠道实际处理为准。\n\n### 需要核验的信息\n请提供：\n- 订单号、购买及支付时间；\n- 支付渠道、实付金额；\n- 订单是否显示已发货，以及是否只是因未收到货申请退款。\n\n物流进度或查件问题请联系通用客服；我这边可以继续帮你说明退款条件和申请所需资料。\n\n[general]\n理解您还没收到包裹的着急。是否可以退款，需要由账单客服根据订单情况核实，我这边只能协助说明物流和查件流程。\n\n我目前无法直接查询实时物流。如果订单已发货但超过 **7 天仍未收到**，可以联系官方客服申请查件，请准备好订单号或运单号及收货地区。\n\n请问已经发货多久了？您也可以同时向官方账单客服咨询退款条件。",
+        "agent_type": "billing",
+        "intent": "request",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "shipping_guidance",
+          "knowledge_search",
+          "rerank"
+        ]
+      }
+    },
+    {
+      "sequence": 12,
+      "dialog": 9,
+      "turn": 1,
+      "question": "提供海外配送吗",
+      "keyword": "没有匹配",
+      "expected_sources": [],
+      "chat": {
+        "response": "目前资料中没有海外配送的相关说明，暂时无法确认是否支持。建议咨询官方人工客服，并提供目的国家或地区，核实配送范围、时效和费用。",
+        "model_requests": 3,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "matched": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "knowledge_search"
+        ],
+        "latency_ms": 9072.12
+      },
+      "judged": {
+        "passed": false,
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.9,
+          "completeness": 0.4,
+          "helpfulness": 0.7,
+          "overall": 0.7375
+        },
+        "response": "目前没有海外配送的相关资料，暂时无法确认是否支持。建议向官方客服提供目的国家或地区，核实配送范围、时效及费用。",
+        "agent_type": "general",
+        "intent": "query",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "knowledge_search"
+        ]
+      }
+    },
+    {
+      "sequence": 13,
+      "dialog": 10,
+      "turn": 1,
+      "question": "请转人工，包裹一直没到",
+      "keyword": "人工处理",
+      "expected_sources": [],
+      "chat": {
+        "response": "已登记人工处理请求，请保留工单编号。\n工单号 <redacted>，可凭编号查询处理进度。",
+        "model_requests": 0,
+        "intent": "escalation",
+        "agents": [],
+        "sources": [],
+        "matched": true,
+        "degraded": false,
+        "trace": [
+          "intent",
+          "create_ticket"
+        ],
+        "latency_ms": 4.28
+      },
+      "judged": {
+        "passed": false,
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.7,
+          "completeness": 0.35,
+          "helpfulness": 0.3,
+          "overall": 0.5625
+        },
+        "response": "已登记人工处理请求，请保留工单编号。",
+        "agent_type": "escalation",
+        "intent": "escalation",
+        "judge_failed": false,
+        "degraded": false,
+        "trace": [
+          "intent"
+        ]
+      }
+    }
+  ]
+}

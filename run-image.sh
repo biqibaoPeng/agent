@@ -3,7 +3,8 @@
 # EchoMind 镜像运行脚本
 # 提供多种运行配置选项
 
-set -e
+set -eo pipefail
+cd -- "$(dirname -- "$0")"
 
 # 配置
 IMAGE_NAME="echomind"
@@ -13,7 +14,6 @@ REGISTRY=""  # 如果镜像在私有仓库，设置为 registry.example.com/
 
 # 默认端口映射
 API_PORT=8000
-PROMETHEUS_PORT=9090
 
 # 默认卷映射
 DATA_DIR="./data"
@@ -53,7 +53,7 @@ EchoMind Docker 镜像运行工具
     logs            查看容器日志
     shell           进入容器 shell
     status          查看容器状态
-    clean           清理容器和数据
+    clean           清理指定容器，保留挂载数据
     help            显示此帮助
 
 选项:
@@ -63,6 +63,7 @@ EchoMind Docker 镜像运行工具
     --volume        自定义卷映射
     --name          自定义容器名称
     --network       自定义网络
+    --restart       指定重启策略
 
 示例:
     ./run-image.sh run
@@ -79,7 +80,7 @@ EchoMind Docker 镜像运行工具
 
 开发环境运行:
     ./run-image.sh run-dev \\
-        --volume ./src:/app/src \\
+        --volume "$PWD/api:/app/api" \\
         --detach
 
 EOF
@@ -98,9 +99,10 @@ run_container() {
     shift || true
 
     local detach=false
-    local env_file=".env"
+    local env_file=""
+    local network=""
     local custom_ports=""
-    local custom_volumes=""
+    local -a custom_volumes=()
     local container_name="$CONTAINER_NAME"
     local restart_policy="no"
 
@@ -116,15 +118,19 @@ run_container() {
                 shift 2
                 ;;
             --ports|-p)
-                custom_ports="-p $2"
+                custom_ports="$2"
                 shift 2
                 ;;
             --volume|-v)
-                custom_volumes="$custom_volumes -v $2"
+                custom_volumes+=(-v "$2")
                 shift 2
                 ;;
             --name)
                 container_name="$2"
+                shift 2
+                ;;
+            --network)
+                network="$2"
                 shift 2
                 ;;
             --restart)
@@ -132,86 +138,32 @@ run_container() {
                 shift 2
                 ;;
             *)
-                shift
+                print_error "未知参数 $1"
+                return 2
                 ;;
         esac
     done
 
-    ensure_directories
-
-    # 检查环境文件
-    if [ ! -f "$env_file" ]; then
-        print_warn "环境文件 $env_file 不存在，使用默认配置"
-        env_file=""
-    else
-        env_file="--env-file $env_file"
-    fi
-
-    # 基础配置
-    local image_tag="${REGISTRY}${IMAGE_NAME}:${VERSION}"
-    local default_ports="-p ${API_PORT}:8000 -p ${PROMETHEUS_PORT}:9090"
-    local default_volumes="-v ${DATA_DIR}:/app/data -v ${LOGS_DIR}:/app/logs -v ${CONFIG_DIR}:/app/config"
-
-    # 根据模式调整配置
-    case $mode in
-        dev)
-            print_info "运行开发模式容器"
-            default_ports="$default_ports -p 5678:5678"  # 添加调试端口
-            restart_policy="no"
-            ;;
-        test)
-            print_info "运行测试容器"
-            restart_policy="no"
-            ;;
-        prod)
-            print_info "运行生产模式容器"
-            restart_policy="unless-stopped"
-            ;;
-        *)
-            print_info "运行标准容器"
-            ;;
+    case "$mode" in
+        test) IMAGE_NAME=echomind-test ;;
+        dev) IMAGE_NAME=echomind-dev ;;
     esac
-
-    # 构建运行命令
-    local run_cmd="docker run"
-
-    if [ "$detach" = true ]; then
-        run_cmd="$run_cmd -d"
+    local image_tag="${REGISTRY}${IMAGE_NAME}:${VERSION}"
+    local -a args=(docker run)
+    if [[ -n $network ]]; then args+=(--network "$network"); fi
+    if [[ -n $env_file ]]; then args+=(--env-file "$env_file"); fi
+    if [[ $mode == test ]]; then
+        "${args[@]}" --rm -e ECHOMIND_MODE=demo "$image_tag"
+        return
     fi
-
-    run_cmd="$run_cmd --name $container_name"
-    run_cmd="$run_cmd --restart $restart_policy"
-    run_cmd="$run_cmd $default_ports $custom_ports"
-    run_cmd="$run_cmd $default_volumes $custom_volumes"
-    run_cmd="$run_cmd $env_file"
-    run_cmd="$run_cmd $image_tag"
-
-    print_info "启动容器: $container_name"
-    print_info "镜像: $image_tag"
-
-    # 检查容器是否已存在
-    if docker ps -a --format '{{.Names}}' | grep -q "^${container_name}$"; then
-        print_warn "容器 $container_name 已存在，先停止并删除"
-        docker stop "$container_name" 2>/dev/null || true
-        docker rm "$container_name" 2>/dev/null || true
-    fi
-
-    # 运行容器
-    eval $run_cmd
-
-    if [ $? -eq 0 ]; then
-        print_info "✓ 容器启动成功"
-        print_info "API地址: http://localhost:${API_PORT}"
-        print_info "Prometheus: http://localhost:${PROMETHEUS_PORT}"
-
-        if [ "$detach" = true ]; then
-            print_info "容器在后台运行"
-            print_info "查看日志: ./run-image.sh logs"
-        fi
-    else
-        print_error "✗ 容器启动失败"
-        exit 1
-    fi
+    ensure_directories
+    args+=(--name "$container_name")
+    if [[ $detach == true ]]; then args+=(-d); fi
+    if [[ $mode == prod && $restart_policy == no ]]; then restart_policy=unless-stopped; fi
+    args+=(--restart "$restart_policy" -p "${custom_ports:-127.0.0.1:$API_PORT:8000}")
+    args+=(-v "$PWD/data:/app/data" -v "$PWD/logs:/app/logs" -v "$PWD/config:/app/config:ro")
+    "${args[@]}" "${custom_volumes[@]}" "$image_tag"
+    if [[ $detach == true ]]; then print_info "容器已启动 $container_name"; fi
 }
 
 # 停止容器
@@ -220,7 +172,7 @@ stop_container() {
 
     print_info "停止容器: $name"
 
-    if docker ps --format '{{.Names}}' | grep -q "^${name}$"; then
+    if docker ps --format '{{.Names}}' | grep -Fxq -- "$name"; then
         docker stop "$name"
         print_info "✓ 容器已停止"
     else
@@ -234,7 +186,7 @@ restart_container() {
 
     print_info "重启容器: $name"
 
-    if docker ps -a --format '{{.Names}}' | grep -q "^${name}$"; then
+    if docker ps -a --format '{{.Names}}' | grep -Fxq -- "$name"; then
         docker restart "$name"
         print_info "✓ 容器已重启"
     else
@@ -261,7 +213,7 @@ enter_shell() {
 
     print_info "进入容器 shell: $name"
 
-    if docker ps --format '{{.Names}}' | grep -q "^${name}$"; then
+    if docker ps --format '{{.Names}}' | grep -Fxq -- "$name"; then
         docker exec -it "$name" /bin/bash
     else
         print_error "容器 $name 未运行"
@@ -275,7 +227,7 @@ show_status() {
 
     print_info "容器状态: $name"
 
-    if docker ps -a --format '{{.Names}}' | grep -q "^${name}$"; then
+    if docker ps -a --format '{{.Names}}' | grep -Fxq -- "$name"; then
         docker ps -a --filter "name=$name" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
     else
         print_warn "容器 $name 不存在"
@@ -286,9 +238,9 @@ show_status() {
 clean_container() {
     local name=${1:-$CONTAINER_NAME}
 
-    print_warn "清理容器和数据卷"
+    print_warn "清理容器 $name，保留挂载数据"
 
-    read -p "确认清理？这将删除容器和数据 (y/N): " -n 1 -r
+    read -p "确认删除这个容器？ (y/N): " -n 1 -r
     echo
 
     if [[ $REPLY =~ ^[Yy]$ ]]; then

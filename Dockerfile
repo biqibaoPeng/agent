@@ -2,7 +2,7 @@
 # 目标：生产镜像尽量精简，开发镜像包含调试工具
 
 # ── 阶段 1：基础环境 ──────────────────────────────────────────────────────────
-FROM python:3.12-slim AS base
+FROM python:3.12-slim-bookworm AS base
 
 WORKDIR /app
 
@@ -12,7 +12,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONPATH=/app
 
-# curl 用于健康检查；不再需要 gcc/g++（已移除本地 ML 模型）
+# curl 用于健康检查
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -24,15 +24,40 @@ COPY requirements.txt .
 RUN pip install --upgrade pip && \
     pip install -r requirements.txt
 
-# 预下载 ChromaDB 内置的 ONNX embedding 模型（~79MB），避免运行时下载超时
-RUN mkdir -p /root/.cache/chroma/onnx_models/all-MiniLM-L6-v2 && \
-    curl -L --retry 3 --retry-delay 5 -o /root/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx.tar.gz \
-    https://chroma-onnx-models.s3.amazonaws.com/all-MiniLM-L6-v2/onnx.tar.gz && \
-    cd /root/.cache/chroma/onnx_models/all-MiniLM-L6-v2 && \
-    tar -xzf onnx.tar.gz && \
-    rm onnx.tar.gz
+# Chroma verifies the downloaded archive before loading the ONNX model.
+RUN python -c "from chromadb.utils.embedding_functions import DefaultEmbeddingFunction; DefaultEmbeddingFunction()(['warmup'])"
 
-# ── 阶段 3：生产镜像 ──────────────────────────────────────────────────────────
+FROM scratch AS sources
+COPY agents/ /app/agents/
+COPY api/ /app/api/
+COPY core/ /app/core/
+COPY evaluation/ /app/evaluation/
+COPY mcp/ /app/mcp/
+COPY memory/ /app/memory/
+COPY monitor/ /app/monitor/
+COPY skills/ /app/skills/
+COPY tools/ /app/tools/
+
+# ── 阶段 3：开发镜像 ──────────────────────────────────────────────────────────
+FROM dependencies AS development
+
+COPY requirements-dev.txt pytest.ini ruff.toml .coveragerc ./
+RUN pip install -r requirements-dev.txt && pip check
+COPY --from=sources /app/ ./
+COPY scripts/ ./scripts/
+COPY tests/ ./tests/
+
+RUN mkdir -p /app/data/chroma /app/logs /app/config /app/tests && \
+    chown -R 1000:1000 /app/data /app/logs
+
+EXPOSE 8000
+
+CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+FROM development AS test
+CMD ["python", "-m", "pytest", "-q"]
+
+# ── 阶段 4：生产镜像 ──────────────────────────────────────────────────────────
 FROM base AS production
 
 # 非 root 用户运行。先创建用户，后续 COPY 直接带 owner，避免 chown -R 复制出额外大层。
@@ -45,7 +70,7 @@ COPY --from=dependencies /usr/local/bin /usr/local/bin
 COPY --from=dependencies --chown=echomind:echomind /root/.cache/chroma /home/echomind/.cache/chroma
 
 # 复制应用代码
-COPY --chown=echomind:echomind . .
+COPY --from=sources --chown=echomind:echomind /app/ ./
 
 # 创建必要目录，只调整运行期需要写入的目录权限，避免递归 chown 整个应用。
 RUN mkdir -p /app/data/chroma /app/logs /app/config && \
@@ -55,18 +80,6 @@ USER echomind
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8000/ready || exit 1
 
-CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
-# ── 阶段 4：开发镜像 ──────────────────────────────────────────────────────────
-FROM dependencies AS development
-
-COPY . .
-
-RUN mkdir -p /app/data/chroma /app/logs /app/config /app/tests && \
-    chmod -R 777 /app/data /app/logs
-
-EXPOSE 8000
-
-CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

@@ -1,1392 +1,152 @@
-# EchoMind 完整使用指南
-
-本文档说明 EchoMind 的部署、启动、API 调用、知识库使用、ChromaDB 数据查看、监控评测和常见排障。
-
-EchoMind 是一个企业级智能客服系统，核心链路为：
-
-```text
-用户请求
-  -> FastAPI /chat
-  -> MemoryManager 读取 Redis 工作记忆 + ChromaDB 情景记忆 + 用户画像
-  -> IntentRecognizer 识别意图
-  -> AgentOrchestrator 路由到 General/Technical/Billing Agent
-  -> LLM 生成回复
-  -> 写入 Redis，并异步更新 ChromaDB 用户画像
-```
-
-## 1. 项目结构
-
-```text
-EchoMind/
-├── api/main.py                    # FastAPI 入口，/chat /search /knowledge /monitor /eval
-├── core/intent_recognizer.py      # 三路融合意图识别
-├── agents/agent_orchestrator.py   # 多 Agent 路由编排
-├── memory/conversation_memory.py  # Redis + ChromaDB 记忆管理
-├── mcp/tool_manager.py            # MCP 工具调用、查询改写、重排、熔断、缓存、降级
-├── mcp/knowledge_base.py          # ChromaDB RAG 知识库
-├── monitor/performance_monitor.py # Agent/工具在线监控
-├── evaluation/evaluator.py        # 端到端评测
-├── data/demo_docs/                # 演示知识库文档
-├── docker-compose.yml             # Docker 全栈编排
-├── Dockerfile
-├── requirements.txt
-└── .env
-```
-
-## 2. 环境准备
-
-### 2.1 必需依赖
-
-- Docker
-- Docker Compose
-- Anthropic API Key，或兼容 Anthropic 协议的第三方 API Key
-
-### 2.2 配置 `.env`
-
-复制示例文件：
-
-```bash
-cp .env.example .env
-```
-
-最少需要配置：
-
-```env
-ANTHROPIC_API_KEY=your_api_key
-```
-
-如果使用 DeepSeek 这类 Anthropic 兼容接口，可以配置：
-
-```env
-ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic
-ANTHROPIC_MODEL=deepseek-v4-pro
-ANTHROPIC_API_KEY=your_deepseek_key
-```
-
-Docker Compose 场景下，Redis 和 ChromaDB 的连接由 `docker-compose.yml` 覆盖为容器内地址。通常不需要手动改：
-
-```env
-REDIS_PASSWORD=echomind123
-CHROMA_HOST=localhost
-CHROMA_PORT=8001
-```
-
-### 2.3 全栈部署和 run 开发模式的区别
-
-EchoMind 常用两种 Docker 启动方式：`docker compose up` 全栈部署，以及 `docker run` 开发模式。两者最大的区别是：**全栈部署会同时启动应用和依赖服务；run 开发模式通常只手动运行一个应用容器，依赖服务需要提前启动**。
-
-| 对比项 | Docker Compose 全栈部署 | Docker run 开发模式 |
-|--------|--------------------------|----------------------|
-| 启动命令 | `docker compose up -d --build` | `docker run ... echomind ...` |
-| 启动内容 | EchoMind、Redis、ChromaDB、Prometheus、Nginx | 只启动你指定的单个容器 |
-| Redis/ChromaDB | 自动启动并加入同一网络 | 必须先执行 `docker compose up -d redis chromadb` |
-| 容器网络 | Compose 自动创建并管理 | 需要手动指定 `--network echomind_echomind-network` |
-| 服务名解析 | 应用可直接访问 `redis`、`chromadb` | 只有加入同一网络后才可访问 `redis`、`chromadb` |
-| 代码更新 | 通常需要 rebuild 或重启服务 | 挂载 `-v "$(pwd):/workspace"` 后，代码修改可直接生效，重启容器即可 |
-| 适合场景 | 演示、联调、完整部署、HTTP API 服务 | 本地开发、调试 CLI、临时覆盖环境变量 |
-| 常见问题 | API Key 或依赖健康检查失败 | 忘记启动 Redis/ChromaDB，导致 `redis:6379 Name or service not known` |
-
-选择建议：
-
-- 想完整体验 HTTP API、Swagger、Nginx、Prometheus：用 **Docker Compose 全栈部署**。
-- 想调试源码或 CLI，并且希望本地改代码后快速重跑：用 **Docker run 开发模式**。
-- 如果只是跑 CLI，最省心的方式是 `docker compose run --rm echomind python api/main.py --cli`，它会自动使用 Compose 网络。
-
-## 3. Docker Compose 全栈部署
-
-推荐使用此方式启动完整服务。
-
-```bash
-docker compose up -d --build
-```
-
-查看服务状态：
-
-```bash
-docker compose ps
-```
-
-查看应用日志：
-
-```bash
-docker compose logs -f echomind
-```
-
-看到 EchoMind 启动日志并且健康检查通过后，服务可用。
-
-启动后的端口：
-
-| 服务 | 容器名 | 宿主机端口 | 容器内端口 | 用途 |
-|------|--------|------------|------------|------|
-| EchoMind API | `echomind-app` | `8000` | `8000` | 主 API 服务 |
-| Nginx | `echomind-nginx` | `80` | `80` | 反向代理 |
-| ChromaDB | `echomind-chromadb` | `8001` | `8000` | 向量数据库 |
-| Redis | `echomind-redis` | `6379` | `6379` | 工作记忆 |
-| Prometheus | `echomind-prometheus` | `9090` | `9090` | 监控数据 |
-
-健康检查：
-
-```bash
-curl http://localhost:8000/health
-```
-
-Swagger 文档：
-
-```text
-http://localhost:8000/docs
-```
-
-也可以通过 Nginx 访问：
-
-```bash
-curl http://localhost/health
-```
-
-## 4. Docker Run 开发模式
-
-开发时可以只用 Compose 启动依赖，然后用 `docker run` 挂载当前代码目录。
-
-先启动 Redis 和 ChromaDB：
-
-```bash
-docker compose up -d redis chromadb
-```
-
-构建镜像：
-
-```bash
-docker compose build --no-cache echomind
-```
-
-启动 HTTP 服务：
-
-```bash
-docker run -it --rm \
-  --network echomind_echomind-network \
-  -p 8000:8000 \
-  -e ANTHROPIC_BASE_URL="https://api.deepseek.com/anthropic" \
-  -e ANTHROPIC_API_KEY="your_key" \
-  -e ANTHROPIC_MODEL="deepseek-v4-pro" \
-  -e REDIS_URL="redis://:echomind123@redis:6379/0" \
-  -e CHROMA_HOST="chromadb" \
-  -e CHROMA_PORT="8000" \
-  -e CHROMA_PERSIST_DIRECTORY="/workspace/data/chroma" \
-  -v "$(pwd):/workspace" \
-  -w /workspace \
-  echomind
-```
-
-CLI 交互模式：
-
-```bash
-docker run -it --rm \
-  --network echomind_echomind-network \
-  -e ANTHROPIC_BASE_URL="https://api.deepseek.com/anthropic" \
-  -e ANTHROPIC_API_KEY="your_key" \
-  -e ANTHROPIC_MODEL="deepseek-v4-pro" \
-  -e REDIS_URL="redis://:echomind123@redis:6379/0" \
-  -e CHROMA_HOST="chromadb" \
-  -e CHROMA_PORT="8000" \
-  -v "$(pwd):/workspace" \
-  -w /workspace \
-  echomind \
-  python api/main.py --cli
-```
-
-## 5. Swagger 和接口总览
-
-EchoMind 基于 FastAPI 构建，启动 HTTP 服务后可以直接在浏览器访问 Swagger UI 调用接口。
-
-本地 Swagger 地址：
-
-```text
-http://localhost:8000/docs
-```
-
-如果使用 Nginx 反向代理：
-
-```text
-http://localhost/docs
-```
-
-打开 Swagger 后，可以点击任意接口右侧的 **Try it out**，填写参数后点 **Execute** 直接调用本地服务。常用调试顺序：
-
-```text
-1. GET /health                确认服务是否就绪
-2. POST /chat                 测试主对话链路
-3. GET /knowledge/stats       查看知识库是否已有数据
-4. POST /knowledge/upload     上传演示知识库文件
-5. POST /search               测试知识库检索、查询改写和重排
-6. GET /monitor               查看 Agent 和工具运行指标
-7. GET /skills                查看已加载 Skills
-8. POST /skills/reload        重新加载 Skills
-9. POST /eval/run             运行端到端评测
-```
-
-### 5.1 接口总览
-
-| 方法 | 路径 | 参数位置 | 作用 | 适合场景 |
-|------|------|----------|------|----------|
-| `GET` | `/health` | 无 | 健康检查，返回服务状态和 Agent 统计 | 启动后确认服务可用 |
-| `POST` | `/chat` | JSON Body | 主对话接口，完成记忆读取、意图识别、Agent 路由、回复生成、记忆写入 | 业务主链路 |
-| `GET` | `/monitor` | 无 | 查看 Agent/工具统计、告警和优化建议 | 观察在线表现 |
-| `POST` | `/search` | Query 参数 | 执行知识库检索优化链路：查询改写、并行召回、合并去重、LLM 重排 | 测试 RAG 检索 |
-| `GET` | `/skills` | 无 | 查看当前加载的 Skills、匹配关键词和解析错误 | 确认动态能力是否生效 |
-| `POST` | `/skills/reload` | 无 | 运行时重新扫描 Skill 目录 | 修改业务规则后热加载 |
-| `POST` | `/knowledge/add` | JSON Body | 批量导入文档到 ChromaDB 知识库 | 程序化导入文档 |
-| `POST` | `/knowledge/upload` | Form File | 上传 `.txt`、`.md`、`.json` 文件导入知识库 | 手动上传知识库文件 |
-| `GET` | `/knowledge/stats` | 无 | 查看知识库文档片段总数 | 确认知识库是否有数据 |
-| `POST` | `/eval/run` | 无 | 运行内置意图识别和端到端对话评测 | 演示 LLM-as-Judge 评测 |
-| `GET` | `/docs` | 浏览器访问 | Swagger UI | 浏览和调试所有接口 |
-
-### 5.2 Skills 动态能力加载
-
-EchoMind 支持从目录加载 Skills，用来把业务流程、客服话术、排障 SOP 等规则动态注入 Agent。
-
-默认配置：
-
-```env
-ECHOMIND_SKILLS_DIR=./skills
-ECHOMIND_SKILLS_MAX_PROMPT_CHARS=5000
-```
-
-推荐结构：
-
-```text
-skills/refund/SKILL.md
-skills/customer_support/SKILL.md
-```
-
-`SKILL.md` 示例：
-
-```markdown
----
-name: 退款处理流程
-description: 退款场景的客服处理规则
-keywords: 退款,退费,refund
-agents: billing,general
-enabled: true
----
-
-# 退款处理流程
-
-- 先确认订单号和支付方式。
-- 涉及实际退款操作时转人工审核。
-```
-
-查看加载结果：
-
-```bash
-curl http://localhost:8000/skills
-```
-
-修改 Skill 文件后热加载：
-
-```bash
-curl -X POST http://localhost:8000/skills/reload
-```
-
-### 5.3 `/health`
-
-用途：确认服务是否初始化完成。
-
-```bash
-curl http://localhost:8000/health
-```
-
-响应示例：
-
-```json
-{
-  "status": "ok",
-  "agents": {
-    "general_0": {
-      "total": 0,
-      "success_rate": 1.0,
-      "avg_ms": 0.0,
-      "monitor_penalty": 0.0,
-      "routing_score": 1.0
-    }
-  }
-}
-```
-
-### 5.4 `/chat`
-
-用途：主对话接口。
-
-请求体：
-
-```json
-{
-  "message": "我要退款",
-  "user_id": "user_001",
-  "conv_id": "session_001"
-}
-```
-
-字段说明：
-
-| 字段 | 必填 | 说明 |
-|------|------|------|
-| `message` | 是 | 用户输入 |
-| `user_id` | 否 | 用户 ID，默认 `anonymous` |
-| `conv_id` | 否 | 会话 ID，不传则自动生成 |
-
-返回字段：
-
-| 字段 | 说明 |
-|------|------|
-| `conv_id` | 会话 ID |
-| `response` | Agent 回复 |
-| `intent` | 意图识别结果 |
-| `agent_type` | 实际处理请求的 Agent |
-| `escalated` | 是否触发升级 |
-| `latency_ms` | 端到端耗时 |
-
-### 5.5 `/search`
-
-用途：测试 MCP 工具调用和 RAG 检索优化。
-
-Query 参数：
-
-| 参数 | 必填 | 默认值 | 说明 |
-|------|------|--------|------|
-| `query` | 是 | 无 | 用户检索问题 |
-| `top_k` | 否 | `5` | 返回结果数量 |
-
-示例：
-
-```bash
-curl -X POST "http://localhost:8000/search?query=退款多久到账&top_k=3"
-```
-
-### 5.6 `/knowledge/add`
-
-用途：通过 JSON 批量导入知识库。
-
-请求体：
-
-```json
-{
-  "documents": [
-    {
-      "title": "退款政策",
-      "content": "用户在购买后 7 天内可以申请无理由退款..."
-    }
-  ]
-}
-```
-
-### 5.7 `/knowledge/upload`
-
-用途：上传文件导入知识库。
-
-支持格式：
-
-| 格式 | 说明 |
-|------|------|
-| `.txt` | 整个文件作为一篇文档 |
-| `.md` | 整个文件作为一篇文档 |
-| `.json` | JSON 数组，格式为 `[{ "title": "...", "content": "..." }]` |
-
-示例：
-
-```bash
-curl -X POST http://localhost:8000/knowledge/upload \
-  -F "file=@data/demo_docs/sample_knowledge.json"
-```
-
-### 5.8 `/knowledge/stats`
-
-用途：查看知识库片段数量。
-
-```bash
-curl http://localhost:8000/knowledge/stats
-```
-
-### 5.9 `/monitor`
-
-用途：查看 Agent 和工具在线指标。
-
-```bash
-curl http://localhost:8000/monitor
-```
-
-返回内容包括：
-
-| 字段 | 说明 |
-|------|------|
-| `agent_stats` | Agent 调用次数、成功率、延迟、routing_score |
-| `tool_stats` | 工具调用次数、成功率、延迟、熔断状态 |
-| `active_alerts` | 最近告警 |
-| `suggestions` | 优化建议 |
-
-### 5.10 `/eval/run`
-
-用途：运行内置评测。
-
-```bash
-curl -X POST http://localhost:8000/eval/run
-```
-
-返回内容包括：
-
-| 字段 | 说明 |
-|------|------|
-| `pass_rate` | 评测通过率 |
-| `total` | 评测项总数 |
-| `passed` | 通过项数量 |
-| `avg_scores` | 平均评分 |
-| `regressions` | 回归检测结果 |
-| `recommendations` | 优化建议 |
-| `results` | 每条评测结果 |
-
-## 6. 使用项目
-
-### 6.1 主对话接口
-
-请求：
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "我的订单什么时候到？",
-    "user_id": "user_001",
-    "conv_id": "session_001"
-  }'
-```
-
-响应示例：
-
-```json
-{
-  "conv_id": "session_001",
-  "response": "请提供订单号，我可以帮您查询订单状态和物流进度。",
-  "intent": "query",
-  "agent_type": "general",
-  "escalated": false,
-  "latency_ms": 1234.5
-}
-```
-
-字段说明：
-
-| 字段 | 含义 |
-|------|------|
-| `message` | 用户输入 |
-| `user_id` | 用户唯一标识，用于隔离记忆和用户画像 |
-| `conv_id` | 会话 ID，相同 `conv_id` 表示同一轮多轮对话 |
-| `intent` | 识别出的意图 |
-| `agent_type` | 实际处理请求的 Agent |
-| `escalated` | 是否触发升级/转人工 |
-| `latency_ms` | 端到端延迟 |
-
-### 6.2 多轮对话
-
-多轮对话只需要保持同一个 `user_id` 和 `conv_id`。
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "订单号是 A123456",
-    "user_id": "user_001",
-    "conv_id": "session_001"
-  }'
-```
-
-系统会从 Redis 读取当前会话最近消息，并从 ChromaDB 读取相关历史和用户画像，拼成上下文传给 Agent。
-
-### 6.3 技术问题示例
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "应用登录一直报 401 错误",
-    "user_id": "user_tech",
-    "conv_id": "tech_001"
-  }'
-```
-
-预期会路由到 `technical` Agent。
-
-### 6.4 账单问题示例
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "为什么这个月重复扣款了？我要退款",
-    "user_id": "user_bill",
-    "conv_id": "bill_001"
-  }'
-```
-
-预期会路由到 `billing` Agent。
-
-### 6.5 复合问题示例
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "登录报错 401，而且这个月还重复扣款了",
-    "user_id": "user_mix",
-    "conv_id": "mix_001"
-  }'
-```
-
-这类问题会触发多 Agent 并行协作，由技术 Agent 和账单 Agent 分别处理后合并回复。
-
-## 7. 知识库使用
-
-EchoMind 的知识库由 `mcp/knowledge_base.py` 管理，底层使用 ChromaDB collection：
-
-```text
-knowledge_base
-```
-
-首次启动时，如果知识库为空，会自动导入默认客服文档，包括退款政策、订单查询、账户安全、技术故障排查、会员积分、配送说明。
-
-### 7.1 查看知识库统计
-
-```bash
-curl http://localhost:8000/knowledge/stats
-```
-
-响应示例：
-
-```json
-{
-  "total_chunks": 18
-}
-```
-
-### 7.2 批量导入文档
-
-```bash
-curl -X POST http://localhost:8000/knowledge/add \
-  -H "Content-Type: application/json" \
-  -d '{
-    "documents": [
-      {
-        "title": "退换货政策",
-        "content": "用户在购买后 7 天内可以申请无理由退货，审核通过后 5-7 个工作日退款。"
-      },
-      {
-        "title": "会员权益",
-        "content": "金卡会员享受 9 折优惠，生日当月可获得双倍积分。"
-      }
-    ]
-  }'
-```
-
-系统会把长文档切成 500 字左右的片段，并写入 ChromaDB。
-
-### 7.3 上传文件导入知识库
-
-上传 Markdown：
-
-```bash
-curl -X POST http://localhost:8000/knowledge/upload \
-  -F "file=@data/demo_docs/troubleshooting.md"
-```
-
-上传 JSON：
-
-```bash
-curl -X POST http://localhost:8000/knowledge/upload \
-  -F "file=@data/demo_docs/sample_knowledge.json"
-```
-
-JSON 格式必须是数组：
-
-```json
-[
-  {
-    "title": "文档标题",
-    "content": "文档内容"
-  }
-]
-```
-
-### 7.4 检索知识库
-
-```bash
-curl -X POST "http://localhost:8000/search?query=退款需要多久到账&top_k=3"
-```
-
-响应示例：
-
-```json
-{
-  "query": "退款需要多久到账",
-  "results": [
-    {
-      "title": "退款政策",
-      "content": "审核通过后，款项将在 5-7 个工作日内退回原支付账户。",
-      "score": 0.82,
-      "chunk": 0
-    }
-  ],
-  "reranked": true
-}
-```
-
-`/search` 使用的是完整检索优化链路：
-
-```text
-原始查询
-  -> LLM 查询改写成多个角度
-  -> 多个子查询并行召回 ChromaDB
-  -> 合并去重
-  -> LLM 重排
-  -> 返回 Top-K
-```
-
-## 8. ChromaDB 在项目中的用途
-
-EchoMind 使用了三个 ChromaDB collection：
-
-| Collection | 模块 | 作用 |
-|------------|------|------|
-| `knowledge_base` | `mcp/knowledge_base.py` | RAG 知识库文档片段 |
-| `episodic` | `memory/conversation_memory.py` | 压缩后的历史对话摘要 |
-| `user_profile` | `memory/conversation_memory.py` | 用户画像，包含偏好和关键实体 |
-
-数据写入时机：
-
-| 数据 | 写入时机 |
-|------|----------|
-| `knowledge_base` | 启动时自动导入默认文档，或调用 `/knowledge/add`、`/knowledge/upload` |
-| `episodic` | 当前会话工作记忆超过阈值后自动压缩并写入 |
-| `user_profile` | 每次 `/chat` 回复后异步提炼并更新 |
-
-## 9. 在 Docker 中查看 ChromaDB 内容
-
-Compose 中 ChromaDB 容器名是：
-
-```text
-echomind-chromadb
-```
-
-宿主机访问端口是：
-
-```text
-http://localhost:8001
-```
-
-容器内部端口是：
-
-```text
-http://localhost:8000
-```
-
-### 9.1 查看 ChromaDB 是否存活
-
-宿主机执行：
-
-```bash
-curl http://localhost:8001/api/v1/heartbeat
-```
-
-容器内执行：
-
-```bash
-docker exec -it echomind-chromadb curl http://localhost:8000/api/v1/heartbeat
-```
-
-### 9.2 查看所有 collection
-
-```bash
-curl http://localhost:8001/api/v1/collections
-```
-
-如果 ChromaDB 版本返回 tenant/database 相关错误，可以使用 Python 客户端查看，见下一节。
-
-### 9.3 用 Python 客户端查看 collections
-
-进入应用容器：
-
-```bash
-docker exec -it echomind-app bash
-```
-
-在容器里执行：
-
-```bash
-python - <<'PY'
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-print("heartbeat:", client.heartbeat())
-
-collections = client.list_collections()
-print("collections:")
-for c in collections:
-    print("-", c.name, "count=", c.count())
-PY
-```
-
-预期可以看到：
-
-```text
-collections:
-- knowledge_base count= ...
-- episodic count= ...
-- user_profile count= ...
-```
-
-### 9.4 查看 `knowledge_base` 文档内容
-
-```bash
-docker exec -it echomind-app bash
-```
-
-执行：
-
-```bash
-python - <<'PY'
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("knowledge_base")
-
-data = col.get(limit=10, include=["documents", "metadatas"])
-for i, doc_id in enumerate(data["ids"]):
-    print("=" * 80)
-    print("id:", doc_id)
-    print("metadata:", data["metadatas"][i])
-    print("document:", data["documents"][i][:500])
-PY
-```
-
-### 9.5 查询 `knowledge_base`
-
-```bash
-docker exec -it echomind-app bash
-```
-
-执行：
-
-```bash
-python - <<'PY'
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("knowledge_base")
-
-result = col.query(
-    query_texts=["退款多久到账"],
-    n_results=3,
-    include=["documents", "metadatas", "distances"],
-)
-
-for doc, meta, dist in zip(
-    result["documents"][0],
-    result["metadatas"][0],
-    result["distances"][0],
-):
-    print("=" * 80)
-    print("title:", meta.get("title"))
-    print("distance:", dist)
-    print("content:", doc[:300])
-PY
-```
-
-### 9.6 查看用户画像 `user_profile`
-
-先多调用几次 `/chat`，让系统异步生成用户画像：
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message": "我经常咨询会员积分和退款问题，回答请简洁一点", "user_id": "profile_user", "conv_id": "profile_session"}'
-```
-
-等待几秒后查看：
-
-```bash
-docker exec -it echomind-app bash
-```
-
-```bash
-python - <<'PY'
-import json
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("user_profile")
-
-data = col.get(
-    where={"user_id": "profile_user"},
-    include=["documents", "metadatas"],
-)
-
-for i, doc in enumerate(data["documents"]):
-    print("=" * 80)
-    print("metadata:", data["metadatas"][i])
-    print(json.dumps(json.loads(doc), ensure_ascii=False, indent=2))
-PY
-```
-
-### 9.7 查看情景记忆 `episodic`
-
-情景记忆只有在当前会话消息数量达到压缩阈值后才会写入。默认阈值在 `MemoryManager.COMPRESS_AT` 中，目前是 15 条消息。
-
-可以连续发送多条消息触发压缩：
-
-```bash
-for i in $(seq 1 16); do
-  curl -s -X POST http://localhost:8000/chat \
-    -H "Content-Type: application/json" \
-    -d "{\"message\": \"这是第 $i 条测试消息，我想咨询退款和订单问题\", \"user_id\": \"episodic_user\", \"conv_id\": \"episodic_session\"}" > /dev/null
-done
-```
-
-查看情景记忆：
-
-```bash
-docker exec -it echomind-app bash
-```
-
-```bash
-python - <<'PY'
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("episodic")
-
-data = col.get(
-    where={"user_id": "episodic_user"},
-    include=["documents", "metadatas"],
-)
-
-for i, doc in enumerate(data["documents"]):
-    print("=" * 80)
-    print("metadata:", data["metadatas"][i])
-    print("summary:", doc)
-PY
-```
-
-### 9.8 查看 ChromaDB 持久化文件
-
-ChromaDB 的持久化卷在 Compose 中定义为：
-
-```yaml
-volumes:
-  chromadb-data:
-```
-
-查看 Docker volume：
-
-```bash
-docker volume ls | grep chromadb
-docker volume inspect echomind_chromadb-data
-```
-
-查看容器内数据目录：
-
-```bash
-docker exec -it echomind-chromadb sh
-ls -lah /chroma/chroma
-find /chroma/chroma -maxdepth 2 -type f | head
-```
-
-注意：不建议直接修改这些底层文件。查看和管理数据应优先使用 ChromaDB API 或 Python 客户端。
-
-### 9.9 清空 ChromaDB 数据
-
-谨慎操作。停止服务并删除 volume：
-
-```bash
-docker compose down
-docker volume rm echomind_chromadb-data
-docker compose up -d --build
-```
-
-如果只想删除某个 collection，可以用 Python 客户端：
-
-```bash
-docker exec -it echomind-app bash
-```
-
-```bash
-python - <<'PY'
-import chromadb
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-client.delete_collection("knowledge_base")
-print("deleted knowledge_base")
-PY
-```
-
-删除后重启应用，`KnowledgeBase` 会在 collection 为空时重新导入默认文档。
-
-## 10. Redis 工作记忆查看
-
-Redis 容器名：
-
-```text
-echomind-redis
-```
-
-进入 Redis：
-
-```bash
-docker exec -it echomind-redis redis-cli -a echomind123
-```
-
-查看 key：
-
-```redis
-KEYS *
-```
-
-工作记忆 key 格式：
-
-```text
-wm:{user_id}:{conv_id}
-```
-
-会话摘要 key 格式：
-
-```text
-summary:{user_id}:{conv_id}
-```
+# EchoMind
 
-查看某个会话最近消息：
+EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求生命周期、数据一致性、故障降级、可观测性和评测闭环。
 
-```redis
-LRANGE wm:user_001:session_001 0 -1
-```
-
-查看 TTL：
-
-```redis
-TTL wm:user_001:session_001
-```
-
-默认 TTL 是 24 小时。
-
-## 11. 查看工作记忆压缩内容
-
-工作记忆压缩发生在 `memory/conversation_memory.py` 中。默认配置：
-
-```text
-WORKING_MAX = 20
-COMPRESS_AT = 15
-```
-
-当同一个 `user_id + conv_id` 的工作记忆达到 15 条消息时，系统会：
-
-```text
-旧消息 -> LLM 摘要 -> Redis summary
-旧消息摘要 -> ChromaDB episodic
-最近 5 条消息 -> 继续保留在 Redis wm 列表
-```
-
-日志示例：
-
-```text
-工作记忆压缩完成: cli_user/5a076f2b-b607-4339-9e9f-f0399862d366，摘要 19 字
-```
-
-其中：
-
-```text
-user_id = cli_user
-conv_id = 5a076f2b-b607-4339-9e9f-f0399862d366
-```
-
-### 11.1 查看 Redis 中的会话摘要
-
-进入 Redis：
-
-```bash
-docker exec -it echomind-redis redis-cli -a echomind123
-```
-
-查询摘要：
-
-```redis
-GET summary:cli_user:5a076f2b-b607-4339-9e9f-f0399862d366
-```
-
-一条命令快速查看：
-
-```bash
-docker exec -it echomind-redis redis-cli -a echomind123 \
-  GET summary:cli_user:5a076f2b-b607-4339-9e9f-f0399862d366
-```
-
-### 11.2 查看压缩后仍保留的最近 5 条工作记忆
-
-进入 Redis 后执行：
-
-```redis
-LRANGE wm:cli_user:5a076f2b-b607-4339-9e9f-f0399862d366 0 -1
-```
-
-一条命令快速查看：
-
-```bash
-docker exec -it echomind-redis redis-cli -a echomind123 \
-  LRANGE wm:cli_user:5a076f2b-b607-4339-9e9f-f0399862d366 0 -1
-```
-
-说明：
-
-- Redis 使用 `LPUSH` 写入，最新消息在列表前面。
-- 代码读取时会 `reversed(raws)` 还原时间顺序。
-- 压缩后 Redis 工作记忆列表只保留最近 5 条；更早的内容会以摘要形式进入 Redis summary 和 ChromaDB `episodic`。
-
-### 11.3 查看 ChromaDB 中的情景记忆摘要
-
-如果是全栈部署，应用容器名通常是：
-
-```text
-echomind-app
-```
-
-进入应用容器：
-
-```bash
-docker exec -it echomind-app bash
-```
-
-如果你是用 `docker run --rm` 跑 CLI，容器名可能是随机的。先查看：
-
-```bash
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Networks}}\t{{.Status}}'
-```
+## 能力边界
 
-进入对应容器：
+- FastAPI 接口覆盖对话、知识库、Skills、工单、监控、指标和评测
+- 意图识别使用规则、字符向量和可选模型，支持 Anthropic Messages 与 OpenAI Responses
+- 技术、账单和通用 Agent 支持并行协作。通用 Agent 处理物流问答、改址追问和签收争议，复合退款问题与账单 Agent 分工
+- ChromaDB 保存知识、情景记忆与可选画像，工作记忆使用 Redis 或进程内存储，SQLite 保存工单和审计事件
+- 工具管理器提供参数校验、超时、熔断、缓存、并发合并和降级
+- Prometheus 指标记录请求状态、延迟和升级原因
+- ChatResponse 返回置信度、紧急度、实体和 trace，便于调试路由决策
+- Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
+- 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
 
-```bash
-docker exec -it <容器名> bash
-```
-
-执行 Python 脚本查询 `episodic`：
-
-```bash
-python - <<'PY'
-import chromadb
-
-user_id = "cli_user"
-conv_id = "5a076f2b-b607-4339-9e9f-f0399862d366"
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("episodic")
-
-data = col.get(
-    where={"user_id": user_id},
-    include=["documents", "metadatas"],
-)
-
-for i, doc in enumerate(data["documents"]):
-    meta = data["metadatas"][i]
-    if meta.get("conv_id") == conv_id:
-        print("=" * 80)
-        print("metadata:", meta)
-        print("summary:", doc)
-        print("full_text_preview:", meta.get("full_text"))
-PY
-```
-
-字段说明：
-
-| 字段 | 含义 |
-|------|------|
-| `documents[i]` | LLM 生成的历史对话摘要 |
-| `metadata.user_id` | 用户 ID |
-| `metadata.conv_id` | 会话 ID |
-| `metadata.ts` | 写入时间 |
-| `metadata.full_text` | 被压缩的原始旧消息前 500 字预览 |
-
-### 11.4 如果只想看某个用户的所有情景记忆
-
-```bash
-docker exec -it echomind-app bash
-```
-
-```bash
-python - <<'PY'
-import chromadb
-
-user_id = "cli_user"
-
-client = chromadb.HttpClient(host="chromadb", port=8000)
-col = client.get_collection("episodic")
-
-data = col.get(
-    where={"user_id": user_id},
-    include=["documents", "metadatas"],
-)
-
-for i, doc in enumerate(data["documents"]):
-    print("=" * 80)
-    print("metadata:", data["metadatas"][i])
-    print("summary:", doc)
-PY
-```
-
-### 11.5 Redis summary 和 ChromaDB episodic 的区别
-
-| 位置 | 保存内容 | 用途 |
-|------|----------|------|
-| Redis `summary:{user_id}:{conv_id}` | 当前会话压缩摘要 | 下一次同会话请求直接拼入 prompt |
-| ChromaDB `episodic` | 压缩摘要 + metadata | 跨会话按语义检索相关历史 |
-| Redis `wm:{user_id}:{conv_id}` | 最近 5 条消息 | 保持当前对话连贯性 |
-
-## 12. Monitor 在线监控
-
-查看监控摘要：
-
-```bash
-curl http://localhost:8000/monitor
-```
-
-响应包含：
-
-```json
-{
-  "agent_stats": {
-    "general_0": {
-      "total": 10,
-      "success_rate": 1.0,
-      "avg_ms": 1200.3,
-      "monitor_penalty": 0.0,
-      "routing_score": 0.836
-    }
-  },
-  "tool_stats": {
-    "knowledge_search": {
-      "total": 5,
-      "success_rate": 1.0,
-      "avg_latency_ms": 80.2,
-      "consecutive_fails": 0,
-      "circuit_state": "closed"
-    }
-  },
-  "active_alerts": [],
-  "suggestions": []
-}
-```
-
-指标含义：
-
-| 指标 | 含义 |
-|------|------|
-| `total` | 调用次数 |
-| `success_rate` | 成功率 |
-| `avg_ms` / `avg_latency_ms` | 平均延迟 |
-| `routing_score` | Agent 路由评分 |
-| `monitor_penalty` | Monitor 根据在线表现写回的降权系数 |
-| `consecutive_fails` | 工具连续失败次数 |
-| `circuit_state` | 工具熔断器状态，可能是 `closed`、`open`、`half_open` |
-
-Prometheus 页面：
-
-```text
-http://localhost:9090
-```
-
-## 13. 运行端到端评测
-
-```bash
-curl -X POST http://localhost:8000/eval/run
-```
-
-评测内容：
-
-1. 意图识别准确率和 Macro-F1
-2. 调用 Orchestrator 生成真实回复
-3. LLM-as-Judge 从相关性、准确性、完整性、有用性打分
-4. 与上一次评测结果做回归检测
-5. 生成优化建议
-
-响应示例：
-
-```json
-{
-  "pass_rate": 0.83,
-  "total": 5,
-  "passed": 4,
-  "avg_scores": {
-    "intent_accuracy": 0.875,
-    "relevance": 0.88,
-    "accuracy": 0.82,
-    "completeness": 0.79,
-    "helpfulness": 0.85
-  },
-  "regressions": [],
-  "recommendations": [
-    "意图识别准确率 < 90%：增加 Few-shot 示例，或对低 F1 的意图类别补充训练数据"
-  ],
-  "results": []
-}
-```
+项目中的 `MCPToolManager` 是进程内工具注册与调度层，保留了历史命名。当前仓库没有实现 Model Context Protocol 的网络传输或远程工具发现。
 
-## 14. 停止、重启和清理
+详细边界和迁移路径见 [MCP 能力边界](docs/MCP.md)。
 
-停止服务：
+## 架构路径
 
-```bash
-docker compose stop
-```
-
-重启服务：
-
-```bash
-docker compose restart echomind
-```
+一次普通请求按以下顺序处理
 
-停止并删除容器，但保留数据卷：
-
-```bash
-docker compose down
-```
+1. FastAPI 生成追踪编号并校验请求
+2. 获取会话锁，按优先规则判断是否为回答读取上下文
+3. 识别主意图与紧急度，决定是否检索知识库
+4. 调用知识检索，合并向量与 SQLite FTS5 关键词结果
+5. 路由到通用、技术或账单 Agent
+6. 如需升级先登记或复用活动工单，再写回包含最终回复的本轮问答
+7. 通过 Prometheus 和监控摘要记录状态
 
-停止并删除容器和数据卷：
+转人工和带工单号的查询不依赖 Chroma 或模型才能完成。工单状态由 SQLite 事务和版本号保证一致性。
 
-```bash
-docker compose down -v
-```
+## 本机演示
 
-重新构建并启动：
+PowerShell 命令如下
 
-```bash
-docker compose up -d --build
+```powershell
+py -3.11 -m venv .venv-win
+.\.venv-win\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv-win\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
-
-## 15. 常见问题
-
-### 15.1 `/health` 返回 503
 
-查看应用日志：
+演示模式默认不调用外部模型，也不会继承 `.env` 中的远程凭据。另开一个 PowerShell 窗口运行
 
-```bash
-docker compose logs -f echomind
+```powershell
+.\.venv-win\Scripts\python.exe scripts/demo.py --port 8000 --requests 80 --concurrency 8
 ```
-
-重点检查：
-
-- `.env` 是否配置 `ANTHROPIC_API_KEY`
-- Redis 是否健康
-- ChromaDB 是否健康
-- 应用容器是否正在反复重启
-
-### 15.2 ChromaDB 连接失败
 
-查看 ChromaDB 状态：
+演示脚本会验证退款追问、复合路由、并发建单、版本冲突、结单查询、默认评测和物流评测。
 
-```bash
-docker compose ps chromadb
-docker compose logs -f chromadb
-curl http://localhost:8001/api/v1/heartbeat
-```
+### 单独验证物流
 
-应用容器内测试：
-
-```bash
-docker exec -it echomind-app bash
-python - <<'PY'
-import chromadb
-client = chromadb.HttpClient(host="chromadb", port=8000)
-print(client.heartbeat())
-PY
-```
+在项目根目录运行下面的免费回归。脚本使用临时存储，无须启动常驻服务。
 
-### 15.3 Redis 认证失败
+~~~powershell
+.\.venv-win\Scripts\python.exe -X utf8 -m scripts.verify_shipping
+~~~
 
-确认 `.env` 和 `docker-compose.yml` 中使用的密码一致。默认密码是：
+固定 demo 样例中，物流意图正确数从 7/10 提升到 10/10，13 轮对话的关键词从命中 6 轮提升到 13 轮。[实现与复盘](docs/LEARNING_07_LOGISTICS_IMPLEMENTATION.md) 和 [逐轮证据](docs/evidence/shipping_before_after.json) 记录了测试口径。当前支持物流指导和真实的本地工单流程，未连接承运商。
 
-```text
-echomind123
-```
+## Docker Compose
 
-测试连接：
+必须显式选择配置文件，避免把宿主机配置意外带入演示栈
 
-```bash
-docker exec -it echomind-redis redis-cli -a echomind123 ping
+```powershell
+docker compose --env-file .env.example -p echomindreview up -d --build --wait
+.\.venv-win\Scripts\python.exe scripts/demo.py --port 8080
 ```
 
-### 15.4 `/search` 没有结果
+Compose 会启动 Redis、ChromaDB、EchoMind、Prometheus 和 Nginx。端口只绑定到本机回环地址。持久化数据保存在 Compose 卷中。
 
-先确认知识库中有数据：
+长时间演练可运行
 
-```bash
-curl http://localhost:8000/knowledge/stats
+```powershell
+.\.venv-win\Scripts\python.exe scripts/check_stack.py --project echomindreview --exercise-recovery
 ```
 
-如果是 0，可以重新导入演示文档：
+该脚本只允许三个固定的测试项目名，并会重启应用、短暂停止 Redis 和 Chroma，然后恢复服务。它不会操作默认项目。
 
-```bash
-curl -X POST http://localhost:8000/knowledge/upload \
-  -F "file=@data/demo_docs/sample_knowledge.json"
-```
+完成演练后再停止自己的项目。需要保留卷时使用 stop，需要连同演示卷一起清理时才使用 down --volumes。部署、探针和故障恢复的代码导读见 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](docs/LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。
 
-再测试：
+## 测试门禁
 
-```bash
-curl -X POST "http://localhost:8000/search?query=API如何接入&top_k=3"
+```powershell
+.\.venv-win\Scripts\python.exe -m ruff check .
+.\.venv-win\Scripts\python.exe -m ruff format --check .
+.\.venv-win\Scripts\python.exe -m pytest -q --cov --cov-fail-under=85
+.\.venv-win\Scripts\python.exe -m evaluation.retrieval
+.\.venv-win\Scripts\python.exe -m evaluation.retrieval --challenge
+.\.venv-win\Scripts\python.exe -m evaluation.retrieval --benchmark
 ```
 
-### 15.5 用户画像查不到
+当前验证结果
 
-用户画像是异步更新的，并且依赖 LLM 调用成功。排查步骤：
+- Windows Python 3.11.9 通过 139 项测试
+- WSL Ubuntu Python 3.12.3 通过 139 项测试。此前 Docker Python 3.12.16 的回归记录为 124 项
+- 业务代码行覆盖率为 91.57%，门禁为 85%
+- 此前的基础 Compose 栈演练中五个服务均通过健康检查
+- 标准检索集 19 个问题的 Hit@1、Recall@3 和 MRR@3 均为 1.0
+- 困难检索集 10 个口语问题在 demo 的 Hit@1、Recall@3 和 MRR@3 均为 1.0，在 ONNX 模式下分别为 0.90、1.0 和 0.95
+- 四个库外问题在两组评测中都返回空结果
+- 版本化回归集包含 300 个有答案模板和 40 个库外模板，用于稳定性回归
+- demo 检索回归集的 5 次独立进程复测中，Hit@1 为 0.9167–0.9233，Recall@3 均为 0.9833，MRR@3 为 0.9461–0.9494。40 个库外问题均返回空结果。详见[评测范围与同批候选对照](docs/LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md#evaluation)
 
-1. 先调用 `/chat`，使用固定 `user_id`
-2. 等待几秒
-3. 查看 `docker compose logs -f echomind` 是否出现 `用户画像已更新`
-4. 使用第 8.6 节的 Python 脚本查询 `user_profile`
+Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告。使用 `-W default` 时本次每个平台各有 112 条同类警告。
 
-### 15.6 情景记忆查不到
+## 线上模式
 
-情景记忆不是每次对话都写入。只有当前会话消息数达到压缩阈值后才写入。默认阈值：
+线上模式必须显式设置 `ECHOMIND_MODE=live`、模型、API 密钥、管理员令牌、用户令牌和 `ALLOWED_HOSTS`。管理员令牌和用户令牌必须是不同的 16 位以上 ASCII 字符串。请把密钥放在部署平台的 Secret 中，不要提交 `.env`。应用会拒绝未配置 Host 白名单的 live 配置。
 
-```text
-MemoryManager.COMPRESS_AT = 15
-```
+常驻应用的 `ECHOMIND_MODEL_PROVIDER` 默认值是 `anthropic`。使用 `openai` 时，单独设置 `ECHOMIND_OPENAI_BASE_URL`、`ECHOMIND_OPENAI_MODEL`、`ECHOMIND_OPENAI_API_KEY`，参见 [.env.example](.env.example)。
 
-连续发 16 条以上消息后再查看 `episodic`。
+只验证物流时，以下命令使用显式选择的第三方网关预设，在本机终端隐藏输入新的服务端密钥，无需配置环境变量。请确认网关允许处理这些合成样例。完整验证会产生多次模型费用。若只需一次预检，将 `--live` 换成 `--probe`。
 
-## 16. 推荐验证流程
+~~~powershell
+.\.venv-win\Scripts\python.exe -X utf8 -m scripts.verify_shipping --live --tasksetly
+~~~
 
-完整验证可以按这个顺序执行：
+[物流真实模型报告](docs/SHIPPING_LIVE_VALIDATION.md)记录了一次 `gpt-6.1-sol` 完整实验。120 次模型请求均完成，独立意图正确 9/10，对话评审通过 8/13，质量门禁未过。报告包含[两组逐轮回答和分数](docs/evidence/shipping_live.json)、工单断言、耗时和评测隔离复核。可追加 `--report` 和一个新文件路径保存脱敏进度。
 
-```bash
-# 1. 启动
-docker compose up -d --build
+应用层会限制请求体大小并返回安全响应头。Nginx 入口额外提供请求限流、连接数限制和上传大小限制。公网部署仍需在 TLS 终止层配置 HTTPS、HSTS 和 WAF。
 
-# 2. 健康检查
-curl http://localhost:8000/health
+线上模式仍需要补齐真实模型供应商的成本预算、人工审核流程、TLS 终止、日志留存策略和压测基线。仓库中的演示数据和关键词评测不能替代这些上线前工作。
 
-# 3. 主对话
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message": "你好，我想了解退款政策", "user_id": "demo_user", "conv_id": "demo_conv"}'
+## 按代码执行顺序学习
 
-# 4. 知识库统计
-curl http://localhost:8000/knowledge/stats
+1. [第一讲 · 启动入口、请求链路与 AgentOrchestrator](docs/LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md)
+2. [第二讲 · 跟着一句追问读懂 IntentRecognizer](docs/LEARNING_02_INTENT_RECOGNIZER.md) 包含六条请求记录、三个离线实验和调试断点
+3. [第三讲 · RAG 知识库、混合检索与工具管理器](docs/LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md) 从退款追问到引用来源，包含排名手算、缓存与熔断实验、离线评测和面试自测
+4. [第四讲 · Redis、多层记忆与上下文管理](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md) 跟踪两轮对话的读写，复现压缩、画像、断连恢复和多实例交错写入
+5. [第五讲 · 监控、动态路由与评测闭环](docs/LEARNING_05_MONITOR_ROUTING_EVALUATION.md) 追踪 Prometheus 指标、Agent 降权、告警、LLM Judge 和基线回归
+6. [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](docs/LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md) 跟踪五个服务的启动、请求代理、配置边界和 Redis/Chroma 恢复
+7. [第七讲 · 结业改造、物流支持与项目答辩](docs/LEARNING_07_CAPSTONE_LOGISTICS_DEFENSE.md) 从物流基线、Skill 增量改造到十分钟答辩
+   - [第七讲实战 · 物流支持实现、验证和答辩](docs/LEARNING_07_LOGISTICS_IMPLEMENTATION.md) 包含代码路径、改造前后对照与 Responses 联调命令
 
-# 5. 导入演示知识库
-curl -X POST http://localhost:8000/knowledge/upload \
-  -F "file=@data/demo_docs/sample_knowledge.json"
+## 面试入口
 
-# 6. 检索
-curl -X POST "http://localhost:8000/search?query=EchoMind如何接入API&top_k=3"
+- 先看 [审查记录](docs/REVIEW.md) 了解问题、修复和证据
+- 再看 [面试讲解](docs/INTERVIEW.md) 了解架构、故障场景和可追问点
+- 从 [api/main.py](api/main.py) 进入 HTTP 边界
+- 从 [api/service.py](api/service.py) 进入请求编排
+- 从 [agents/agent_orchestrator.py](agents/agent_orchestrator.py) 进入 Agent 路由
+- 从 [memory/conversation_memory.py](memory/conversation_memory.py) 和 [tools/tickets.py](tools/tickets.py) 进入一致性设计
+- 从 [mcp/knowledge_base.py](mcp/knowledge_base.py) 和 [evaluation/retrieval.py](evaluation/retrieval.py) 进入 RAG 评测
 
-# 7. 监控
-curl http://localhost:8000/monitor
+## 安全和维护提醒
 
-# 8. Skills
-curl http://localhost:8000/skills
+仓库历史曾跟踪过 `.env`。如果其中出现过真实凭据，应在供应商控制台撤销并重新生成。当前工作树已经停止跟踪 `.env`、示例旧配置和本地 Chroma 数据库文件，但不会替用户清理 Git 历史。
 
-# 9. 评测
-curl -X POST http://localhost:8000/eval/run
-```
+生产配置应明确 CORS 来源、认证策略、TLS、限流、备份恢复和数据保留期限。备份脚本只对全新 Compose 项目执行恢复，恢复前仍需按实际数据库和合规要求做演练。

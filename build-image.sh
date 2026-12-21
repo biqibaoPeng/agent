@@ -3,7 +3,8 @@
 # EchoMind 镜像构建脚本
 # 提供多种构建选项供不同场景使用
 
-set -e
+set -eo pipefail
+cd -- "$(dirname -- "$0")"
 
 # 颜色定义
 RED='\033[0;31m'
@@ -16,7 +17,8 @@ NC='\033[0m'
 IMAGE_NAME="echomind"
 REGISTRY=""  # 如果需要推送到私有仓库，设置为 registry.example.com/
 VERSION=${VERSION:-latest}
-BUILD_ARGS=""
+NO_CACHE=false
+PLATFORMS=""
 
 print_info() {
     echo -e "${GREEN}[INFO]${NC} $1"
@@ -73,83 +75,32 @@ build_image() {
     local no_cache=$2
     local platforms=$3
 
-    print_step "开始构建镜像: ${IMAGE_NAME}:${VERSION}"
+    case "$target" in
+        development) IMAGE_NAME=echomind-dev ;;
+        test) IMAGE_NAME=echomind-test ;;
+    esac
+    print_step "开始构建镜像 ${IMAGE_NAME}:${VERSION}"
 
-    # 构建参数
-    build_cmd="docker build"
-
-    # 添加目标
-    if [ -n "$target" ]; then
-        build_cmd="$build_cmd --target $target"
-    fi
-
-    # 添加缓存选项
-    if [ "$no_cache" = "true" ]; then
-        build_cmd="$build_cmd --no-cache"
-        print_warn "禁用构建缓存"
-    fi
-
-    # 添加多平台支持
-    if [ -n "$platforms" ]; then
-        build_cmd="$build_cmd --platform $platforms"
-        print_info "构建平台: $platforms"
-    fi
-
-    # 添加构建参数
-    if [ -n "$BUILD_ARGS" ]; then
-        build_cmd="$build_cmd $BUILD_ARGS"
-    fi
-
-    # 执行构建
-    full_tag="${REGISTRY}${IMAGE_NAME}:${VERSION}"
-    build_cmd="$build_cmd -t $full_tag -t ${REGISTRY}${IMAGE_NAME}:latest ."
-
-    print_info "执行命令: $build_cmd"
-    eval $build_cmd
-
-    if [ $? -eq 0 ]; then
-        print_info "✓ 镜像构建成功: $full_tag"
-    else
-        print_error "✗ 镜像构建失败"
-        exit 1
-    fi
+    local -a args=(docker build --target "${target:-production}")
+    if [[ $no_cache == true ]]; then args+=(--no-cache); fi
+    if [[ -n $platforms ]]; then args+=(--platform "$platforms"); fi
+    local full_tag="${REGISTRY}${IMAGE_NAME}:${VERSION}"
+    args+=(-t "$full_tag")
+    if [[ $VERSION != latest ]]; then args+=(-t "${REGISTRY}${IMAGE_NAME}:latest"); fi
+    "${args[@]}" .
+    print_info "镜像构建成功 $full_tag"
 }
 
-# 推送镜像
 push_image() {
-    local registry=$1
-
-    if [ -n "$registry" ]; then
-        REGISTRY="$registry/"
-    fi
-
-    print_step "推送镜像到仓库"
-
-    # 推送版本标签
-    docker push ${REGISTRY}${IMAGE_NAME}:${VERSION}
-
-    # 推送最新标签
-    docker push ${REGISTRY}${IMAGE_NAME}:latest
-
-    print_info "✓ 镜像推送成功"
-}
-
-# 为镜像添加标签
-tag_image() {
-    local new_version=$1
-
-    print_step "为镜像添加标签: $new_version"
-
-    docker tag ${REGISTRY}${IMAGE_NAME}:${VERSION} ${REGISTRY}${IMAGE_NAME}:${new_version}
-
-    print_info "✓ 标签添加成功: ${REGISTRY}${IMAGE_NAME}:${new_version}"
+    docker push "${REGISTRY}${IMAGE_NAME}:${VERSION}"
+    if [[ $VERSION != latest ]]; then docker push "${REGISTRY}${IMAGE_NAME}:latest"; fi
 }
 
 # 清理构建缓存
 clean_build_cache() {
     print_step "清理 Docker 构建缓存"
 
-    docker builder prune -f
+    docker builder prune
 
     print_info "✓ 构建缓存已清理"
 }
@@ -167,7 +118,7 @@ parse_args() {
                 shift 2
                 ;;
             --registry)
-                REGISTRY="$2"
+                REGISTRY="${2%/}/"
                 shift 2
                 ;;
             --version)
@@ -175,7 +126,8 @@ parse_args() {
                 shift 2
                 ;;
             *)
-                shift
+                print_error "未知参数 $1"
+                return 2
                 ;;
         esac
     done
@@ -203,12 +155,10 @@ main() {
             build_image "test" "$NO_CACHE" "$PLATFORMS"
             ;;
         push)
-            shift
-            push_image "$1"
+            push_image
             ;;
         tag)
-            shift
-            tag_image "$1"
+            docker tag "${REGISTRY}${IMAGE_NAME}:latest" "${REGISTRY}${IMAGE_NAME}:${VERSION}"
             ;;
         clean)
             clean_build_cache

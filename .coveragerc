@@ -1,0 +1,14 @@
+[run]
+source =
+    agents
+    api
+    core
+    evaluation
+    mcp
+    memory
+    monitor
+    tools
+
+[report]
+show_missing = True
+precision = 1

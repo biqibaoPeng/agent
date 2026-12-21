@@ -1,0 +1,57 @@
+name: EchoMind checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  ECHOMIND_MODE: demo
+  PYTHONUTF8: "1"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
+      - run: python -m evaluation.retrieval
+      - run: docker compose --env-file .env.example config --quiet
+      - run: for f in *.sh; do bash -n "$f"; done
+
+  compose:
+    needs: python
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: echomindci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install httpx==0.28.1
+      - run: docker compose --env-file .env.example up -d --build --wait --wait-timeout 180
+      - run: python scripts/demo.py --port 8080
+      - run: docker compose --env-file .env.example exec -T echomind python -m evaluation.retrieval --neural
+      - run: python scripts/check_stack.py --project echomindci --exercise-recovery
+      - if: failure()
+        run: docker compose --env-file .env.example logs --tail=50
+      - if: always()
+        run: docker compose --env-file .env.example down

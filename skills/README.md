@@ -2,13 +2,16 @@
 
 EchoMind 启动时会从 `ECHOMIND_SKILLS_DIR` 读取 Skills，并在匹配用户请求时注入到对应 Agent 的 system prompt。Skills 适合维护业务处理规范、客服话术、技术排障 SOP、账单审核边界、升级规则和禁止事项。
 
-当前内置三类 Skills：
+当前内置四类 Skills。
 
 ```text
 skills/general_customer_service/SKILL.md  # 通用客服：接待、澄清、分流、投诉和转人工
 skills/technical_support/SKILL.md         # 技术支持：故障排查、接口错误、部署配置和安全边界
 skills/billing_support/SKILL.md           # 账单服务：扣款、退款、发票、订阅和财务审核
+skills/shipping_support/SKILL.md          # 通用 Agent 处理配送时效、查件、改址和签收争议
 ```
+
+[物流实现复盘](../docs/LEARNING_07_LOGISTICS_IMPLEMENTATION.md) 说明了如何验证规则命中。live 会将匹配规则加入系统提示，demo 使用本地物流规则和检索资料。重载 Skill 不会改写知识库或本地 Python 逻辑。
 
 ## Skill 文件格式
 

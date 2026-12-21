@@ -1,0 +1,248 @@
+"""Exercise the real Anthropic SDK via a deterministic, in-process HTTP transport."""
+
+import json
+
+import httpx
+import pytest
+from anthropic import AsyncAnthropic
+from conftest import session
+from pydantic import ValidationError
+
+from core.settings import Settings
+
+OWNER = "a" * 24
+OTHER = "b" * 24
+ADMIN = "c" * 24
+
+
+def token(key):
+    return {"Authorization": "Bearer " + key}
+
+
+def live_settings(path):
+    return Settings(
+        mode="live",
+        model="test-model",
+        api_key="test-key",
+        data_dir=path,
+        admin_key=ADMIN,
+        users={"alice": OWNER, "bob": OTHER},
+        allowed_hosts=["test"],
+    )
+
+
+class Provider:
+    def __init__(self):
+        self.calls = []
+        self.ticket_id = None
+        self.fail_agent = False
+        self.wrong_tool = False
+
+    def __call__(self, request):
+        assert request.url.path == "/v1/messages"
+        body = json.loads(request.content)
+        self.calls.append(body)
+        prompt = body["messages"][-1]["content"]
+
+        def text(s):
+            return [{"type": "text", "text": s}]
+
+        if isinstance(prompt, list):
+            assert prompt[0]["type"] == "tool_result"
+            blocks = text("查询结果 " + prompt[0]["content"])
+        elif "客服意图分析专家" in prompt:
+            category = "query" if "工单" in prompt else "billing"
+            blocks = text(
+                json.dumps(
+                    {
+                        "intent": category,
+                        "confidence": 0.99,
+                        "entities": {"order_id": ["123"], "amount": "bad", "unknown": 42},
+                    }
+                )
+            )
+        elif "搜索子查询" in prompt:
+            blocks = text('["如何申请退款","退款政策"]')
+        elif "按相关性打分" in prompt:
+            blocks = text("[0,0,999]")
+        elif "客服质量评估专家" in prompt:
+            blocks = text('{"relevance":1,"accuracy":1,"completeness":1,"helpfulness":1}')
+        elif "非敏感偏好" in prompt:
+            blocks = text('{"preferences":["中文"]}')
+        elif self.fail_agent:
+            return httpx.Response(
+                503,
+                json={
+                    "type": "error",
+                    "error": {"type": "api_error", "message": "private upstream failure"},
+                },
+            )
+        elif self.ticket_id and "tools" in body:
+            blocks = [
+                {
+                    "type": "tool_use",
+                    "id": "tool_1",
+                    "name": "write" if self.wrong_tool else "ticket_status",
+                    "input": {"ticket_id": self.ticket_id},
+                }
+            ]
+        else:
+            blocks = text("请提交退款申请并等待审核。")
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_test",
+                "type": "message",
+                "role": "assistant",
+                "model": "test-model",
+                "content": blocks,
+                "stop_reason": "tool_use" if blocks[0]["type"] == "tool_use" else "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 10},
+            },
+        )
+
+
+@pytest.fixture
+async def live(tmp_path, local_embeddings):
+    provider = Provider()
+    http = httpx.AsyncClient(transport=httpx.MockTransport(provider), trust_env=False)
+    async with AsyncAnthropic(
+        api_key="test", base_url="https://mock.invalid", http_client=http, max_retries=0
+    ) as client:
+        async with session(live_settings(tmp_path), client) as (api, rt):
+            yield api, rt, provider
+    assert http.is_closed
+
+
+def test_live_config_requires_distinct_credentials(tmp_path):
+    with pytest.raises(ValidationError):
+        Settings(mode="live")
+    with pytest.raises(ValidationError):
+        Settings(mode="live", api_key="test", model="test", admin_key=ADMIN, users={"alice": ADMIN})
+
+
+async def test_permissions_and_model_tool_round_trip(live):
+    http, rt, provider = live
+    assert (await http.post("/chat", json={"message": "hi"})).status_code == 401
+    assert (
+        await http.post("/chat", json={"user_id": "bob", "message": "hi"}, headers=token(OWNER))
+    ).status_code == 403
+    assert (await http.post("/skills/reload", headers=token(OTHER))).status_code == 403
+    assert (await http.get("/tickets", headers=token(ADMIN))).status_code == 200
+    result = (
+        await http.post("/chat", json={"message": "我需要转人工"}, headers=token(OWNER))
+    ).json()
+    assert result["escalated"] and not provider.calls
+    ticket_id = result["ticket_id"]
+    assert (await http.get("/tickets/" + ticket_id, headers=token(OTHER))).status_code == 404
+    assert (await http.get("/tickets/" + ticket_id, headers=token(OWNER))).status_code == 200
+    provider.ticket_id = ticket_id
+    for key, expected in [(OWNER, "open"), (OTHER, "未找到")]:
+        r = await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(key))
+        assert r.json()["response"] == "查询结果 " + expected
+        assert r.json()["trace"] == ["intent", "ticket_status"]
+        assert "tools" not in provider.calls[-1]
+    provider.wrong_tool = True
+    failed = (
+        await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(OWNER))
+    ).json()
+    assert failed["degraded"] and not failed["escalated"]
+    assert failed["ticket_id"] is None and "open" in failed["response"]
+    assert "ticket_lookup_fallback" in failed["trace"]
+    assert len((await http.get("/tickets", headers=token(ADMIN))).json()) == 1
+    assert "ticket_status" not in failed["trace"]
+
+
+async def test_live_pipeline_includes_skill_history_and_rag(live):
+    http, rt, provider = live
+    for message in ("请问怎么退款", "那多久能到账？"):
+        response = await http.post(
+            "/chat", headers=token(OWNER), json={"conv_id": "x", "message": message}
+        )
+        data = response.json()
+        assert data["agent_type"] == "billing" and not data["degraded"] and data["knowledge_used"]
+    prompt = provider.calls[-1]
+    assert "账单退款处理规范" in next(p["system"] for p in provider.calls if "system" in p)
+    assert "退款政策" in prompt["messages"][-1]["content"]
+    assert "请问怎么退款" in prompt["messages"][-1]["content"]
+    await rt.memory.update_profile("alice", "x")
+    assert (await rt.memory._get_profile("alice"))["preferences"] == ["中文"]
+    assert not await rt.memory._get_profile("bob")
+    report = (
+        await http.post(
+            "/eval/run",
+            headers=token(ADMIN),
+            json={"intent_cases": [], "dialog_cases": [{"question": "退款流程"}]},
+        )
+    ).json()
+    assert report["judge"] == "llm" and report["pass_rate"] == 1
+
+
+async def test_service_failure_registers_real_ticket(live):
+    http, rt, provider = live
+    provider.fail_agent = True
+    r = await http.post("/chat", headers=token(OWNER), json={"message": "退款"})
+    assert r.status_code == 200 and "private upstream" not in r.text
+    data = r.json()
+    assert data["degraded"] and data["ticket_id"] and not data["agents"]
+    assert (await http.get("/tickets/" + data["ticket_id"], headers=token(OWNER))).json()[
+        "reason"
+    ] == "failed"
+
+
+async def test_one_provider_call_classifies_and_extracts_entities(live):
+    _, runtime, provider = live
+    result = await runtime.chat.pipeline.orch.recognizer.recognize("订单123退款")
+    assert len(provider.calls) == 1
+    assert result.entities == {"order_id": ["123"]} and not result.provider_failed
+
+
+async def test_user_declines_handoff_on_generation_failure(live):
+    http, _, provider = live
+    provider.fail_agent = True
+    reply = await http.post(
+        "/chat", headers=token(OWNER), json={"message": "不要转人工，退款能多久到账"}
+    )
+    assert reply.json()["degraded"] and not reply.json()["escalated"]
+    assert (await http.get("/tickets", headers=token(ADMIN))).json() == []
+
+
+async def test_rewrites_cannot_discard_operation_requested_by_user(live):
+    http, _, _ = live
+    # The provider fixture returns broad refund queries for every rewrite.
+    result = await http.post("/search", headers=token(OWNER), params={"query": "怎么注销账户"})
+    assert not result.json()["results"]
+
+
+async def test_priority_handoff_avoids_model_and_retrieval_even_on_long_sessions(live, monkeypatch):
+    http, runtime, provider = live
+
+    async def unexpected(*args, **kwargs):
+        raise AssertionError("优先请求不应访问情景记忆")
+
+    monkeypatch.setattr(runtime.memory, "get_context", unexpected)
+    body = {"message": "紧急，转人工", "conv_id": "priority"}
+    ids = set()
+    for _ in range(9):
+        reply = (await http.post("/chat", headers=token(OWNER), json=body)).json()
+        ids.add(reply["ticket_id"])
+    assert len(ids) == 1 and not provider.calls
+    ticket_id = ids.pop()
+    provider.ticket_id = ticket_id
+    body["message"] = "查询转人工的紧急工单 " + ticket_id
+    result = (await http.post("/chat", headers=token(OWNER), json=body)).json()
+    assert "open" in result["response"] and not result["escalated"]
+
+
+async def test_admin_transition_records_actor(live):
+    http, _, _ = live
+    created = await http.post("/chat", headers=token(OWNER), json={"message": "转人工"})
+    ticket_id = created.json()["ticket_id"]
+    changed = await http.patch(
+        "/tickets/" + ticket_id,
+        headers=token(ADMIN),
+        json={"status": "in_progress", "version": 1},
+    )
+    assert changed.status_code == 200
+    events = (await http.get("/tickets/" + ticket_id, headers=token(OWNER))).json()["events"]
+    assert events[-1]["actor"] == "admin"
