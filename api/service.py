@@ -208,8 +208,10 @@ class ChatService:
             escalated=result.escalated,
             reason=result.reason,
             ticket_id=ticket_id,
-            knowledge_used=bool(req.knowledge),
-            sources=[{k: d[k] for k in ("id", "title", "score", "chunk")} for d in req.knowledge],
+            knowledge_used=bool(req.visible_sources),
+            sources=[
+                {k: d[k] for k in ("id", "title", "score", "chunk")} for d in req.visible_sources
+            ],
             trace=req.trace,
             degraded=result.degraded or memory_degraded,
             mode=self.settings.mode,
@@ -271,6 +273,7 @@ class Runtime:
                 **config,
                 skill_manager=runtime.skills,
                 intent_strategy=settings.intent_strategy,
+                evidence_policy=settings.evidence_policy,
             )
             runtime.monitor = PerformanceMonitor(
                 orch,
@@ -296,6 +299,7 @@ class Runtime:
             **self.config,
             skill_manager=self.skills,
             intent_strategy=self.settings.intent_strategy,
+            evidence_policy=self.settings.evidence_policy,
         )
         tools = MCPToolManager(**self.config)
         tools.register(knowledge_tool(self.kb))

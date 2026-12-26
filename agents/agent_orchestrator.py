@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
+from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, extract_text_content
@@ -100,6 +101,12 @@ class Request:
     # A server-bound action may supply a verified receipt. Never populated from chat JSON.
     shipping_action: Callable[[], Awaitable[str]] | None = None
     shipping_degraded: bool = False
+    verify_evidence: bool = False
+    citations: list[dict] = field(default_factory=list)
+
+    @property
+    def visible_sources(self) -> list[dict]:
+        return self.citations if self.verify_evidence else self.knowledge
 
 
 @dataclass
@@ -204,7 +211,8 @@ class BaseAgent:
         params = dict(
             model=self._model,
             max_tokens=1024,
-            system=self._build_system_prompt(req),
+            system=self._build_system_prompt(req)
+            + (EVIDENCE_INSTRUCTION if req.verify_evidence else ""),
             messages=messages,
         )
         tools = []
@@ -264,7 +272,14 @@ class BaseAgent:
             return answer if status in answer else f"工单状态为 {status}"
         if tools:
             raise ValueError("ticket lookup was not performed")
-        return extract_text_content(resp.content)
+        content = extract_text_content(resp.content)
+        if req.verify_evidence:
+            result = validate_answer(content, req.message, req.knowledge)
+            req.citations = result.sources
+            req.trace.append(result.event)
+            req.provider_failed |= result.event == "evidence_invalid"
+            return result.content
+        return content
 
     def _build_system_prompt(self, req: Request) -> str:
         """把动态加载的 Skills 拼入 system prompt，让业务规则随请求生效。"""
@@ -363,6 +378,7 @@ class AgentOrchestrator:
         skill_manager: Optional[Any] = None,
         client: ModelClient | None = None,
         intent_strategy: str = "static",
+        evidence_policy: str = "legacy",
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -379,6 +395,7 @@ class AgentOrchestrator:
             intent_strategy=intent_strategy,
         )
         self._skill_manager = skill_manager
+        self._verify_evidence = client is not None and evidence_policy == "verified"
 
         # Agent 池：每种类型可有多个实例（水平扩展）
         self._pool: Dict[AgentType, List[BaseAgent]] = {
@@ -435,6 +452,14 @@ class AgentOrchestrator:
 
         # 2. 路由：选择 Agent 类型
         agent_type = self._route(req.intent, req.urgency)
+        # Limit verification to a single knowledge answer. Receipts and operational
+        # shipping instructions have independent sources of authority.
+        req.verify_evidence = bool(
+            self._verify_evidence
+            and req.knowledge
+            and req.shipping_action is None
+            and not (req.shipping and req.shipping.advice)
+        )
 
         # 3. 执行（含降级）
         response = await self._execute(req, agent_type)

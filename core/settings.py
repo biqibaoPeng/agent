@@ -40,6 +40,7 @@ class Settings(BaseModel):
     enable_profiles: bool = False
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
+    evidence_policy: Literal["legacy", "verified"] = "legacy"
 
     @model_validator(mode="after")
     def check_credentials(self):
@@ -142,5 +143,8 @@ class Settings(BaseModel):
             ),
             knowledge_fusion=env.get(
                 "ECHOMIND_KNOWLEDGE_FUSION", cls.model_fields["knowledge_fusion"].default
+            ),
+            evidence_policy=env.get(
+                "ECHOMIND_EVIDENCE_POLICY", cls.model_fields["evidence_policy"].default
             ),
         )
