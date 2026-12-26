@@ -125,6 +125,25 @@ def test_live_config_requires_distinct_credentials(tmp_path):
         Settings(mode="live", api_key="test", model="test", admin_key=ADMIN, users={"alice": ADMIN})
 
 
+def test_retrieval_is_default_but_existing_overrides_are_preserved(monkeypatch):
+    monkeypatch.setenv("ECHOMIND_MODE", "demo")
+    monkeypatch.delenv("ECHOMIND_INTENT_STRATEGY", raising=False)
+    assert Settings.from_env().intent_strategy == Settings().intent_strategy == "retrieval"
+    monkeypatch.setenv("ECHOMIND_INTENT_STRATEGY", "adaptive")
+    assert Settings.from_env().intent_strategy == "adaptive"
+
+
+async def test_chinese_retrieval_uses_one_classification_call_by_default(live):
+    _, runtime, provider = live
+    rec = runtime.chat.pipeline.orch.recognizer
+    assert rec.intent_strategy == "retrieval"
+    await rec.recognize("我想改一下收货地址")
+    assert len(provider.calls) == 1
+    assert "我需要修改地址" in provider.calls[0]["messages"][0]["content"]
+    assert rec.dynamic_stats["retrievals"] == 1
+    assert rec.dynamic_stats["refinement_attempts"] == 0
+
+
 async def test_permissions_and_model_tool_round_trip(live):
     http, rt, provider = live
     assert (await http.post("/chat", json={"message": "hi"})).status_code == 401

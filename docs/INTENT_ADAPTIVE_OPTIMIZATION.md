@@ -2,7 +2,7 @@
 
 ## 结论
 
-本轮优化解决了意图识别在中英文混合场景中的主要问题。默认策略现在是 `adaptive`。它保留中文请求的稳定规则链路，为无中文的英文、数字和拉丁字符请求启用示例检索。`static`、`retrieval` 和 `dynamic` 仍然可以通过 `ECHOMIND_INTENT_STRATEGY` 显式选择。
+本报告记录当时的 `adaptive` 实验。它保留中文请求的静态链路，为无中文且含 ASCII 字母或数字的请求启用示例检索。应用默认配置已在[后续 Live 对照](INTENT_LIVE_BENCHMARK.md)后调整为 `retrieval`，仍可用 `ECHOMIND_INTENT_STRATEGY=adaptive` 回到当时的分流方式。
 
 以下是历史本地模型实验。SofMattress 检索分支为 158/253，准确率 62.45%，同版本静态分支为 51/253，准确率 20.16%。查看结果后，曾根据一个纯数字输入调整 adaptive 分流规则，因此最终版本的该项结果属于跨域回归，不能作为独立盲测。
 

@@ -62,7 +62,9 @@ py -3.11 -m venv .venv-win
 
 ### 意图识别对比
 
-`ECHOMIND_INTENT_STRATEGY` 默认是 `adaptive`。中文请求保持规则和固定示例链路，无中文的英文、数字和拉丁字符请求使用可解释的示例检索。`static`、`retrieval` 和 `dynamic` 仍可显式选择，`dynamic` 只在检索结果含糊时做标签细化。参见[自适应优化、holdout 结果和复现命令](docs/INTENT_ADAPTIVE_OPTIMIZATION.md)以及[历史动态标签实验](docs/INTENT_DYNAMIC_EVALUATION.md)。已有开发环境下运行 `python -m scripts.verify_intent_evidence` 可用 CPU 复核保存的结果。
+应用默认 `ECHOMIND_INTENT_STRATEGY=retrieval`。有模型客户端时，中英文请求都可用相似示例辅助分类。优先规则仍可直接返回，demo 模式不调用模型。可显式设为 `static`、`adaptive` 或 `dynamic` 做对照。已有部署若显式配置了 `adaptive`，环境变量会覆盖默认值。
+
+[Live 意图对照报告](docs/INTENT_LIVE_BENCHMARK.md)汇总 1,022 条同题预测。运行 `python -m scripts.verify_live_intent` 可离线复核。另见[历史自适应实验](docs/INTENT_ADAPTIVE_OPTIMIZATION.md)和[历史动态标签实验](docs/INTENT_DYNAMIC_EVALUATION.md)，用 `python -m scripts.verify_intent_evidence` 复核历史结果。
 
 ## Docker Compose
 

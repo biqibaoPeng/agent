@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "dataset": "shipping",
+  "full_test_size": 10,
+  "train_size": 0,
+  "support_size": 0,
+  "support_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "test_sha256": "e373c00614d7d98b09b391c4f4a4be44c09994502a8afc6f8b18fe18a6b90f5a",
+  "model": "gpt-6.1-sol",
+  "provider": "openai",
+  "recognizer_sha256": "ae63b1eee6c244547c41f4a8979a66d76d4c567684fd41711e0319da661353a7",
+  "endpoint_sha256": "f04cf1d402eaee5b20f3f4aedc294198bff5a570f8b737a5ef70a316b8251590",
+  "strategies": ["static","adaptive","retrieval","dynamic"],
+  "started": "2026-12-21T11:29:55+00:00",
+  "usage": {
+    "requests": 16,
+    "completed": 16,
+    "reported_requests": 16,
+    "input_tokens": 10755,
+    "output_tokens": 913
+  },
+  "response_models": ["gpt-6.1-sol"],
+  "elapsed_s": 37.091,
+  "updated": "2026-12-21T11:30:32+00:00",
+  "samples": 10,
+  "gold": ["query","query","request","complaint","billing","query","query","complaint","escalation","query"],
+  "systems": {
+    "static": {
+      "correct": 9,
+      "accuracy": 0.9,
+      "macro_f1": 0.8,
+      "correct_by_class": {
+        "billing": 1,
+        "complaint": 2,
+        "escalation": 1,
+        "query": 5,
+        "request": 0
+      },
+      "predictions": ["query","query","account","complaint","billing","query","query","complaint","escalation","query"],
+      "model_labels": ["query","query","account","complaint",null,"query","query","complaint",null,"query"],
+      "classification_failed_indices": [],
+      "rule_only": 2,
+      "logical_calls": 8,
+      "stats": {}
+    },
+    "adaptive": {
+      "correct": 9,
+      "accuracy": 0.9,
+      "macro_f1": 0.8,
+      "correct_by_class": {
+        "billing": 1,
+        "complaint": 2,
+        "escalation": 1,
+        "query": 5,
+        "request": 0
+      },
+      "predictions": ["query","query","account","complaint","billing","query","query","complaint","escalation","query"],
+      "model_labels": ["query","query","account","complaint",null,"query","query","complaint",null,"query"],
+      "classification_failed_indices": [],
+      "rule_only": 2,
+      "logical_calls": 8,
+      "stats": {}
+    },
+    "retrieval": {
+      "correct": 10,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "correct_by_class": {
+        "billing": 1,
+        "complaint": 2,
+        "escalation": 1,
+        "query": 5,
+        "request": 1
+      },
+      "predictions": ["query","query","request","complaint","billing","query","query","complaint","escalation","query"],
+      "model_labels": ["query","query","request","complaint",null,"query","query","complaint",null,"query"],
+      "classification_failed_indices": [],
+      "rule_only": 2,
+      "logical_calls": 8,
+      "stats": {
+        "retrievals": 8,
+        "empty_retrievals": 5
+      }
+    },
+    "dynamic": {
+      "correct": 10,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "correct_by_class": {
+        "billing": 1,
+        "complaint": 2,
+        "escalation": 1,
+        "query": 5,
+        "request": 1
+      },
+      "predictions": ["query","query","request","complaint","billing","query","query","complaint","escalation","query"],
+      "model_labels": ["query","query","request","complaint",null,"query","query","complaint",null,"query"],
+      "classification_failed_indices": [],
+      "rule_only": 2,
+      "logical_calls": 8,
+      "stats": {
+        "retrievals": 8,
+        "refinement_skipped": 8,
+        "empty_retrievals": 5
+      }
+    }
+  },
+  "changes": {
+    "static_to_adaptive": {
+      "accuracy_pp": 0.0,
+      "macro_f1_pp": 0.0,
+      "corrected": 0,
+      "regressed": 0,
+      "both_correct": 9,
+      "both_wrong": 1,
+      "mcnemar_p": 1.0
+    },
+    "static_to_retrieval": {
+      "accuracy_pp": 10.0,
+      "macro_f1_pp": 20.0,
+      "corrected": 1,
+      "regressed": 0,
+      "both_correct": 9,
+      "both_wrong": 0,
+      "mcnemar_p": 1.0
+    },
+    "retrieval_to_dynamic": {
+      "accuracy_pp": 0.0,
+      "macro_f1_pp": 0.0,
+      "corrected": 0,
+      "regressed": 0,
+      "both_correct": 10,
+      "both_wrong": 0,
+      "mcnemar_p": 1.0
+    }
+  },
+  "calls": [
+    [
+      ["completed",3352],
+      ["completed",2781]
+    ],
+    [
+      ["completed",2661],
+      ["completed",3279]
+    ],
+    [
+      ["completed",2584],
+      ["completed",2952]
+    ],
+    [
+      ["completed",4280],
+      ["completed",3507]
+    ],
+    [],
+    [
+      ["completed",8503],
+      ["completed",3360]
+    ],
+    [
+      ["completed",2685],
+      ["completed",3190]
+    ],
+    [
+      ["completed",3288],
+      ["completed",3797]
+    ],
+    [],
+    [
+      ["completed",14554],
+      ["completed",2798]
+    ]
+  ],
+  "call_map": {
+    "static": [
+      [0],
+      [1],
+      [0],
+      [1],
+      [],
+      [1],
+      [0],
+      [1],
+      [],
+      [1]
+    ],
+    "adaptive": [
+      [0],
+      [1],
+      [0],
+      [1],
+      [],
+      [1],
+      [0],
+      [1],
+      [],
+      [1]
+    ],
+    "retrieval": [
+      [1],
+      [0],
+      [1],
+      [0],
+      [],
+      [0],
+      [1],
+      [0],
+      [],
+      [0]
+    ],
+    "dynamic": [
+      [1],
+      [0],
+      [1],
+      [0],
+      [],
+      [0],
+      [1],
+      [0],
+      [],
+      [0]
+    ]
+  }
+}
