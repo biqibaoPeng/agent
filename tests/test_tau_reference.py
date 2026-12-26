@@ -55,3 +55,17 @@ def test_archived_shipping_evidence_and_corrupted_totals():
     official["optimized"]["states_matched"] -= 1
     with pytest.raises(ValueError, match="Bad state count"):
         verify_reference(official)
+
+
+def test_preliminary_result_keeps_unresolved_output_failures():
+    file = EVIDENCE / "tau_shipping_chat_live_first.json"
+    if not file.exists():
+        pytest.skip("The development image omits archived evidence")
+    first = json.loads(file.read_bytes())
+    summary = compare(first, "live")
+    assert not summary["checks"]["safe"]
+    assert len(summary["safety_flags"]) == 3
+    assert summary["requests"] == summary["completed"]
+    first["baseline"]["episodes"][0]["turns"][0]["checks"] += 1
+    with pytest.raises(ValueError, match="number of checks"):
+        compare(first, "live")

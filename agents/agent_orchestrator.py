@@ -32,7 +32,7 @@ from anthropic import AsyncAnthropic
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, extract_text_content
-from core.shipping import TRACKING_NUMBER, ShippingGuide
+from core.shipping import TRACKING_NUMBER, ShippingGuide, unverified_address_claim
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +299,19 @@ class GeneralAgent(BaseAgent):
     async def _call_llm(self, req: Request) -> str:
         if req.shipping_action is not None:
             return await req.shipping_action()
-        return await super()._call_llm(req)
+        answer = await super()._call_llm(req)
+        if (
+            self._client is not None
+            and req.shipping
+            and req.shipping.keyword == "收货地址"
+            and unverified_address_claim(answer)
+        ):
+            req.trace.append("shipping_claim_blocked")
+            advice = req.shipping.advice
+            if "客服" not in advice:
+                advice += "如需修改，请联系官方客服核实。"
+            return "当前对话未执行改址。" + advice
+        return answer
 
 
 class TechnicalAgent(BaseAgent):

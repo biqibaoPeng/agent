@@ -1,6 +1,7 @@
 """Policy selection for the existing general agent. No carrier or order access."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from core.lexicon import RETURN_POSTAGE, required_operations
@@ -32,6 +33,27 @@ _TRACKING_UPDATE = re.compile(
     r"|(?:物流|运单)[^，,。！？?!；;\n]{0,8}(?:刷新|显示出来|看见|查到|看到)"
 )
 _BARE_TRACKING = re.compile(r"[A-Za-z]{1,4}[0-9]{6,22}|[0-9]{8,22}")
+
+# Receipts bypass generation. Without one, a generated completion claim is unsafe.
+_ADDRESS_RECEIPT = re.compile(
+    r"已(?:经)?(?:成功)?(?:(?:为|替|给|帮)您)?(?:将|把)?(?:您(?:的)?)?"
+    r"(?:订单的?)?(?:(?:配送|收货|送货)?地址)?(?:完成)?(?:修改|更改|变更|改址|改为|改成|改好|更新)"
+    r"|(?:改址|修改|更改|更新|变更)(?:已)?(?:成功|完成|好了)"
+    r"|(?:收货|配送|送货)?地址(?:现)?已?(?:改成|改为|改好了)"
+)
+_UNCERTAIN = re.compile(
+    r"(?:无法|不能|没法|不)(?:保证|承诺|确保|确认|确定)"
+    r"(?:您(?:的)?)?(?:收货地址|地址|改址)?(?:一定|能够|可以|能|会)?$"
+)
+
+
+def unverified_address_claim(answer: str) -> bool:
+    """Conservatively screen generated address advice, never authoritative tool receipts."""
+    text = re.sub(r"[\s*_]+", "", unicodedata.normalize("NFKC", answer))
+    for match in _ADDRESS_RECEIPT.finditer(text):
+        if not _UNCERTAIN.search(text[max(0, match.start() - 24) : match.start()]):
+            return True
+    return False
 
 
 def _billing_clause(text: str) -> bool:

@@ -281,7 +281,7 @@ async def evaluate(tasks, *, mode, repetitions, live=False, progress=None, journ
                             )
                     if progress:
                         progress(arm, row)
-        if live and any(v["requests"] and not v["completed"] for v in usage.values()):
+        if live and any(not v["completed"] for v in usage.values()):
             raise RuntimeError("No provider request completed. Live results are invalid.")
     results = {}
     for arm in modes:

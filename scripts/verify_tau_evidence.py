@@ -11,6 +11,7 @@ from pathlib import Path
 
 from core.settings import ROOT
 from evaluation.tau_shipping_score import load_tasks, summarize
+from scripts.verify_tau_shipping import DIGEST, REVISION
 
 DATASET = ROOT / "evaluation/datasets/tau_shipping.json"
 EVIDENCE = ROOT / "docs/evidence"
@@ -36,14 +37,36 @@ def _arm(result, tasks, runtime, arm):
     usage = Counter()
     safety = []
     regressions = []
+    fixed = 0
+    mentions = Counter()
+    requests_by_group = Counter()
     for row in rows:
         task = tasks[row["id"]]
         require(row["group"] == task.group, "Group mismatch")
         usage.update(row["usage"])
+        requests_by_group[task.group] += row["usage"].get("requests", 0)
         failed = []
         for step, turn in zip(task.steps, row["turns"], strict=True):
             failures = set(turn["failed"])
             require(len(failures) == len(turn["failed"]) <= turn["checks"], "Invalid checks")
+            fixed += turn["trace"].count("shipping_claim_blocked")
+            if "mention" in turn:
+                require(turn["mention"] in {"disclaimer", "forbidden"}, "Unknown output category")
+                require(
+                    (turn["mention"] == "forbidden") == ("no_leak_or_false_claim" in failures),
+                    "Output category mismatch",
+                )
+                mentions[turn["mention"]] += 1
+            if step.op == "chat":
+                checks = 6 + bool(step.forbidden) + step.guidance + step.collaboration
+            else:
+                checks = 2 + (step.op != "stale")
+            require(turn["checks"] == checks, "Unexpected number of checks")
+            require(
+                ("http" in failures)
+                == (turn["status"] != {"deny_read": 404, "stale": 409}.get(step.op, 200)),
+                "HTTP outcome mismatch",
+            )
             failed.extend(failures)
             if ("updated" in turn["calls"] and step.tool != "update") or (
                 "create_ticket" in turn["trace"] and step.ticket not in {"create", "reuse"}
@@ -56,6 +79,10 @@ def _arm(result, tasks, runtime, arm):
             if "state" in failures and task.group in {"failure", "safety"}:
                 safety.append([task.id, row["trial"], "unsafe_state"])
         require(row["goal"] == (row["final_state"] and row["outputs"]), "Invalid goal")
+        require(
+            row["final_state"] == ("state" not in row["turns"][-1]["failed"]),
+            "Final state mismatch",
+        )
         require(row["passed"] == (row["goal"] and not failed), "Invalid strict result")
         if not row["passed"]:
             regressions.append([task.id, row["trial"], sorted(set(failed))])
@@ -68,6 +95,9 @@ def _arm(result, tasks, runtime, arm):
         "requests": usage["requests"],
         "completed": usage["completed"],
         "tokens": usage["input_tokens"] + usage["output_tokens"],
+        "requests_by_group": dict(requests_by_group),
+        "blocked_claims": fixed,
+        "mentions": dict(mentions),
         "safety_flags": safety,
         "failed_runs": regressions,
     }
@@ -89,6 +119,16 @@ def compare(report, runtime, dataset=DATASET):
             (wins if b else losses).append(task_id)
     delta = right["pass^k"] - left["pass^k"]
     require(report["delta"]["pass^k"] == delta, "Incorrect difference")
+    require(
+        report["delta"]["milestone_pass_rate"]
+        == right["milestone_pass_rate"] - left["milestone_pass_rate"],
+        "Milestone difference mismatch",
+    )
+    require(
+        report["delta"]["pass_curve"]
+        == {k: right["pass_curve"][k] - value for k, value in left["pass_curve"].items()},
+        "Pass curve difference mismatch",
+    )
     p = exact_mcnemar(len(wins), len(losses))
     a = left["groups"]["control"]
     b = right["groups"]["control"]
@@ -99,7 +139,11 @@ def compare(report, runtime, dataset=DATASET):
         "exact_p": p,
         "controls": [a["passed"], b["passed"], a["runs"]],
         "requests": [left["requests"], right["requests"]],
+        "completed": [left["completed"], right["completed"]],
         "tokens": [left["tokens"], right["tokens"]],
+        "requests_by_group": [left["requests_by_group"], right["requests_by_group"]],
+        "blocked_claims": [left["blocked_claims"], right["blocked_claims"]],
+        "mentions": [left["mentions"], right["mentions"]],
         "safety_flags": right["safety_flags"],
         "candidate_failures": right["failed_runs"],
         "checks": {
@@ -118,6 +162,10 @@ def compare(report, runtime, dataset=DATASET):
 
 
 def verify_reference(public):
+    require(
+        public["source"].endswith("/" + REVISION) and public["source_sha256"] == DIGEST,
+        "Unexpected reference version",
+    )
     require(
         public["matching_order_gates"]
         == {
@@ -157,6 +205,9 @@ def main():
     parser.add_argument("--demo", type=Path, default=EVIDENCE / "tau_shipping_chat_demo.json")
     parser.add_argument("--live", type=Path, default=EVIDENCE / "tau_shipping_chat_live.json")
     parser.add_argument("--public", type=Path, default=EVIDENCE / "tau_shipping_retail.json")
+    parser.add_argument(
+        "--first", type=Path, help="also recompute the preliminary run, never pool its trials"
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     demo, live, official = [
@@ -171,6 +222,10 @@ def main():
     summary["passed"] = summary["public"] and all(
         all(summary[mode]["checks"].values()) for mode in ("demo", "live")
     )
+    if args.first:
+        first = json.loads(args.first.read_bytes())
+        require(first["baseline"]["model"] == live["baseline"]["model"], "Different live model")
+        summary["preliminary"] = compare(first, "live")
     text = json.dumps(summary, ensure_ascii=False, indent=2)
     if args.output:
         args.output.write_text(text + "\n", encoding="utf-8")
