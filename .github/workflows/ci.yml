@@ -31,6 +31,10 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
+      - run: >-
+          python -m scripts.verify_tau_evidence
+          --first docs/evidence/tau_shipping_chat_live_first.json
+          --second docs/evidence/tau_shipping_chat_live_second.json
       - run: python -m evaluation.retrieval
       - run: docker compose --env-file .env.example config --quiet
       - run: for f in *.sh; do bash -n "$f"; done

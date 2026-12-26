@@ -15,7 +15,8 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
 - 混合检索支持 FTS5 + Chroma、可回退的 RRF、基于查询置信度的融合和公开数据集评测，详见 [RAG 优化报告](docs/RAG_HYBRID_OPTIMIZATION.md)
 - 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
-- 物流支持增加 τ-bench 风格状态化工具评测、里程碑和 `pass^k`，详见 [状态化物流评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)
+- [逐模块验收记录](docs/MODULE_OPTIMIZATION_PROGRESS.md)列出每一阶段的基线、通过条件和回退方式
+- 物流评测通过真实 `/chat`、SQLite 工单和隔离订单工具核对每轮状态、里程碑及 `pass^k`，详见[状态化物流评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)
 
 项目中的 `MCPToolManager` 是进程内工具注册与调度层，保留了历史命名。当前仓库没有实现 Model Context Protocol 的网络传输或远程工具发现。
 
@@ -101,18 +102,17 @@ Compose 会启动 Redis、ChromaDB、EchoMind、Prometheus 和 Nginx。端口只
 .\.venv-win\Scripts\python.exe -m evaluation.retrieval --benchmark
 ```
 
-当前验证结果
+在 20 个固定的物流任务上，每题独立执行 3 次，Live 严格 `pass^3` 从 30% 到 100%，模型请求从 375 次降到 210 次。订单工具使用隔离数据，原有 6 个任务两组均为 18/18。[评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md#第三版验收结果)说明归因、失败版本和公开集验证。以下两条命令分别复算存档和在 demo 模式重新执行请求链路。
 
-- Windows Python 3.11.9 和 Linux 容器 Python 3.12.16 各通过 174 项测试
-- 两个平台的业务代码行覆盖率均为 90.64%，门禁为 85%
-- 此前的基础 Compose 栈演练中五个服务均通过健康检查
-- 标准检索集 19 个问题的 Hit@1、Recall@3 和 MRR@3 均为 1.0
-- 困难检索集 10 个口语问题在 demo 的 Hit@1、Recall@3 和 MRR@3 均为 1.0，在 ONNX 模式下分别为 0.90、1.0 和 0.95
-- 四个库外问题在两组评测中都返回空结果
-- 版本化回归集包含 300 个有答案模板和 40 个库外模板，用于稳定性回归
-- demo 检索回归集的 5 次独立进程复测中，Hit@1 为 0.9167–0.9233，Recall@3 均为 0.9833，MRR@3 为 0.9461–0.9494。40 个库外问题均返回空结果。详见[评测范围与同批候选对照](docs/LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md#evaluation)
+~~~powershell
+python -m scripts.verify_tau_evidence
+python -m evaluation.tau_shipping_benchmark --mode compare --k 3 --output logs/tau-demo.json
+~~~
 
-Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告。使用 `-W default` 时本次每个平台各有 113 条同类警告。
+- [近期工程回归](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md#回归与工程验证)覆盖 Windows、Linux 容器、85% 覆盖率门禁及 Redis 和 Chroma 故障恢复
+- 标准集、困难集、版本化模板集分别包含 19、10、300 道有答案的问题。库外问题单独统计。模板集用于检查回归，见[检索对照与边界集](docs/RAG_HYBRID_OPTIMIZATION.md)
+
+Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告，测试日志保留了警告统计。
 
 ## 线上模式
 

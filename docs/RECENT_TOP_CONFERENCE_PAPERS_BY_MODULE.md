@@ -154,11 +154,13 @@
 
 ## 8. 推荐复现优先级
 
+各阶段的指标、回退方案和验证结果见[按模块推进的验收记录](MODULE_OPTIMIZATION_PROGRESS.md)。
+
 | 优先级 | 论文 | 当前最适合的改造 |
 | --- | --- | --- |
 | P0 | Dynamic Label Name Refinement | 对意图标签细化、路由准确率和额外模型调用做统一对照 |
 | P0 | QuDAR | 保留 RRF 回退，用公开集和 paired ablation 判断动态权重是否稳定 |
-| P0 | τ-bench | 把物流支持改成数据库目标状态和 pass^k 评测 |
+| P0 | τ-bench | [物流状态、工具顺序、工单持久化与 pass^k 对照](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md) |
 | P1 | Sufficient Context | 增加证据充分性门禁和可解释拒答 |
 | P1 | RAGRouter | 将检索质量纳入 Agent 路由，并做成本约束实验 |
 | P1 | LongMemEval / MemoryAgentBench | 覆盖跨会话、时间更新、冲突事实和选择性遗忘 |
