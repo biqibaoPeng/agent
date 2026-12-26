@@ -1,0 +1,324 @@
+{
+  "checkpoint": "a5f137188323f2c8141a658b0aea103ee2f3fd54",
+  "original_code_plus_harness": "8a2d6e9d53067fc05fbf5ebbafa5ae82cd6e3ef88709935b19cb178ec14c1b06",
+  "current_code": "c903aa7c149389f7d2806bb9001ff32f9c0491d1004df4c1ac690323fd22d31d",
+  "shipping": {
+    "trials": 60,
+    "steps": 129,
+    "original_without_timing": "d77c87dd694de553be6ca1c2a6c5c1b7f8fed550ad28fa0feef4607d17491225",
+    "baseline_without_timing": "d77c87dd694de553be6ca1c2a6c5c1b7f8fed550ad28fa0feef4607d17491225"
+  },
+  "default_chat": {
+    "smoke": {
+      "queries": 23,
+      "queries_sha256": "b223aa45ba1d0e77cc99dbd950df1288b33a131c8bdd96407d58de61efa17f99",
+      "strategies": {
+        "confidence": {
+          "before_digest": "6cc865dc860d065bfc16d4249f0df00376bd7d3d6119ac38411ab0889300a625",
+          "after_digest": "6cc865dc860d065bfc16d4249f0df00376bd7d3d6119ac38411ab0889300a625",
+          "changed_case_ids": {
+            "sources": [],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 19,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 19,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 23
+          },
+          "metrics_after": {
+            "answerable": 19,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 19,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 23
+          }
+        },
+        "rrf": {
+          "before_digest": "1ece1da12aaa368c8a2e9f02d7cf65e27ac0fb1cbb41a4733e7bf1c10f002c2f",
+          "after_digest": "20e71b3cf01e5ec73ea55e7a243d42d16a29ea1592b17c5c669aef65bd2ed201",
+          "changed_case_ids": {
+            "sources": [
+              "5"
+            ],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 19,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 19,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 23
+          },
+          "metrics_after": {
+            "answerable": 19,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 19,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 23
+          }
+        }
+      }
+    },
+    "challenge": {
+      "queries": 14,
+      "queries_sha256": "9103dcf19525cca36072c3300dd4c4fccd05021491fc0fb60284c5351ac5ff6b",
+      "strategies": {
+        "confidence": {
+          "before_digest": "09f23525080400fc81f00d8d8f3ecd67edd94b5606d7385e4acc4dde22335384",
+          "after_digest": "09f23525080400fc81f00d8d8f3ecd67edd94b5606d7385e4acc4dde22335384",
+          "changed_case_ids": {
+            "sources": [],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 10,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 10,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 14
+          },
+          "metrics_after": {
+            "answerable": 10,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 10,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 14
+          }
+        },
+        "rrf": {
+          "before_digest": "09f23525080400fc81f00d8d8f3ecd67edd94b5606d7385e4acc4dde22335384",
+          "after_digest": "09f23525080400fc81f00d8d8f3ecd67edd94b5606d7385e4acc4dde22335384",
+          "changed_case_ids": {
+            "sources": [],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 10,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 10,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 14
+          },
+          "metrics_after": {
+            "answerable": 10,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 4,
+            "rejected": 4,
+            "cited_expected": 10,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 14
+          }
+        }
+      }
+    },
+    "regression": {
+      "queries": 340,
+      "queries_sha256": "e55fb570ac106d6a8b815d596c4bf03f92f38e975526d3a5a20d5109243ef3e0",
+      "strategies": {
+        "confidence": {
+          "before_digest": "0a7d7bd30227efafae5df3ce78f77b47b51bcfacf19317b7603f3d76d4feb427",
+          "after_digest": "0a7d7bd30227efafae5df3ce78f77b47b51bcfacf19317b7603f3d76d4feb427",
+          "changed_case_ids": {
+            "sources": [],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 300,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 40,
+            "rejected": 40,
+            "cited_expected": 295,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 340
+          },
+          "metrics_after": {
+            "answerable": 300,
+            "hit@1": 1.0,
+            "recall@3": 1.0,
+            "mrr@3": 1.0,
+            "ndcg@3": 1.0,
+            "out_of_scope": 40,
+            "rejected": 40,
+            "cited_expected": 295,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 340
+          }
+        },
+        "rrf": {
+          "before_digest": "f32eb85e21adef6a6fb166f4699586c565c6d6cabb012bfe63637bc87b8e0451",
+          "after_digest": "a12e4555238128223f79cd915685f31889f86424c369327a230bba3629539d82",
+          "changed_case_ids": {
+            "sources": [
+              "66",
+              "99",
+              "142",
+              "145",
+              "167"
+            ],
+            "citations": [
+              "167"
+            ],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 300,
+            "hit@1": 0.93333333,
+            "recall@3": 0.98333333,
+            "mrr@3": 0.95666667,
+            "ndcg@3": 0.96357052,
+            "out_of_scope": 40,
+            "rejected": 40,
+            "cited_expected": 284,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 340
+          },
+          "metrics_after": {
+            "answerable": 300,
+            "hit@1": 0.93666667,
+            "recall@3": 0.98333333,
+            "mrr@3": 0.95833333,
+            "ndcg@3": 0.96480076,
+            "out_of_scope": 40,
+            "rejected": 40,
+            "cited_expected": 285,
+            "out_of_scope_with_citation": 0,
+            "retrieved": 340
+          }
+        }
+      }
+    },
+    "boundary": {
+      "queries": 48,
+      "queries_sha256": "68ebfaf381435d5010942a58be000350119788638525ac8be4485c9a38c25e1e",
+      "strategies": {
+        "confidence": {
+          "before_digest": "b1d694f640afd759dbb4c3dae290838206de74af318e4efd64239aa976932d9b",
+          "after_digest": "b1d694f640afd759dbb4c3dae290838206de74af318e4efd64239aa976932d9b",
+          "changed_case_ids": {
+            "sources": [],
+            "citations": [],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 36,
+            "hit@1": 0.97222222,
+            "recall@3": 0.97222222,
+            "mrr@3": 0.97222222,
+            "ndcg@3": 0.97222222,
+            "out_of_scope": 12,
+            "rejected": 6,
+            "cited_expected": 33,
+            "out_of_scope_with_citation": 6,
+            "retrieved": 48
+          },
+          "metrics_after": {
+            "answerable": 36,
+            "hit@1": 0.97222222,
+            "recall@3": 0.97222222,
+            "mrr@3": 0.97222222,
+            "ndcg@3": 0.97222222,
+            "out_of_scope": 12,
+            "rejected": 6,
+            "cited_expected": 33,
+            "out_of_scope_with_citation": 6,
+            "retrieved": 48
+          }
+        },
+        "rrf": {
+          "before_digest": "843f2261774dd4e627b25e97b73c1ace9edf51cacaa4d1d77b9970c6a59694d5",
+          "after_digest": "947efbb282cfd80e4e7ad98a9f0f453d169d88fc369b294a8b8009e9e274db30",
+          "changed_case_ids": {
+            "sources": [
+              "12",
+              "40"
+            ],
+            "citations": [
+              "40"
+            ],
+            "retrieved": [],
+            "intent": []
+          },
+          "metrics_before": {
+            "answerable": 36,
+            "hit@1": 0.94444444,
+            "recall@3": 0.97222222,
+            "mrr@3": 0.95833333,
+            "ndcg@3": 0.96197027,
+            "out_of_scope": 12,
+            "rejected": 6,
+            "cited_expected": 33,
+            "out_of_scope_with_citation": 6,
+            "retrieved": 48
+          },
+          "metrics_after": {
+            "answerable": 36,
+            "hit@1": 0.94444444,
+            "recall@3": 0.97222222,
+            "mrr@3": 0.95833333,
+            "ndcg@3": 0.96197027,
+            "out_of_scope": 12,
+            "rejected": 6,
+            "cited_expected": 33,
+            "out_of_scope_with_citation": 6,
+            "retrieved": 48
+          }
+        }
+      }
+    }
+  }
+}

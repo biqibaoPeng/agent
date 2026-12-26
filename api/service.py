@@ -50,11 +50,14 @@ def knowledge_tool(kb):
 class Pipeline:
     """Resolve intent before retrieval so escalation can bypass the model and index."""
 
-    def __init__(self, orch, tools):
+    def __init__(self, orch, tools, *, shipping_workflow=None):
         self.orch = orch
         self.tools = tools
+        self.shipping_workflow = shipping_workflow
 
     async def run(self, req: Request):
+        # Expire a pending confirmation even when this turn bypasses GeneralAgent.
+        pending = self.shipping_workflow.begin_turn(req) if self.shipping_workflow else None
         recognition = await self.orch.recognizer.recognize(req.message, req.history)
         req.intent, req.urgency = recognition.intent, recognition.urgency
         req.confidence = recognition.confidence
@@ -77,14 +80,17 @@ class Pipeline:
                 req.trace.append("shipping_guidance")
             elif previous:
                 query = (previous[:180] + " " + query).strip()
-            result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3)
-            retrieval_failed = not result.success
-            req.knowledge = result.data or []
-            req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
-            if result.reranked:
-                req.trace.append("rerank")
+            if self.shipping_workflow:
+                req.shipping_action = self.shipping_workflow.bind(req, pending)
+            if req.shipping_action is None:
+                result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3)
+                retrieval_failed = not result.success
+                req.knowledge = result.data or []
+                req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
+                if result.reranked:
+                    req.trace.append("rerank")
         result = await self.orch.run(req)
-        result.degraded |= retrieval_failed or recognition.provider_failed
+        result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded
         if (
             result.escalated
             and result.reason not in {"urgent", "requested"}

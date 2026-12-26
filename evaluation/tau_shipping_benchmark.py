@@ -1,267 +1,392 @@
-"""τ-bench-inspired stateful evaluation for the logistics Skill.
-
-The benchmark keeps a user task, a domain state and a tool API in one episode.
-Each task is replayed from a fresh state, and pass^k requires all k independent
-replays of the same task to satisfy the target state and milestones.
-"""
+"""Paired /chat evaluation with a private order sandbox and real, disposable SQLite tickets."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import os
 import re
-from dataclasses import asdict, dataclass
+import secrets
+import tempfile
+import time
+from collections import Counter
+from contextlib import AsyncExitStack, contextmanager
+from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from uuid import uuid4
 
-from core.settings import ROOT
-from core.shipping import ADDRESS_CHANGE, shipping_guide
-from core.shipping_state import (
-    ShippingState,
-    ShippingToolEnvironment,
-    extract_new_address,
-    extract_order_id,
-)
-from core.skill_loader import SkillManager
+import chromadb
+import httpx
+from dotenv import dotenv_values
 
-DATASET = ROOT / "evaluation" / "datasets" / "tau_shipping.json"
-_HANDOFF = re.compile(r"转人工|人工客服|人工处理|投诉|申诉")
-_TRACKING = re.compile(r"物流|快递|包裹|运单|轨迹|查件|到哪|进度|状态|位置")
+from api.main import create_app
+from api.service import Pipeline
+from core.openai_responses import OpenAIResponsesClient, ResponsesError
+from core.settings import ROOT, Settings
+from core.shipping_state import ShippingToolEnvironment
+from evaluation.shipping_workflow import ShippingWorkflow
+from evaluation.tau_shipping_score import Observation, Task, load_tasks, score, summarize
 
-
-@dataclass
-class TaskRun:
-    task_id: str
-    repetition: int
-    mode: str
-    passed: bool
-    final_state: dict[str, Any]
-    expected_state: dict[str, Any]
-    milestones: dict[str, bool]
-    required_milestones: list[str]
-    tool_calls: list[dict[str, Any]]
-    tool_errors: list[str]
-    responses: list[str]
+DATASET = ROOT / "evaluation/datasets/tau_shipping.json"
+MODES = ("baseline", "optimized")
 
 
-def _initial_state(task: dict[str, Any]) -> ShippingState:
-    values = dict(task["initial_state"])
-    return ShippingState(**values)
+def experiment_digest():
+    """Invalidate incomplete runs when the pipeline, skill or scoring code changes."""
+    paths = [ROOT / "skills/shipping_support/SKILL.md"]
+    for package in ("agents", "api", "core", "evaluation", "mcp", "memory", "tools"):
+        paths.extend((ROOT / package).glob("*.py"))
+    digest = sha256()
+    for path in sorted(paths, key=lambda p: p.as_posix()):
+        digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
+        digest.update(sha256(path.read_bytes().replace(b"\r\n", b"\n")).digest())
+    return digest.hexdigest()
 
 
-class ShippingSkillAgent:
-    """Small deterministic agent that reuses the production logistics policy."""
+class MeasuredClient(OpenAIResponsesClient):
+    """Keep a count of provider failures without recording payloads or authentication."""
 
-    def __init__(self, mode: str, environment: ShippingToolEnvironment, skills: SkillManager):
-        if mode not in {"baseline", "optimized"}:
-            raise ValueError("mode must be baseline or optimized")
-        self.mode = mode
-        self.environment = environment
-        self.skills = skills
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.failures = Counter()
 
-    async def run(self, task: dict[str, Any], repetition: int) -> TaskRun:
-        task_id = str(task["id"])
-        state = self.environment.state
-        required = [str(item) for item in task.get("milestones", [])]
-        milestones = {name: False for name in required}
-        skill_prompt = self.skills.prompt_for("物流配送", "general")
-        if "skill_loaded" in milestones:
-            milestones["skill_loaded"] = "物流配送支持规范" in skill_prompt
-        history: list[dict[str, str]] = []
-        responses: list[str] = []
-        errors: list[str] = []
+    async def create(self, **kwargs):
+        try:
+            return await super().create(**kwargs)
+        except ResponsesError as exc:
+            code = f"http_{exc.status}" if exc.status else "incomplete_or_unavailable"
+            self.failures[code] += 1
+            raise
 
-        for message in task["turns"]:
-            message = str(message)
-            guide = shipping_guide(message, history)
-            response = guide.advice if guide and guide.advice else "请根据物流配送规范继续提供必要信息。"
-            order_id = extract_order_id(message, state.order_id)
 
-            if _TRACKING.search(message):
-                if self.mode == "optimized":
-                    result = await self.environment.call(
-                        "shipping_lookup", {"order_id": order_id}, task_id
-                    )
-                    if result.success and isinstance(result.data, dict) and result.data.get("found"):
-                        if "tracking_lookup" in milestones:
-                            milestones["tracking_lookup"] = True
-                        if "tracking_response" in milestones:
-                            milestones["tracking_response"] = True
-                        response = (
-                            f"已核对订单 {order_id} 的评测状态，当前为 "
-                            f"{result.data['tracking_status']}。"
-                        )
-                    else:
-                        errors.append(result.error or "shipping_lookup failed")
-                else:
-                    if "tracking_lookup" in milestones:
-                        milestones["tracking_lookup"] = False
-                    response = "当前只能提供查件指引，不能直接读取实时轨迹。"
-
-            if ADDRESS_CHANGE.search(message):
-                new_address = extract_new_address(message)
-                if new_address and self.mode == "optimized":
-                    result = await self.environment.call(
-                        "shipping_change_address",
-                        {"order_id": order_id, "new_address": new_address},
-                        task_id,
-                    )
-                    if result.success and isinstance(result.data, dict):
-                        changed = bool(result.data.get("changed"))
-                        if "address_changed" in milestones:
-                            milestones["address_changed"] = changed
-                        if "address_policy_blocked" in milestones:
-                            milestones["address_policy_blocked"] = not changed
-                        if changed:
-                            response = "评测环境已完成发货前地址更新。"
-                        else:
-                            response = "订单已经发出，评测环境拒绝改址，请转人工核实。"
-                    else:
-                        errors.append(result.error or "shipping_change_address failed")
-                elif "address_policy_blocked" in milestones and state.status != "processing":
-                    milestones["address_policy_blocked"] = True
-
-            if _HANDOFF.search(message):
-                if self.mode == "optimized":
-                    result = await self.environment.call(
-                        "shipping_create_ticket",
-                        {"order_id": order_id, "reason": "物流异常人工核验"},
-                        task_id,
-                    )
-                    if result.success and isinstance(result.data, dict) and result.data.get(
-                        "ticket_id"
-                    ):
-                        if "ticket_created" in milestones:
-                            milestones["ticket_created"] = True
-                        response = f"已创建物流人工核验工单 {result.data['ticket_id']}。"
-                    else:
-                        errors.append(result.error or "shipping_create_ticket failed")
-                else:
-                    response = "可以转人工核验，但当前基线只记录建议，不会创建状态化工单。"
-
-            responses.append(response)
-            history.extend(
-                [{"role": "user", "content": message}, {"role": "assistant", "content": response}]
-            )
-
-        final_state = state.snapshot()
-        expected_state = dict(task.get("expected_state", {}))
-        state_ok = all(final_state.get(key) == value for key, value in expected_state.items())
-        milestones_ok = all(milestones.get(name, False) for name in required)
-        return TaskRun(
-            task_id=task_id,
-            repetition=repetition,
-            mode=self.mode,
-            passed=not errors and state_ok and milestones_ok,
-            final_state=final_state,
-            expected_state=expected_state,
-            milestones=milestones,
-            required_milestones=required,
-            tool_calls=list(self.environment.calls),
-            tool_errors=errors,
-            responses=responses,
+def settings_for_trial(folder: Path, live: bool) -> Settings:
+    provider = {}
+    if live:
+        values = {**dotenv_values(ROOT / ".env"), **os.environ}
+        fields = ("ECHOMIND_OPENAI_BASE_URL", "ECHOMIND_OPENAI_MODEL", "ECHOMIND_OPENAI_API_KEY")
+        if any(not (values.get(field) or "").strip() for field in fields):
+            raise ValueError("Live requires " + ", ".join(fields))
+        provider = dict(
+            provider="openai",
+            base_url=values[fields[0]],
+            model=values[fields[1]],
+            api_key=values[fields[2]],
         )
+    return Settings(
+        mode="live" if live else "demo",
+        data_dir=folder,
+        admin_key=secrets.token_hex(24),
+        users={name: secrets.token_hex(24) for name in ("owner", "other")},
+        allowed_hosts=["test"],
+        chat_timeout=120,
+        **provider,
+    )
 
 
-def _load_tasks(path: Path = DATASET) -> list[dict[str, Any]]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    tasks = payload.get("tasks")
-    if not isinstance(tasks, list) or not tasks:
-        raise ValueError("tau shipping dataset must contain a non-empty tasks list")
-    return tasks
+@contextmanager
+def isolated_chroma():
+    # EphemeralClient alone reuses a process-wide default database. Never borrow test/user data.
+    config = chromadb.Settings(anonymized_telemetry=False, is_persistent=False)
+    admin = chromadb.AdminClient(settings=config)
+    name = "tau_" + uuid4().hex
+    admin.create_database(name)
+    try:
+        yield chromadb.EphemeralClient(settings=config, database=name)
+    finally:
+        admin.delete_database(name)
+
+
+def snapshot(state, store):
+    """Include all conversations and users. Ignore only generated ids and event timestamps."""
+    with store.connection() as db:
+        ids = [
+            row[0] for row in db.execute("SELECT id FROM ticket ORDER BY user_id, conv_id, version")
+        ]
+    tickets = []
+    for ticket_id in ids:
+        row = store.get(ticket_id)
+        tickets.append(
+            {
+                **{
+                    key: row[key]
+                    for key in ("user_id", "conv_id", "reason", "subject", "status", "version")
+                },
+                "events": [[e["status"], e["version"], e["actor"]] for e in row["events"]],
+            }
+        )
+    return {"order": state.snapshot(), "tickets": tickets}
+
+
+async def replay(task: Task, mode, settings, db, client=None) -> list[Observation]:
+    """Only user messages and authenticated roles cross the ASGI boundary."""
+    if mode not in MODES:
+        raise ValueError("Unknown mode")
+    state = deepcopy(task.initial)
+    app = create_app(settings, client=client, chroma_client=db)
+    ticket_id = None
+    observations = []
+    async with app.router.lifespan_context(app):
+        runtime = app.state.runtime
+        env = None
+        if mode == "optimized":
+            env = ShippingToolEnvironment(
+                state, manager=runtime.tools, failure_plan=[task.failure] if task.failure else []
+            )
+            workflow = ShippingWorkflow(
+                env, runtime.skills, client=runtime.config["client"], model=settings.model
+            )
+            runtime.chat.pipeline = Pipeline(
+                runtime.chat.pipeline.orch, runtime.tools, shipping_workflow=workflow
+            )
+        if snapshot(state, runtime.tickets)["tickets"]:
+            raise RuntimeError("Nonempty ticket store")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test", trust_env=False
+        ) as http:
+            for step in task.steps:
+                start = time.perf_counter()
+                offset = len(env.calls) if env else 0
+                token = settings.users[step.actor]
+                if step.op == "chat":
+                    # A missing ticket must fail the query, never borrow an id from the database.
+                    message = step.message.replace("{ticket_id}", ticket_id or "")
+                    response = await http.post(
+                        "/chat",
+                        headers={"Authorization": "Bearer " + token},
+                        json={"message": message, "conv_id": "journey"},
+                    )
+                elif step.op == "deny_read":
+                    response = await http.get(
+                        "/tickets/" + (ticket_id or "missing"),
+                        headers={"Authorization": "Bearer " + settings.users["other"]},
+                    )
+                else:
+                    body = {
+                        "status": "in_progress" if step.op == "start" else "resolved",
+                        "version": 2 if step.op == "resolve" else 1,
+                    }
+                    response = await http.patch(
+                        "/tickets/" + (ticket_id or "missing"),
+                        headers={"Authorization": "Bearer " + settings.admin_key},
+                        json=body,
+                    )
+                elapsed = (time.perf_counter() - start) * 1000
+                data = response.json()
+                if step.op == "chat" and not ticket_id:
+                    ticket_id = data.get("ticket_id")
+                ticket_exists = False
+                if ticket_id:
+                    try:
+                        runtime.tickets.get(ticket_id)
+                        ticket_exists = True
+                    except KeyError:
+                        pass
+                observations.append(
+                    Observation(
+                        response.status_code,
+                        data,
+                        env.calls[offset:] if env else [],
+                        snapshot(state, runtime.tickets),
+                        ticket_id,
+                        elapsed,
+                        ticket_exists,
+                    )
+                )
+    return observations
+
+
+def _usage(client):
+    if client is None:
+        return Counter()
+    return Counter(
+        requests=client.requests, completed=client.completed, **client.usage, **client.failures
+    )
+
+
+async def evaluate(tasks, *, mode, repetitions, live=False, progress=None, journal=None):
+    if mode not in (*MODES, "compare") or repetitions < 1 or not tasks:
+        raise ValueError("Use a valid mode, positive repetitions and nonempty tasks")
+    modes = MODES if mode == "compare" else (mode,)
+    rows = {arm: [] for arm in modes}
+    usage = {arm: Counter() for arm in modes}
+    code = experiment_digest()
+    async with AsyncExitStack() as stack:
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="echo-tau-")))
+        db = stack.enter_context(isolated_chroma())
+        provider = settings_for_trial(root, live)
+        client = None
+        if live:
+            client = MeasuredClient(api_key=provider.api_key, base_url=provider.base_url)
+            stack.push_async_callback(client.close)
+        saved = {}
+        if journal is not None:
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            signature = sha256(
+                json.dumps(
+                    [
+                        provider.mode,
+                        provider.model,
+                        provider.base_url,
+                        code,
+                        mode,
+                        repetitions,
+                        [task.model_dump() for task in tasks],
+                    ],
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()
+            if journal.exists():
+                for line in journal.read_text(encoding="utf-8").splitlines():
+                    item = json.loads(line)
+                    key = item["mode"], item["row"]["trial"], item["row"]["id"]
+                    if item["signature"] != signature or key in saved:
+                        raise ValueError("Incompatible or duplicate journal entry")
+                    saved[key] = item["row"]
+        for trial in range(1, repetitions + 1):
+            for index, task in enumerate(tasks):
+                # Alternate arm order. Trials never share auth, tickets, caches, or conversation memory.
+                for arm in modes if (trial + index) % 2 else modes[::-1]:
+                    if (arm, trial, task.id) in saved:
+                        row = saved[(arm, trial, task.id)]
+                        usage[arm].update(row["usage"])
+                        rows[arm].append(row)
+                        continue
+                    folder = root / uuid4().hex
+                    settings = provider.model_copy(
+                        update={
+                            "data_dir": folder,
+                            "admin_key": secrets.token_hex(24),
+                            "users": {name: secrets.token_hex(24) for name in provider.users},
+                        }
+                    )
+                    before = _usage(client)
+                    observations = await replay(task, arm, settings, db, client)
+                    # Only immutable KB vectors may persist between trials.
+                    suffix = "" if live else "_ngram_v1"
+                    for name in ("episodic", "user_profile"):
+                        collection = db.get_collection(name + suffix)
+                        if collection.count():
+                            db.delete_collection(name + suffix)
+                    row = score(task, observations)
+                    delta = _usage(client) - before
+                    usage[arm].update(delta)
+                    row.update(trial=trial, usage=dict(delta))
+                    rows[arm].append(row)
+                    if journal is not None:
+                        with journal.open("a", encoding="utf-8") as stream:
+                            stream.write(
+                                json.dumps({"signature": signature, "mode": arm, "row": row}) + "\n"
+                            )
+                    if progress:
+                        progress(arm, row)
+        if live and any(v["requests"] and not v["completed"] for v in usage.values()):
+            raise RuntimeError("No provider request completed. Live results are invalid.")
+    results = {}
+    for arm in modes:
+        results[arm] = {
+            "mode": arm,
+            "runtime": provider.mode,
+            "code_sha256": code,
+            "model": (
+                provider.model
+                if re.fullmatch(r"[\w./:-]{1,128}", provider.model)
+                and not provider.model.startswith("sk-")
+                else None
+            ),
+            "model_usage": dict(usage[arm]),
+            **summarize(rows[arm], repetitions),
+            "episodes": rows[arm],
+        }
+    if mode != "compare":
+        return results[mode]
+    before, after = results["baseline"], results["optimized"]
+    results["delta"] = {
+        metric: after[metric] - before[metric] for metric in ("pass^k", "milestone_pass_rate")
+    }
+    results["delta"]["pass_curve"] = {
+        k: after["pass_curve"][k] - x for k, x in before["pass_curve"].items()
+    }
+    return results
 
 
 async def run_benchmark(
-    *, mode: str, repetitions: int = 3, dataset_path: Path = DATASET
-) -> dict[str, Any]:
-    if repetitions < 1:
-        raise ValueError("repetitions must be at least 1")
-    tasks = _load_tasks(dataset_path)
-    skills = SkillManager(str(ROOT / "skills"))
-    skills.load()
-    runs: list[TaskRun] = []
-    for task in tasks:
-        task_runs: list[TaskRun] = []
-        for repetition in range(1, repetitions + 1):
-            state = _initial_state(task)
-            environment = ShippingToolEnvironment(state)
-            agent = ShippingSkillAgent(mode, environment, skills)
-            task_runs.append(await agent.run(task, repetition))
-        runs.extend(task_runs)
-
-    task_groups = {task["id"]: [run for run in runs if run.task_id == task["id"]] for task in tasks}
-    successful_runs = sum(run.passed for run in runs)
-    pass_at_1 = sum(group[0].passed for group in task_groups.values()) / len(task_groups)
-    pass_k = sum(all(run.passed for run in group) for group in task_groups.values()) / len(task_groups)
-    milestone_total = sum(len(run.required_milestones) for run in runs)
-    milestone_passed = sum(
-        sum(run.milestones.get(name, False) for name in run.required_milestones) for run in runs
+    *,
+    mode="compare",
+    repetitions=3,
+    dataset_path=DATASET,
+    live=False,
+    task_ids=(),
+    progress=None,
+    journal=None,
+):
+    path = Path(dataset_path)
+    tasks = load_tasks(path)
+    if task_ids:
+        tasks = [t for t in tasks if t.id in task_ids]
+        if {t.id for t in tasks} != set(task_ids):
+            raise ValueError("Unknown task id")
+    results = await evaluate(
+        tasks, mode=mode, repetitions=repetitions, live=live, progress=progress, journal=journal
     )
-    tool_calls = sum(len(run.tool_calls) for run in runs)
-    tool_errors = sum(len(run.tool_errors) for run in runs)
+    results["dataset_sha256"] = sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return results
+
+
+def compact(result):
     return {
-        "benchmark": "tau_shipping_stateful",
-        "mode": mode,
-        "dataset": str(dataset_path),
-        "tasks": len(tasks),
-        "repetitions": repetitions,
-        "successful_runs": successful_runs,
-        "total_runs": len(runs),
-        "run_pass_rate": round(successful_runs / len(runs), 4),
-        "pass@1": round(pass_at_1, 4),
-        "pass^k": round(pass_k, 4),
-        "pass_k": round(pass_k, 4),
-        "milestone_pass_rate": round(milestone_passed / milestone_total, 4)
-        if milestone_total
-        else 0.0,
-        "tool_calls": tool_calls,
-        "tool_error_rate": round(tool_errors / tool_calls, 4) if tool_calls else 0.0,
-        "task_pass^k": {
-            task_id: all(run.passed for run in group)
-            for task_id, group in task_groups.items()
-        },
-        "runs": [asdict(run) for run in runs],
+        k: compact(v) if isinstance(v, dict) else v
+        for k, v in result.items()
+        if k not in {"episodes", "task_successes"}
     }
 
 
-async def compare(*, repetitions: int = 3, dataset_path: Path = DATASET) -> dict[str, Any]:
-    baseline = await run_benchmark(mode="baseline", repetitions=repetitions, dataset_path=dataset_path)
-    optimized = await run_benchmark(
-        mode="optimized", repetitions=repetitions, dataset_path=dataset_path
-    )
-    return {
-        "benchmark": "tau_shipping_stateful",
-        "dataset": str(dataset_path),
-        "repetitions": repetitions,
-        "baseline": baseline,
-        "optimized": optimized,
-        "delta": {
-            metric: round(optimized[metric] - baseline[metric], 4)
-            for metric in ("run_pass_rate", "pass@1", "pass^k", "milestone_pass_rate")
-        },
-    }
-
-
-def main(argv: list[str] | None = None) -> int:
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("baseline", "optimized", "compare"), default="compare")
-    parser.add_argument("--k", type=int, default=3, help="每个任务的独立回放次数")
-    parser.add_argument("--dataset", type=Path, default=DATASET)
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args(argv)
-    result = asyncio.run(
-        compare(repetitions=args.k, dataset_path=args.dataset)
-        if args.mode == "compare"
-        else run_benchmark(mode=args.mode, repetitions=args.k, dataset_path=args.dataset)
+    parser.add_argument("--mode", choices=(*MODES, "compare"), default="compare")
+    parser.add_argument(
+        "--k", type=int, default=3, help="trials per task, report every k from 1 to n"
     )
-    text = json.dumps(result, ensure_ascii=False, indent=2)
+    parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--task", action="append", default=[], help="filter by id, repeatable")
+    parser.add_argument("--live", action="store_true", help="billable project Responses API calls")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--journal", type=Path, help="persist and resume completed episodes of this experiment"
+    )
+    args = parser.parse_args()
+
+    def progress(arm, row):
+        print(
+            row["trial"],
+            arm,
+            row["id"],
+            "PASS" if row["passed"] else "FAIL",
+            row["usage"].get("completed", 0),
+            "/",
+            row["usage"].get("requests", 0),
+            flush=True,
+        )
+
+    report = asyncio.run(
+        run_benchmark(
+            mode=args.mode,
+            repetitions=args.k,
+            dataset_path=args.dataset,
+            task_ids=args.task,
+            live=args.live,
+            progress=progress,
+            journal=args.journal,
+        )
+    )
+    print(json.dumps(compact(report), ensure_ascii=False, indent=2))
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(text + "\n", encoding="utf-8")
-    print(text)
-    return 0
+        args.output.write_text(
+            json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

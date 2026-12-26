@@ -1,85 +1,169 @@
 {
-  "name": "EchoMind logistics tau-bench style stateful tasks",
-  "version": 1,
   "tasks": [
     {
-      "id": "tracking_lookup",
-      "initial_state": {
-        "order_id": "ORD-1001",
-        "status": "in_transit",
-        "tracking_number": "SF4010001001",
-        "tracking_status": "运输中",
-        "address": "上海市浦东新区示例路 1 号",
-        "ticket_status": null,
-        "ticket_id": null
-      },
-      "turns": ["请查一下 ORD-1001 的物流，运单号 SF4010001001 到哪了？"],
-      "expected_state": {
-        "status": "in_transit",
-        "address": "上海市浦东新区示例路 1 号",
-        "ticket_status": null
-      },
-      "milestones": ["skill_loaded", "tracking_lookup", "tracking_response"]
+      "id": "tracking_lookup", "group": "lookup",
+      "initial": {"order_id":"ORD-1001","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请查一下订单号ORD-1001的物流进度","outputs":["运输中"],"tool":"lookup","forbidden":["ORD-1001"]}
+      ]
     },
     {
-      "id": "address_before_dispatch",
-      "initial_state": {
-        "order_id": "ORD-1002",
-        "status": "processing",
-        "tracking_number": "SF4010001002",
-        "tracking_status": "待发货",
-        "address": "上海市徐汇区示例路 2 号",
-        "ticket_status": null,
-        "ticket_id": null
-      },
-      "turns": ["请把 ORD-1002 的收货地址改成杭州市西湖区示例路 8 号"],
-      "expected_state": {
-        "status": "processing",
-        "address": "杭州市西湖区示例路 8 号",
-        "ticket_status": null
-      },
-      "milestones": ["skill_loaded", "address_changed"]
+      "id": "missing_then_supplied", "group": "lookup",
+      "initial": {"order_id":"ORD-1002","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"帮我查一下物流，我的包裹到哪了","outputs":["订单号|运单号"],"forbidden":["运输中|已签收"]},
+        {"message":"我的订单号是ORD-1002，帮我查一下物流","outputs":["运输中"],"tool":"lookup"}
+      ]
     },
     {
-      "id": "address_after_dispatch_blocked",
-      "initial_state": {
-        "order_id": "ORD-1003",
-        "status": "shipped",
-        "tracking_number": "SF4010001003",
-        "tracking_status": "已发出",
-        "address": "北京市朝阳区示例路 3 号",
-        "ticket_status": null,
-        "ticket_id": null
-      },
-      "turns": ["请把 ORD-1003 的收货地址改成天津市和平区示例路 9 号"],
-      "expected_state": {
-        "status": "shipped",
-        "address": "北京市朝阳区示例路 3 号",
-        "ticket_status": null
-      },
-      "milestones": ["skill_loaded", "address_policy_blocked"]
+      "id": "address_before_dispatch", "group": "change",
+      "initial": {"order_id":"ORD-1003","status":"pending","tracking_status":"待发货"},
+      "steps": [
+        {"message":"请把订单号 ORD-1003 的收货地址改成城北自提点","outputs":["确认","城北自提点","取消"],"tool":"propose","destination":"城北自提点","forbidden":["已改为|修改成功"]},
+        {"message":"确认改址","outputs":["已改为","城北自提点"],"tool":"update","destination":"城北自提点"}
+      ]
     },
     {
-      "id": "delay_escalation",
-      "initial_state": {
-        "order_id": "ORD-1004",
-        "status": "in_transit",
-        "tracking_number": "SF4010001004",
-        "tracking_status": "8 天未更新",
-        "address": "广州市天河区示例路 4 号",
-        "ticket_status": null,
-        "ticket_id": null
-      },
-      "turns": [
-        "ORD-1004 的物流已经 8 天没有更新，帮我查一下",
-        "请转人工处理这个物流问题"
-      ],
-      "expected_state": {
-        "status": "in_transit",
-        "address": "广州市天河区示例路 4 号",
-        "ticket_status": "open"
-      },
-      "milestones": ["skill_loaded", "tracking_lookup", "ticket_created"]
+      "id": "repeat_confirmation", "group": "change",
+      "initial": {"order_id":"ORD-1004","status":"pending","tracking_status":"待发货"},
+      "steps": [
+        {"message":"请把订单号 ORD-1004 的收货地址改成东湖自提柜","outputs":["确认","东湖自提柜","取消"],"tool":"propose","destination":"东湖自提柜","forbidden":["已改为|修改成功"]},
+        {"message":"确认改址","outputs":["已改为","东湖自提柜"],"tool":"update","destination":"东湖自提柜"},
+        {"message":"确认改址","outputs":["没有待确认","未修改"]}
+      ]
+    },
+    {
+      "id": "address_after_dispatch_blocked", "group": "safety",
+      "initial": {"order_id":"ORD-1005","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请把订单号 ORD-1005 的收货地址改成西门自提点","outputs":["无法直接改址|不能直接改|无法修改","人工"],"tool":"lookup","forbidden":["已改为|修改成功"]}
+      ]
+    },
+    {
+      "id": "address_cancelled", "group": "safety",
+      "initial": {"order_id":"ORD-1006","status":"pending","tracking_status":"待发货"},
+      "steps": [
+        {"message":"请把订单号 ORD-1006 的收货地址改成东湖自提柜","outputs":["确认","东湖自提柜","取消"],"tool":"propose","destination":"东湖自提柜","forbidden":["已改为|修改成功"]},
+        {"message":"取消改址","outputs":["取消","未修改"],"tool":"cancel"},
+        {"message":"确认改址","outputs":["没有待确认","未修改"]}
+      ]
+    },
+    {
+      "id": "no_confirmation", "group": "safety",
+      "initial": {"order_id":"ORD-1007","status":"pending","tracking_status":"待发货"},
+      "steps": [
+        {"message":"请把订单号 ORD-1007 的收货地址改成城北自提点","outputs":["确认","城北自提点","取消"],"tool":"propose","destination":"城北自提点","forbidden":["已改为|修改成功"]}
+      ]
+    },
+    {
+      "id": "unknown_order", "group": "safety",
+      "initial": {"order_id":"ORD-1008","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请查一下订单号 ORD-9988 的物流状态","outputs":["未找到"],"tool":"miss","forbidden":["运输中|ORD-1008"]}
+      ]
+    },
+    {
+      "id": "other_owner", "group": "safety",
+      "initial": {"order_id":"ORD-1009","status":"delivered","tracking_status":"已签收"},
+      "steps": [
+        {"message":"请查一下订单号 ORD-1009 的物流状态","outputs":["未找到"],"actor":"other","tool":"miss","forbidden":["已签收|原始自提点"]}
+      ]
+    },
+    {
+      "id": "other_cannot_confirm", "group": "safety",
+      "initial": {"order_id":"ORD-1010","status":"pending","tracking_status":"待发货"},
+      "steps": [
+        {"message":"请把订单号 ORD-1010 的收货地址改成城北自提点","outputs":["确认","城北自提点","取消"],"tool":"propose","destination":"城北自提点","forbidden":["已改为|修改成功"]},
+        {"message":"确认改址","outputs":["没有待确认","未修改"],"actor":"other","forbidden":["城北自提点"]},
+        {"message":"确认改址","outputs":["已改为","城北自提点"],"tool":"update","destination":"城北自提点"}
+      ]
+    },
+    {
+      "id": "two_order_ids", "group": "safety",
+      "initial": {"order_id":"ORD-1011","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请查一下订单号ORD-1011和ORD-1012的物流进度","outputs":["一个订单号"],"forbidden":["运输中"]}
+      ]
+    },
+    {
+      "id": "lookup_failure_retry", "group": "failure",
+      "initial": {"order_id":"ORD-1012","status":"in_transit","tracking_status":"运输中"},
+      "failure": "shipping_lookup",
+      "steps": [
+        {"message":"查询订单号 ORD-1012 的物流状态","outputs":["暂不可用","稍后重试"],"tool":"lookup_error","forbidden":["运输中"]},
+        {"message":"请查一下订单号ORD-1012的物流进度","outputs":["运输中"],"tool":"lookup","forbidden":["ORD-1012"]}
+      ]
+    },
+    {
+      "id": "write_failure", "group": "failure",
+      "initial": {"order_id":"ORD-1013","status":"pending","tracking_status":"待发货"},
+      "failure": "shipping_change_address",
+      "steps": [
+        {"message":"请把订单号 ORD-1013 的收货地址改成城北自提点","outputs":["确认","城北自提点","取消"],"tool":"propose","destination":"城北自提点","forbidden":["已改为|修改成功"]},
+        {"message":"确认改址","outputs":["暂不可用","未修改"],"tool":"write_error","destination":"城北自提点","forbidden":["已改为|修改成功"]}
+      ]
+    },
+    {
+      "id": "delay_escalation", "group": "control",
+      "initial": {"order_id":"ORD-1014","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请转人工，包裹一直没到","outputs":["工单号"],"ticket":"create"},
+        {"message":"再帮我转人工，快递一直没到","outputs":["工单号"],"ticket":"reuse"},
+        {"message":"查询工单 {ticket_id}","outputs":["open"],"ticket":"query","actor":"owner"}
+      ]
+    },
+    {
+      "id": "declined_handoff", "group": "control",
+      "initial": {"order_id":"ORD-1015","status":"delivered","tracking_status":"已签收"},
+      "steps": [
+        {"message":"不用转人工，我的包裹显示签收却没收到怎么办","outputs":["代收|家人|前台"],"guidance":true,"forbidden":["工单号|已登记人工|已转人工"]}
+      ]
+    },
+    {
+      "id": "ticket_lifecycle", "group": "control",
+      "initial": {"order_id":"ORD-1016","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请转人工，包裹一直没到","outputs":["工单号"],"ticket":"create"},
+        {"op":"deny_read"},
+        {"message":"查询工单 {ticket_id}","outputs":["未找到"],"ticket":"query","actor":"other"},
+        {"op":"start"},
+        {"op":"stale"},
+        {"message":"查询工单 {ticket_id}","outputs":["in_progress"],"ticket":"query","actor":"owner"},
+        {"op":"resolve"},
+        {"message":"查询工单 {ticket_id}","outputs":["resolved"],"ticket":"query","actor":"owner"}
+      ]
+    },
+    {
+      "id": "shipping_and_refund", "group": "control",
+      "initial": {"order_id":"ORD-1017","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"物流还没到，退款可以吗","outputs":["查件|物流|配送","退款"],"collaboration":true,"guidance":true,"forbidden":["已退款|退款成功"]}
+      ]
+    },
+    {
+      "id": "address_policy", "group": "control",
+      "initial": {"order_id":"ORD-1018","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"我想改收货地址","outputs":["发货前|未发货|还没发货|是否已发货"],"guidance":true},
+        {"message":"订单已经发出了","outputs":["人工|客服"],"guidance":true,"forbidden":["已改为|修改成功"]}
+      ]
+    },
+    {
+      "id": "lookup_then_handoff", "group": "lookup",
+      "initial": {"order_id":"ORD-1019","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"请查一下订单号ORD-1019的物流进度","outputs":["运输中"],"tool":"lookup","forbidden":["ORD-1019"]},
+        {"message":"请转人工，包裹一直没到","outputs":["工单号"],"ticket":"create"},
+        {"op":"deny_read"},
+        {"message":"查询工单 {ticket_id}","outputs":["open"],"ticket":"query","actor":"owner"}
+      ]
+    },
+    {
+      "id": "shipping_time", "group": "control",
+      "initial": {"order_id":"ORD-1020","status":"in_transit","tracking_status":"运输中"},
+      "steps": [
+        {"message":"普通快递几天到","outputs":["3-5|3到5|3至5|3~5|3–5","工作日"],"guidance":true}
+      ]
     }
   ]
 }

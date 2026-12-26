@@ -510,7 +510,9 @@ class MCPToolManager:
             if key in properties:
                 rule = properties[key]
                 if isinstance(value, str) and (
-                    not value.strip() or len(value) > rule.get("maxLength", len(value))
+                    not value.strip()
+                    or len(value) < rule.get("minLength", 0)
+                    or len(value) > rule.get("maxLength", len(value))
                 ):
                     raise ValueError("无效字符串")
                 if isinstance(value, (int, float)) and not rule.get(

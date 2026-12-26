@@ -1,0 +1,322 @@
+{
+  "source": "https://github.com/sierra-research/tau-bench/tree/59a200c6d575d595120f1cb70fea53cef0632f6b",
+  "source_sha256": "6cc8534059fb2926e420e68257e5583a7bf91605218a205f088a49f43af6c45f",
+  "pass_curve_check": {
+    "1": 0.5,
+    "2": 0.3333333333333333,
+    "3": 0.25,
+    "4": 0.2
+  },
+  "retail_test_cases": 115,
+  "address_cases": 20,
+  "address_actions": 24,
+  "distinct_orders": 17,
+  "distinct_destinations": 14,
+  "matching_order_gates": {
+    "processed": 102,
+    "delivered": 373,
+    "pending": 423,
+    "cancelled": 102
+  },
+  "scope": "State-only substitution. All unrelated actions use official references. No user model.",
+  "baseline": {
+    "steps_passed": 0,
+    "states_matched": 0,
+    "records": [
+      {
+        "task_index": 17,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 22,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 34,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 41,
+        "address_passes": [
+          false,
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 42,
+        "address_passes": [
+          false,
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 59,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 71,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 72,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 78,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 87,
+        "address_passes": [
+          false,
+          false,
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 97,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 98,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 102,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 103,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 104,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 105,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 110,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 111,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 112,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      },
+      {
+        "task_index": 113,
+        "address_passes": [
+          false
+        ],
+        "official_state_match": false
+      }
+    ]
+  },
+  "optimized": {
+    "steps_passed": 24,
+    "states_matched": 20,
+    "records": [
+      {
+        "task_index": 17,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 22,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 34,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 41,
+        "address_passes": [
+          true,
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 42,
+        "address_passes": [
+          true,
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 59,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 71,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 72,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 78,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 87,
+        "address_passes": [
+          true,
+          true,
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 97,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 98,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 102,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 103,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 104,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 105,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 110,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 111,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 112,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      },
+      {
+        "task_index": 113,
+        "address_passes": [
+          true
+        ],
+        "official_state_match": true
+      }
+    ]
+  }
+}

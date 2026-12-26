@@ -22,6 +22,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -97,6 +98,9 @@ class Request:
     ticket_lookup: Any = None
     trace: list[str] = field(default_factory=list)
     shipping: ShippingGuide | None = None
+    # A server-bound action may supply a verified receipt. Never populated from chat JSON.
+    shipping_action: Callable[[], Awaitable[str]] | None = None
+    shipping_degraded: bool = False
 
 
 @dataclass
@@ -291,6 +295,11 @@ class GeneralAgent(BaseAgent):
         "你是 EchoMind 智能客服。友好、简洁地回答用户问题。"
         "如果问题超出你的能力范围，明确说明并建议转接专业客服。"
     )
+
+    async def _call_llm(self, req: Request) -> str:
+        if req.shipping_action is not None:
+            return await req.shipping_action()
+        return await super()._call_llm(req)
 
 
 class TechnicalAgent(BaseAgent):
