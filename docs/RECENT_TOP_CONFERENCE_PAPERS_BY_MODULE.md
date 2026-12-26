@@ -70,7 +70,13 @@
 - 方法：判断检索上下文是否已经足以回答问题，把“召回不全”和“模型没有使用证据”分开，并据此执行选择性生成或拒答。
 - 对 EchoMind 的对应：当前项目已经记录检索得分、来源标题和引用情况，但缺少证据充分性门禁。
 - 建议借鉴：在回答前增加 evidence sufficiency 判定。政策条款缺少关键条件时返回澄清或转人工，避免模型根据相似片段补全事实。
-- 代码和数据：[ICLR 2025 官方论文](https://proceedings.iclr.cc/paper_files/paper/2025/hash/33dffa2e3d2ab74a783d1a8c292f66d9-Abstract-Conference.html) · [官方代码](https://github.com/hljoren/sufficientcontext)
+- 资料：[ICLR 2025 官方论文](https://proceedings.iclr.cc/paper_files/paper/2025/hash/33dffa2e3d2ab74a783d1a8c292f66d9-Abstract-Conference.html) · [作者公开提示词](https://github.com/hljoren/sufficientcontext)。仓库没有提供完整运行管线，项目借鉴其判断标准，外部评测采用下列有公开代码和数据的工作。
+
+### AbstentionBench: Reasoning LLMs Fail on Unanswerable Questions
+
+- 会议为 NeurIPS 2025 Datasets and Benchmarks Track。
+- 分别标注是否应当拒答、实际是否拒答和作答质量，覆盖信息不足等情况。EchoMind 复用作者选定的 SQuAD 2.0 子集、数据适配器、关键词检测及标签评估，增补来源核验和事实匹配。
+- 公开材料见 [NeurIPS 2025 论文](https://proceedings.neurips.cc/paper_files/paper/2025/hash/fb122bfc3f0127a94ded048b5b03496f-Abstract-Datasets_and_Benchmarks_Track.html)、[作者代码](https://github.com/facebookresearch/AbstentionBench/tree/e29184174c69bc95139b8c33dcca09aacab9442a)、[数据说明](https://huggingface.co/datasets/facebook/AbstentionBench)与 [SQuAD 2.0 原始数据](https://huggingface.co/datasets/rajpurkar/squad_v2)。
 
 ### RAGRouter: Learning to Route Queries to Multiple Retrieval-Augmented Language Models
 
