@@ -164,7 +164,16 @@ async def test_permissions_and_model_tool_round_trip(live):
         r = await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(key))
         assert r.json()["response"] == "查询结果 " + expected
         assert r.json()["trace"] == ["intent", "ticket_status"]
+        schema = provider.calls[-2]["tools"][0]["input_schema"]
+        assert schema["properties"]["ticket_id"] == {"type": "string", "enum": [ticket_id]}
         assert "tools" not in provider.calls[-1]
+    provider.ticket_id = ("0" if ticket_id[0] != "0" else "1") + ticket_id[1:]
+    invalid = (
+        await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(OWNER))
+    ).json()
+    assert invalid["degraded"] and "open" in invalid["response"]
+    assert invalid["trace"] == ["intent", "ticket_argument_rejected", "ticket_lookup_fallback"]
+    provider.ticket_id = ticket_id
     provider.wrong_tool = True
     failed = (
         await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(OWNER))

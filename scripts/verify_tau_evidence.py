@@ -6,7 +6,7 @@ import argparse
 import json
 from collections import Counter
 from hashlib import sha256
-from math import comb
+from math import comb, isclose
 from pathlib import Path
 
 from core.settings import ROOT
@@ -27,6 +27,13 @@ def exact_mcnemar(wins: int, losses: int) -> float:
     n = wins + losses
     numerator = 2 * sum(comb(n, i) for i in range(min(wins, losses) + 1))
     return min(1.0, numerator / 2**n)
+
+
+def same_curve(recorded, recomputed):
+    """Python 3.11 and 3.12 can sum the same fractional successes a few ulps apart."""
+    return recorded.keys() == recomputed.keys() and all(
+        isclose(recorded[k], value, rel_tol=0, abs_tol=1e-15) for k, value in recomputed.items()
+    )
 
 
 def _arm(result, tasks, runtime, arm):
@@ -90,7 +97,11 @@ def _arm(result, tasks, runtime, arm):
     require(usage["requests"] >= usage["completed"] >= usage["reported_requests"], "Invalid usage")
     require((runtime == "live") == bool(usage["completed"]), "Missing or unexpected model calls")
     summary = summarize(rows, 3)
-    require(all(result[key] == value for key, value in summary.items()), "Aggregate mismatch")
+    for key, value in summary.items():
+        if key in {"pass_curve", "goal_pass_curve"}:
+            require(same_curve(result[key], value), f"Aggregate mismatch: {key}")
+        else:
+            require(result[key] == value, f"Aggregate mismatch: {key}")
     return summary | {
         "requests": usage["requests"],
         "completed": usage["completed"],
@@ -125,8 +136,10 @@ def compare(report, runtime, dataset=DATASET):
         "Milestone difference mismatch",
     )
     require(
-        report["delta"]["pass_curve"]
-        == {k: right["pass_curve"][k] - value for k, value in left["pass_curve"].items()},
+        same_curve(
+            report["delta"]["pass_curve"],
+            {k: right["pass_curve"][k] - value for k, value in left["pass_curve"].items()},
+        ),
         "Pass curve difference mismatch",
     )
     p = exact_mcnemar(len(wins), len(losses))
@@ -208,6 +221,9 @@ def main():
     parser.add_argument(
         "--first", type=Path, help="also recompute the preliminary run, never pool its trials"
     )
+    parser.add_argument(
+        "--second", type=Path, help="also recompute the run before binding the ticket identifier"
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     demo, live, official = [
@@ -222,10 +238,15 @@ def main():
     summary["passed"] = summary["public"] and all(
         all(summary[mode]["checks"].values()) for mode in ("demo", "live")
     )
-    if args.first:
-        first = json.loads(args.first.read_bytes())
-        require(first["baseline"]["model"] == live["baseline"]["model"], "Different live model")
-        summary["preliminary"] = compare(first, "live")
+    digests = {live["baseline"]["code_sha256"]}
+    for key, path in (("preliminary", args.first), ("before_ticket_binding", args.second)):
+        if path:
+            prior = json.loads(path.read_bytes())
+            require(prior["baseline"]["model"] == live["baseline"]["model"], "Different live model")
+            digest = prior["baseline"]["code_sha256"]
+            require(digest not in digests, "Duplicate version in experiment history")
+            digests.add(digest)
+            summary[key] = compare(prior, "live")
     text = json.dumps(summary, ensure_ascii=False, indent=2)
     if args.output:
         args.output.write_text(text + "\n", encoding="utf-8")

@@ -19,7 +19,6 @@
 import asyncio
 import json
 import logging
-import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -209,14 +208,17 @@ class BaseAgent:
             messages=messages,
         )
         tools = []
-        if req.ticket_lookup and "工单" in req.message and TICKET_ID.search(req.message):
+        ticket_ids = TICKET_ID.findall(req.message)
+        if req.ticket_lookup and "工单" in req.message and len(ticket_ids) == 1:
+            # The request, not generation, determines the only admissible identifier.
+            # Constrain the provider schema and independently validate its result below.
             tools = [
                 {
                     "name": "ticket_status",
                     "description": "查询本人已有工单进度，需提供工单编号",
                     "input_schema": {
                         "type": "object",
-                        "properties": {"ticket_id": {"type": "string"}},
+                        "properties": {"ticket_id": {"type": "string", "enum": [ticket_ids[0]]}},
                         "required": ["ticket_id"],
                         "additionalProperties": False,
                     },
@@ -236,9 +238,10 @@ class BaseAgent:
                 call.name != "ticket_status"
                 or not isinstance(data, dict)
                 or set(data) != {"ticket_id"}
-                or not re.fullmatch("[0-9a-f]{32}", str(data["ticket_id"]))
-                or data["ticket_id"] not in TICKET_ID.findall(req.message)
+                or not isinstance(data["ticket_id"], str)
+                or data["ticket_id"] != ticket_ids[0]
             ):
+                req.trace.append("ticket_argument_rejected")
                 raise ValueError("invalid ticket lookup")
             status = await req.ticket_lookup(str(data["ticket_id"]))
             req.trace.append("ticket_status")

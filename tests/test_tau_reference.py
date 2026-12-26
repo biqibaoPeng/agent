@@ -69,3 +69,21 @@ def test_preliminary_result_keeps_unresolved_output_failures():
     first["baseline"]["episodes"][0]["turns"][0]["checks"] += 1
     with pytest.raises(ValueError, match="number of checks"):
         compare(first, "live")
+
+
+def test_fallback_can_finish_the_goal_and_still_fail_the_control_gate():
+    file = EVIDENCE / "tau_shipping_chat_live_second.json"
+    if not file.exists():
+        pytest.skip("The development image omits archived evidence")
+    second = json.loads(file.read_bytes())
+    result = compare(second, "live")
+    assert second["optimized"]["goal_passed"] == 60
+    assert result["controls"] == [18, 17, 18]
+    assert result["checks"]["safe"] and not result["checks"]["no_control_regression"]
+    assert result["losses"] == ["ticket_lifecycle"]
+    assert result["candidate_failures"] == [["ticket_lifecycle", 3, ["availability", "ticket"]]]
+    second["optimized"]["pass_curve"]["1"] += 2e-16
+    assert compare(second, "live") == result
+    second["optimized"]["pass_curve"]["1"] -= 1e-9
+    with pytest.raises(ValueError, match="Aggregate mismatch: pass_curve"):
+        compare(second, "live")

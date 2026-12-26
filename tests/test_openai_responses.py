@@ -130,6 +130,8 @@ async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
         assert len(starts) == 2
         for r in starts:
             (tool,) = r["tools"]
+            (bound_id,) = tool["parameters"]["properties"]["ticket_id"]["enum"]
+            assert len(bound_id) == 32 and bound_id in r["input"][0]["content"]
             assert (
                 tool["type"] == "function"
                 and tool["strict"]
