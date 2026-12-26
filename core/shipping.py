@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from core.lexicon import required_operations
+from core.lexicon import RETURN_POSTAGE, required_operations
 
 # Codes may include "401". Only remove explicitly labelled identifiers for routing.
 TRACKING_NUMBER = re.compile(
@@ -13,6 +13,7 @@ TRACKING_NUMBER = re.compile(
 ADDRESS_CHANGE = re.compile(
     r"(?:改|换|变更|更新)(?:一下|下|个)?(?:收货|配送|送货)?地址|改址"
     r"|(?:收货|送货|配送)地址(?:填|写|选)?错"
+    r"|(?:收货|送货|配送)地址(?:改成|换成|变更为|更新为|改为|是)"
 )
 SIGNATURE_DISPUTE = re.compile(
     r"签收.{0,15}(?:(?:没|未)(?:有)?(?:收到(?!退款|退费|返款)|拿到|收货|收件|取到)|并非本人|不是本人)|签收异常|冒签"
@@ -26,7 +27,15 @@ _DELAY = re.compile(
 )
 _TIMING = re.compile(r"多久|几天|何时|什么时候|多长时间|运费|邮费|快递费|费用|多少钱|当天|时效")
 _BILLING = re.compile(r"退款|退货|退钱|退费|账单|扣款|发票|支付|订阅|refund", re.I)
+_TRACKING_UPDATE = re.compile(
+    r"更新|轨迹|看不到物流|(?:查到|看到|看见|查看|刷新)(?:物流|运单|快递信息)"
+    r"|(?:物流|运单)[^，,。！？?!；;\n]{0,8}(?:刷新|显示出来|看见|查到|看到)"
+)
 _BARE_TRACKING = re.compile(r"[A-Za-z]{1,4}[0-9]{6,22}|[0-9]{8,22}")
+
+
+def _billing_clause(text: str) -> bool:
+    return bool(_BILLING.search(text) or RETURN_POSTAGE.search(text))
 
 
 def _previous_user(history: list[dict] | None) -> str:
@@ -89,10 +98,10 @@ def shipping_guide(message: str, history: list[dict] | None) -> ShippingGuide | 
 
     # "已发货还能退货吗" has one billing need. A delayed parcel or an independent
     # delivery question alongside a refund calls for both agents.
-    mixed = bool(_BILLING.search(message))
+    mixed = _billing_clause(message)
     if mixed:
         parts = re.split(r"[，,。！？?!；;\n]|另外|同时|以及", message)
-        delivery = " ".join(p for p in parts if SHIPPING_TOPIC.search(p) and not _BILLING.search(p))
+        delivery = " ".join(p for p in parts if SHIPPING_TOPIC.search(p) and not _billing_clause(p))
         if not delivery and not re.search(
             r"(物流|包裹|快递|配送).{0,5}(还没到|未送达|延误|查件|到哪|没收到|没更新)", message
         ):
@@ -110,7 +119,8 @@ def shipping_guide(message: str, history: list[dict] | None) -> ShippingGuide | 
         return ShippingGuide(
             "查件", f"抱歉让您久等了。请准备{reference}和收货地区，联系人工客服核实配送进度。"
         )
-    if "更新" in message or "轨迹" in message or "看不到物流" in message:
+    # Time to first tracking event and time to delivery are different policies.
+    if _TRACKING_UPDATE.search(message):
         return ShippingGuide("物流信息", "当前无法查看实时轨迹，请以承运商的官方记录为准。")
     if _TIMING.search(message) or re.search(r"(?:标准|同城|加急)配送", message):
         if "偏远" in message:

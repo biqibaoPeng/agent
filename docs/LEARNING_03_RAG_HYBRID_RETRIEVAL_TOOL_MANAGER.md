@@ -4,7 +4,7 @@
 
 用户先说“申请退款”，再问“那多久能到账？”。第二讲解释了为什么主意图是 `billing`。这一讲要追到答案里的 **5–7 个工作日** 究竟从哪一行代码、哪段资料来，途中哪些判断可能让系统答错。
 
-先看内置 demo 的 [《退款政策》原文](../mcp/knowledge_base.py#L249)。第 253 行是“提交后 1–3 个工作日内审核”，第 254 行是“审核通过后 5–7 个工作日内退回原支付账户”。两个数字分别对应审核和到账。即使搜到了正确标题，把二者混为一谈仍会答错。
+先看内置 demo 的 [《退款政策》原文](../mcp/knowledge_base.py#L302)。第 306 行是“提交后 1–3 个工作日内审核”，第 307 行是“审核通过后 5–7 个工作日内退回原支付账户”。两个数字分别对应审核和到账。即使搜到了正确标题，把二者混为一谈仍会答错。
 
 **第一次读**，跟着第 1–7 节走一次请求，先弄清资料从哪里来、为什么选中、如何进入回答。**第二次读**，运行实验 A 和 G，观察有历史、没证据、依赖故障三种情况。
 
@@ -129,7 +129,7 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 ### 2.2 Chroma 放在哪里，与使用哪种向量是两个选择
 
-看 [`connect_chroma` 和 `collection`](../mcp/knowledge_base.py#L35)。
+看 [`connect_chroma` 和 `collection`](../mcp/knowledge_base.py#L45)。
 
 | 选择 | 源码判断 | 结果 |
 |---|---|---|
@@ -140,10 +140,10 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 因此 demo 也可以连接独立的 Chroma 服务。检索评测还会显式传入 `EphemeralClient`，让本次数据只存在于实验进程。不要把第二讲识别意图用的 256 维字符向量和这里的 1024 维知识向量混用。
 
-[`KnowledgeBase.__init__`](../mcp/knowledge_base.py#L103) 建立集合后，创建一个 [`KeywordIndex`](../mcp/knowledge_base.py#L52)。它使用 SQLite 的 `:memory:` 数据库，与工单使用的 `tickets.sqlite3` 分开。
+[`KnowledgeBase.__init__`](../mcp/knowledge_base.py#L137) 建立集合后，创建一个 [`KeywordIndex`](../mcp/knowledge_base.py#L76)。它使用 SQLite 的 `:memory:` 数据库，与工单使用的 `tickets.sqlite3` 分开。
 
-- **集合为空**时，`_load_default_docs()` 直接从 [源码中的六篇文档](../mcp/knowledge_base.py#L245) 建库。`data/demo_docs/` 里的文件可用于额外导入。
-- **已有片段**时，`_load_keywords()` 每批从 Chroma 读取 256 条正文和元数据，重建当前实例的 FTS5 索引。
+- **集合为空**时，`_load_default_docs()` 直接从 [源码中的六篇文档](../mcp/knowledge_base.py#L298) 建库。`data/demo_docs/` 里的文件可用于额外导入。
+- **已有片段**时，`_load_keywords()` 每批从 Chroma 读取 2,048 条正文和元数据，重建当前实例的 FTS5 索引。
 
 这解释了为什么应用重建知识库对象后，仍能按标题命中。代价是启动时需要扫描已有数据。多个 worker 共享远端 Chroma 时，每个 worker 的 FTS5 和结果缓存仍各自独立。
 
@@ -165,9 +165,9 @@ async with self.import_lock:
         self.tools.invalidate()
 ~~~
 
-继续进入 [`add_documents`](../mcp/knowledge_base.py#L126)，按实际执行顺序读。
+继续进入 [`add_documents`](../mcp/knowledge_base.py#L174)，按实际执行顺序读。
 
-1. 标题和正文去掉首尾空白，正文交给 [`_chunk_text`](../mcp/knowledge_base.py#L228)。默认窗口为 500 **个字符**。只要后面还剩正文，就在窗口后半段寻找最后一个句号、换行、感叹号或问号，具体分隔符是 `。`、换行、`！`、`？`。找不到就硬切。相邻块没有重叠。
+1. 标题和正文去掉首尾空白，正文交给 [`_chunk_text`](../mcp/knowledge_base.py#L281)。默认窗口为 500 **个字符**。只要后面还剩正文，就在窗口后半段寻找最后一个句号、换行、感叹号或问号，具体分隔符是 `。`、换行、`！`、`？`。找不到就硬切。相邻块没有重叠。
 2. 用标题、从 0 开始的块序号、片段正文共同计算 ID。字典 `rows` 先去掉同一批里的重复块。
 3. 在实例锁内，每 128 个 ID 向 Chroma 查询一次已有记录，只写未出现的 ID。先 `upsert` 到 Chroma，再向 FTS5 增加对应记录。
 4. 返回新增片段数量。`Runtime.ingest` 的 `finally` 会令本进程的工具缓存失效，即使本次全部重复或中途抛出异常也会执行。
@@ -273,7 +273,7 @@ async with lock:
 
 ### 3.5 未命中缓存时怎样跨入知识库
 
-[`_execute`](../mcp/tool_manager.py#L234) 检查熔断器，再用 `asyncio.wait_for` 限制工具处理函数。`_invoke` 可以调用同步或异步函数。这里注册的是 [`KnowledgeBase.search_handler`](../mcp/knowledge_base.py#L224)。
+[`_execute`](../mcp/tool_manager.py#L234) 检查熔断器，再用 `asyncio.wait_for` 限制工具处理函数。`_invoke` 可以调用同步或异步函数。这里注册的是 [`KnowledgeBase.search_handler`](../mcp/knowledge_base.py#L277)。
 
 ~~~python
 async def search_handler(self, params, context):
@@ -288,13 +288,14 @@ async def search_handler(self, params, context):
 
 ### 4.1 把中文问题拆成可检索的词
 
-打开 [`core/lexicon.py`](../core/lexicon.py#L64)。先区分三个函数。
+打开 [`core/lexicon.py`](../core/lexicon.py#L64)。文档入库、向量编码和查询各自使用哪些词，决定了上线时是否要重建索引。
 
 | 函数 | 做什么 | 举例 |
 |---|---|---|
 | `terms` | 英文数字串整体保留，连续中文取相邻两字，单个中文字先保留 | “申请退款”得到“申请、请退、退款”，错误码 401 保留为整体 |
 | `concepts` | 根据业务词表增加规范表达 | “退钱”补“退款”，“闪退”补“崩溃”，“口令”补“密码” |
 | `lexical_terms` | 过滤孤立中文字，合并规范词，移除停用词 | 去掉“请问、怎么、需要”等常用词，返回一个集合 |
+| [`query_terms`](../core/lexicon.py#L109) | 只处理查询，切掉客套话后再取二元词，用上下文消除歧义 | “退件快递费”补入“退货运费”，避免“快递”误命中配送标题 |
 
 本轮问题的关键词集合排序后如下。
 
@@ -307,42 +308,40 @@ async def search_handler(self, params, context):
 
 ### 4.2 第一路调用 Chroma
 
-[`KnowledgeBase.search` 第 154–176 行](../mcp/knowledge_base.py#L154) 会去掉首尾空白、限制 `k`，提取关键词和所需业务操作。查询为空、库为空或过滤后没有可检索词时，提前返回空列表。
+[`KnowledgeBase.search`](../mcp/knowledge_base.py#L202) 去掉首尾空白。新版用 `query_terms` 得到关键词，回退模式 `rrf` 用原来的 `lexical_terms`。[`candidate_sets`](../mcp/knowledge_base.py#L208) 将请求数量限制在 1 到 20 之间，再按库中实际片段数取较小值。无关键词或库为空时跳过向量搜索。
 
 ~~~python
 depth = min(count, max(10, k * 3))
 results = self._collection.query(query_texts=[query], n_results=depth)
 ~~~
 
-demo 中，[`LocalEmbedding`](../mcp/knowledge_base.py#L20) 把 `terms(text)` 得到的词映射到 1024 维向量，按哈希结果给相应维度加一或减一，再做归一化。这样可以离线运行。它主要反映字面重合，效果不能直接外推到神经嵌入模型。
+demo 中，[`LocalEmbedding`](../mcp/knowledge_base.py#L30) 把 `terms(text)` 得到的词映射到 1024 维向量，按哈希结果给相应维度加一或减一，再做归一化。这样可以离线运行。它主要反映字面重合，效果不能直接外推到神经嵌入模型。
 
-知识入库时，`documents` 存片段正文，标题放在 `metadatas`。因此只存在于标题里的专有名词可能在正文向量排名里靠后。检索结果被整理成 `documents[id] = (正文, 元数据)`，再按 Chroma 返回顺序从 1 开始记录 `dense_ranks`。后面的融合公式使用名次。
+知识入库时，`documents` 存片段正文，标题放在 `metadatas`。因此只存在于标题里的专有名词可能在正文向量排名里靠后。这里保留 `documents[id] = (正文, 元数据)` 和 `dense[id] = -distance`。Chroma 返回的距离越小，取负后的分数越高。传给向量模型的仍是完整的本次检索串。
 
 ### 4.3 第二路调用 SQLite FTS5
 
-[`KeywordIndex.add`](../mcp/knowledge_base.py#L66) 预先把标题词、正文词和业务概念分别写成空格分隔的文本，解决中文原句缺少空格的问题。FTS5 表有四列。
+[`KeywordIndex.add`](../mcp/knowledge_base.py#L90) 预先把标题词、正文词和业务概念分别写成空格分隔的文本，解决中文原句缺少空格的问题。FTS5 表有四列。
 
 ~~~sql
 CREATE VIRTUAL TABLE chunks USING fts5(id UNINDEXED, title, body, concepts)
 ~~~
 
-[`KeywordIndex.search`](../mcp/knowledge_base.py#L79) 从排序后的查询词中最多取 64 个，每个用双引号包起来，以 `OR` 连接。实际 SQL 逻辑如下。
+[`KeywordIndex.search`](../mcp/knowledge_base.py#L103) 从排序后的查询词中最多取 64 个，每个用双引号包起来，以 `OR` 连接。实际 SQL 逻辑如下。
 
 ~~~sql
-SELECT id FROM chunks WHERE chunks MATCH ?
-ORDER BY bm25(chunks, 0, 2, 1, 4), id LIMIT ?
+SELECT id, bm25(chunks, 0, 2, 1, 4) AS distance FROM chunks
+WHERE chunks MATCH ? ORDER BY distance, id LIMIT ?
 ~~~
 
-四个列权重分别对应 `id=0`、`title=2`、`body=1`、`concepts=4`。SQLite 按这里的 BM25 排序，再以 ID 处理并列。返回给 Python 的是有序 ID 列表，`lexical_ranks` 同样从 1 开始。概念列的权重提高了规范业务词的影响。因为写入的是去重词集合，正文中重复同一词不会像原始全文那样不断增加这个词的词频。
+四个列权重分别对应 `id=0`、`title=2`、`body=1`、`concepts=4`。SQLite 按这里的 BM25 排序，再以 ID 处理并列。这里的 BM25 越小越靠前。Python 层取负，得到按分数降序的 `lexical[id]`，与向量分数方向一致。概念列的权重提高了规范业务词的影响。因为写入的是去重词集合，正文中重复同一词不会像原始全文那样不断增加这个词的词频。
 
 ### 4.4 只有关键词命中的片段怎样回来
 
-下面这几行体现了两路召回的价值。看 [第 176–187 行](../mcp/knowledge_base.py#L176)。
+[`_join_candidates`](../mcp/knowledge_base.py#L239) 负责把 FTS5 找到、向量列表遗漏的候选补回来。
 
 ~~~python
-dense_ranks = {key: i for i, key in enumerate(documents, start=1)}
 lexical = self._keywords.search(tokens, depth)
-lexical_ranks = {key: i for i, key in enumerate(lexical, start=1)}
 missing = [key for key in lexical if key not in documents]
 ~~~
 
@@ -356,49 +355,39 @@ missing = [key for key in lexical if key not in documents]
 
 ### 5.1 先过滤，后计算排名
 
-[`search` 第 189–199 行](../mcp/knowledge_base.py#L189) 对每个候选做两道检查。
+[候选过滤](../mcp/knowledge_base.py#L252) 对每个候选做两道检查。
 
 ~~~python
 source = title + " " + doc
 if not supports_operation(operations, source):
     continue
-if key not in lexical_ranks and not tokens.intersection(lexical_terms(source)):
+if key not in lexical and not tokens.intersection(lexical_terms(source)):
     continue
 ~~~
 
 **第一道检查用户要求的具体操作。** 例如“怎么注销账户”与《账户安全》都含“账户”，但后者只写了改密码、锁定账户和两步验证。查询提取到“注销”操作组，片段没有“注销、销户、删除账号、删除账户”中的任何一个词，于是被剔除。
 
-[`required_operations` 与 `supports_operation`](../core/lexicon.py#L89) 有一个重要边界。没有匹配到操作组时此项放行。如果同一句命中多个组，当前实现用 `any`，满足任意一组就会通过。它只要求字面出现，也不能判断“支持”和“暂不支持”的区别。因此不能承诺单个片段已经回答了复合问题的全部诉求。
+[`required_operations` 与 `supports_operation`](../core/lexicon.py#L123) 有一个重要边界。没有匹配到操作组时此项放行。如果同一句命中多个组，当前实现用 `any`，满足任意一组就会通过。它只要求字面出现，也不能判断“支持”和“暂不支持”的区别。因此不能承诺单个片段已经回答了复合问题的全部诉求。
 
 **第二道检查是否有词语依据。** 候选进了 FTS5 排名，或者查询词与标题、正文的 `lexical_terms` 有重合，满足任一条件即可。只靠向量接近且找不到词语依据的片段会被剔除。这有助于库外问题返回空，但也可能漏掉用词完全不同的正确答案。
 
-### 5.2 手算《退款政策》的 0.240909
+### 5.2 从两路原始分数算出退款政策的排序分
 
-打开 [第 200–218 行](../mcp/knowledge_base.py#L200)。这里使用加权倒数排名融合（Weighted Reciprocal Rank Fusion，简称加权 RRF），额外加一项标题匹配奖励。
+[`Candidates.rank`](../mcp/knowledge_base.py#L127) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L247) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
 
-~~~python
-score = 0.0
-if key in dense_ranks:
-    score += 0.35 / (10 + dense_ranks[key])
-if key in lexical_ranks:
-    score += 0.65 / (10 + lexical_ranks[key])
-# A direct title anchor should win over a generic body-only match.
-if tokens.intersection(lexical_terms(title)):
-    score += 0.15
-~~~
+1. 每一路独立做 min-max 归一化。对每个分数减去本路最小值，再除以极差加 `1e-12`。原始列表保留了未通过操作检查的候选，归一化后只有通过检查的片段可以返回。
+2. 看每一路前两名的分差。词项分差约为 `1`，向量分差约为 `0.416125`。温度为 2 的 softmax 得到约 `0.57247` 和 `0.42753`。单条或全同分的列表分差记为 0，随后把命中的贡献恢复为 1，保留仅凭标题就能找到的资料。
+3. 乘以客服系统沿用的词项与向量先验 `0.65` 和 `0.35`，再除以两项之和，得到本题最终权重约 `0.71320` 和 `0.28680`。未召回的片段在该路贡献为 0。
+4. 两路加权求和，标题重合时加一次 `0.15`。分数四舍五入到 6 位，按分数降序、ID 升序排列。
 
-两路原始分数的含义和尺度不同。用名次可以把“排第几”这个信号放在一起计算。未进入某一路的片段该项贡献为 0。标题词重合时只加一次 `0.15`。最终四舍五入到小数点后 6 位，按得分降序、ID 升序排列。
-
-本次实验 A 查询“申请退款 那多久能到账？”得到下表。
-
-| 候选 | 向量名次 | FTS5 名次 | 标题重合 | 手算 | 最终 score |
+| 候选 | 词项归一分 | 向量归一分 | 标题奖励 | 计算过程 | 结果 |
 |---|---:|---:|---|---|---:|
-| 《退款政策》 | 1 | 1 | 退款 | 0.35/11 + 0.65/11 + 0.15 | 0.240909 |
-| 《订单查询》 | 2 | 2 | 无 | 0.35/12 + 0.65/12 | 0.083333 |
+| 《退款政策》 | 1 | 1 | 0.15 | 0.71320 + 0.28680 + 0.15 | 1.15 |
+| 《订单查询》 | 0 | 0.583875 | 0 | 0.28680 × 0.583875 | 约 0.167455 |
 
-为什么《订单查询》也出现了？看 [这篇文档的正文](../mcp/knowledge_base.py#L266)，其中有“申请查件”，与问题里的“申请”重合。它可以进入候选，但它不提供退款到账时效。单看是否有检索结果，无法衡量回答是否正确。
+为什么《订单查询》也出现了？看 [这篇文档的正文](../mcp/knowledge_base.py#L316)，其中有“申请查件”，与问题里的“申请”重合。它可以进入候选，但它不提供退款到账时效。单看是否有检索结果，无法衡量回答是否正确。
 
-**标题加分有多大？** 两路都排第一时，排名贡献最大为 `(0.35+0.65)/11≈0.090909`。标题加分 `0.15` 大于这个上限。所以在知识库的这次融合排序中，任意通过过滤且标题命中的块，都会压过标题未命中的块。这个策略能提升标题明确的问题，也可能过度偏向含通用词的标题。后面的模型重排仍能调整顺序。第 9 节用受控对照看实际效果。
+**旧版为何更容易受标题影响？** 配置 `ECHOMIND_KNOWLEDGE_FUSION=rrf` 可切回[加权倒数排名融合](../core/retrieval_fusion.py#L45)。两路第一时，排名贡献最多为 `(0.35+0.65)/11≈0.090909`，小于标题奖励 `0.15`。旧分数为 `0.240909` 和 `0.083333`。新版归一化后两路贡献合计最高可达 1，正文证据有机会压过标题词重合。两版分数的数值不能直接比较。
 
 这里的 `score` 只用于排序。第二讲的 `confidence=0.85` 来自意图识别，两者都不能解释为“用户有多大概率会成功退款”。
 
@@ -424,7 +413,7 @@ for item in r.data:
 这里有两个经常被忽略的细节。
 
 - `accept_result(query, item)` 使用进入工具管理器时的原查询，也就是历史补全后的查询。假设“怎么注销账户”被模型改写成“账户安全”，子查询可能搜到密码文档。外层仍要求候选支持原问题中的注销操作。对照 [改写不能丢掉操作约束的测试](../tests/test_provider.py#L210)。
-- 去重优先用片段 ID。缺少 ID 时才用“标题加正文”这个二元组。相同块多次出现只保留更高的 `score`。前一节的 RRF 在单个子查询内部合并向量与词项名次。这里合并多个子查询时采用最高分，不累加命中次数。
+- 去重优先用片段 ID。缺少 ID 时才用“标题加正文”这个二元组。相同块多次出现只保留更高的 `score`。前一节在单个子查询内部融合向量和词项证据。这里合并多个子查询时采用最高分，不累加命中次数。
 
 ### 6.2 何时真的会有 rerank
 
@@ -548,6 +537,8 @@ HALF_OPEN 放行一个探测请求，其他未命中缓存的调用暂时拒绝�
 
 ## 9. 怎样证明优化有效
 
+本节 9.2 到 9.4 保留原版 `rrf` 的历史实验，便于理解为什么需要配对对照。当前实现、公开数据集和 `/chat` 引用指标见[混合检索改造与评测](RAG_HYBRID_OPTIMIZATION.md)。运行 `python -m evaluation.hybrid_benchmark` 可在同一批向量候选上计算五种方案。
+
 ### 9.1 先确认评测测的是哪一层
 
 从项目根目录在 PowerShell 执行以下命令。三条命令都使用 [临时 Chroma 集合](../evaluation/retrieval.py#L113) 和本地嵌入，不读取正在演示的知识库。运行后会打印汇总及未排到第一位的明细。
@@ -631,7 +622,7 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 import asyncio
 from agents.agent_orchestrator import AgentOrchestrator, Request
 from api.service import Pipeline, knowledge_tool
-from core.lexicon import lexical_terms
+from core.lexicon import lexical_terms, query_terms
 from mcp.tool_manager import MCPToolManager
 import chromadb
 from mcp.knowledge_base import KnowledgeBase
@@ -653,10 +644,10 @@ async def main():
     print("来源", [(d["title"], d["score"]) for d in req.knowledge])
     print("回复包含到账时效", "5-7" in answer.response)
     dense = kb._collection.query(query_texts=[query], n_results=min(kb.doc_count, 15))
-    fts = kb._keywords.search(lexical_terms(query), min(kb.doc_count, 15))
+    fts = kb._keywords.search(query_terms(query), min(kb.doc_count, 15))
     for d in req.knowledge:
         key = d["id"]
-        ranks = [ids.index(key) + 1 if key in ids else None for ids in (dense["ids"][0], fts)]
+        ranks = [ids.index(key) + 1 if key in ids else None for ids in (dense["ids"][0], list(fts))]
         print(d["title"], ranks, sorted(lexical_terms(query) & lexical_terms(d["title"])))
     print("注销账户", kb.search("怎么注销账户", 3))
 
@@ -672,7 +663,7 @@ finally:
 ~~~text
 原句 []
 意图和执行路径 billing ['intent', 'knowledge_search'] ['billing']
-来源 [('退款政策', 0.240909), ('订单查询', 0.083333)]
+来源 [('退款政策', 1.15), ('订单查询', 0.167455)]
 回复包含到账时效 True
 退款政策 [1, 1] ['退款']
 订单查询 [2, 2] []
@@ -1015,9 +1006,9 @@ asyncio.run(main())
 | [api/service.py 第 80 行](../api/service.py#L80) | `req.message`、`previous`、`query` | 原句保留，检索词补全 |
 | [mcp/tool_manager.py 第 359 行](../mcp/tool_manager.py#L359) | `sub_queries`、`top_k`、`recall_k` | demo 一条分支，最终取 3，每路取 5 |
 | [mcp/tool_manager.py 第 221 行](../mcp/tool_manager.py#L221) | `params`、`context`、`version` | 哪个查询可缓存，导入后为什么旧值写不回 |
-| [mcp/knowledge_base.py 第 168 行](../mcp/knowledge_base.py#L168) | `tokens`、`operations`、`count`、`depth` | 六个块限制了候选深度 |
-| [mcp/knowledge_base.py 第 179 行](../mcp/knowledge_base.py#L179) | `dense_ranks`、`lexical_ranks`、`missing` | 向量和关键词各提供哪些候选 |
-| [mcp/knowledge_base.py 第 201 行](../mcp/knowledge_base.py#L201) | `title`、`score`、`tokens` | 单步算出两项名次贡献和标题奖励 |
+| [候选深度](../mcp/knowledge_base.py#L218) | `token_sets`、`operations`、`count`、`depth` | 六个块限制了候选深度 |
+| [补取遗漏](../mcp/knowledge_base.py#L241) | `dense`、`lexical`、`missing` | 向量和关键词各提供哪些候选 |
+| [融合打分](../mcp/knowledge_base.py#L127) | `scores`、`title_hits`、`value` | 单步算出两路贡献和标题奖励 |
 | [mcp/tool_manager.py 第 390 行](../mcp/tool_manager.py#L390) | `candidates`、`top_k`、`self._client` | 判断本次会不会真的调用重排模型 |
 | [agents/agent_orchestrator.py 第 179 行](../agents/agent_orchestrator.py#L179) | `docs`、`req.knowledge` | 观察账单 Agent 如何选中退款条款 |
 | [api/service.py 第 205 行](../api/service.py#L205) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
@@ -1058,7 +1049,7 @@ $tests = @(
 
 ### 11.3 面试时能在一分钟内说清的版本
 
-> 这个客服系统先识别意图，把“那多久能到账”这类短追问补上前一轮的退款主题。知识库按片段写入 Chroma，同时维护 SQLite FTS5。检索时向量和关键词各给一份候选，再补回只在标题里命中的资料。我们先检查操作约束和词语依据，再做加权倒数排名融合，合并多个查询后按需重排。工具管理器统一处理参数、缓存、同键并发、超时和熔断。我们用 300 条有答案和 40 条库外合成样例做回归，前 3 名命中了 295 条有答案问题。这个指标测到的是文档标题的召回，最终回答是否正确还要检查具体条款。
+> 这个客服系统先识别意图，把“那多久能到账”这类短追问补上前一轮的退款主题。知识库按片段写入 Chroma，同时维护 SQLite FTS5。检索时向量和关键词各给一份候选，再补回只在标题里命中的资料。我们先检查操作约束和词语依据，再融合归一化后的两路分数，合并多个查询后按需重排。工具管理器统一处理参数、缓存、同键并发、超时和熔断。我们用 300 条有答案和 40 条库外合成样例做回归，新旧方案的前 3 名分别命中了 300 条和 295 条有答案问题。这个指标测到的是文档标题的召回，最终回答是否正确还要检查具体条款。
 
 介绍个人贡献时，请结合自己实际承担的工作。面试官追问效果时，可以演示实验 F，主动说明同一模板的五种前缀对数字的影响。
 

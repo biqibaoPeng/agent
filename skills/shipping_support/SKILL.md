@@ -27,3 +27,7 @@ enabled: true
 ## 禁止事项
 
 不要索取密码、验证码、支付信息、完整住址、身份证照片、API Key 或 Token。不要保证一定送达、退款成功或改址成功。
+
+## 状态化评测契约
+
+仅在 `evaluation.tau_shipping_benchmark` 的隔离评测环境中，物流 Skill 会接入三个有状态工具。`shipping_lookup` 读取评测订单状态，`shipping_change_address` 只允许处理中的订单改址，`shipping_create_ticket` 创建或复用物流异常工单。评测通过目标状态和里程碑判断工具链路是否完成。线上运行仍没有真实承运商查询或改址能力，不能把评测环境的状态写入用户回复。

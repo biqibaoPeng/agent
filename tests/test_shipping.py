@@ -73,6 +73,9 @@ async def test_shipping_eval_dataset_is_read_only(demo):
         ("偏远地区快递要多久", "配送说明", "额外 2-3 天"),
         ("加急配送费用是多少", "配送说明", "15 元"),
         ("发出以后多久能看到物流轨迹", "订单查询", "24 小时"),
+        ("已经发货了多久能看到物流", "订单查询", "24 小时"),
+        ("物流多久才刷新一次，卖家刚刚发的货。", "订单查询", "24 小时"),
+        ("何时能查到运单信息", "订单查询", "24 小时"),
     ],
 )
 async def test_shipping_policy_uses_matching_source(demo, message, source, fragment):
@@ -81,6 +84,14 @@ async def test_shipping_policy_uses_matching_source(demo, message, source, fragm
     assert source in titles(data) and fragment in data["response"]
     assert "knowledge_search" in data["trace"] and not data["degraded"]
     assert not data["escalated"] and data["ticket_id"] is None
+
+
+async def test_return_postage_does_not_inject_outbound_shipping_time(demo):
+    for message in ("拿到的东西有瑕疵，寄回去邮费谁出", "退件快递费谁承担"):
+        data = await ask(demo[0], message, conv=message[:2])
+        assert "shipping_guidance" not in data["trace"]
+        assert "退款政策" in titles(data) and "退货运费" in data["response"]
+        assert "标准配送" not in data["response"]
 
 
 async def test_tracking_never_invents_or_echoes_status(demo):

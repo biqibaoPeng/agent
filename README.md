@@ -13,6 +13,9 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - ChatResponse 返回置信度、紧急度、实体和 trace，便于调试路由决策
 - Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
 - 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
+- 混合检索支持 FTS5 + Chroma、可回退的 RRF、基于查询置信度的融合和公开数据集评测，详见 [RAG 优化报告](docs/RAG_HYBRID_OPTIMIZATION.md)
+- 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
+- 物流支持增加 τ-bench 风格状态化工具评测、里程碑和 `pass^k`，详见 [状态化物流评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)
 
 项目中的 `MCPToolManager` 是进程内工具注册与调度层，保留了历史命名。当前仓库没有实现 Model Context Protocol 的网络传输或远程工具发现。
 

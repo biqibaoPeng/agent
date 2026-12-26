@@ -1,0 +1,1124 @@
+{
+  "benchmark": "tau_shipping_stateful",
+  "dataset": "D:\\file\\agent\\智能客服\\python代码\\EchoMind\\evaluation\\datasets\\tau_shipping.json",
+  "repetitions": 3,
+  "baseline": {
+    "benchmark": "tau_shipping_stateful",
+    "mode": "baseline",
+    "dataset": "D:\\file\\agent\\智能客服\\python代码\\EchoMind\\evaluation\\datasets\\tau_shipping.json",
+    "tasks": 4,
+    "repetitions": 3,
+    "successful_runs": 3,
+    "total_runs": 12,
+    "run_pass_rate": 0.25,
+    "pass@1": 0.25,
+    "pass^k": 0.25,
+    "pass_k": 0.25,
+    "milestone_pass_rate": 0.5,
+    "tool_calls": 0,
+    "tool_error_rate": 0.0,
+    "task_pass^k": {
+      "tracking_lookup": false,
+      "address_before_dispatch": false,
+      "address_after_dispatch_blocked": true,
+      "delay_escalation": false
+    },
+    "runs": [
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 1,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "tracking_response": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。"
+        ]
+      },
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 2,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "tracking_response": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。"
+        ]
+      },
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 3,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "tracking_response": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 1,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "上海市徐汇区示例路 2 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 2,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "上海市徐汇区示例路 2 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 3,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "上海市徐汇区示例路 2 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 1,
+        "mode": "baseline",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 2,
+        "mode": "baseline",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 3,
+        "mode": "baseline",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "请先确认订单是否已发货。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 1,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "ticket_created": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。",
+          "可以转人工核验，但当前基线只记录建议，不会创建状态化工单。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 2,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "ticket_created": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。",
+          "可以转人工核验，但当前基线只记录建议，不会创建状态化工单。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 3,
+        "mode": "baseline",
+        "passed": false,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": false,
+          "ticket_created": false
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [],
+        "tool_errors": [],
+        "responses": [
+          "当前只能提供查件指引，不能直接读取实时轨迹。",
+          "可以转人工核验，但当前基线只记录建议，不会创建状态化工单。"
+        ]
+      }
+    ]
+  },
+  "optimized": {
+    "benchmark": "tau_shipping_stateful",
+    "mode": "optimized",
+    "dataset": "D:\\file\\agent\\智能客服\\python代码\\EchoMind\\evaluation\\datasets\\tau_shipping.json",
+    "tasks": 4,
+    "repetitions": 3,
+    "successful_runs": 12,
+    "total_runs": 12,
+    "run_pass_rate": 1.0,
+    "pass@1": 1.0,
+    "pass^k": 1.0,
+    "pass_k": 1.0,
+    "milestone_pass_rate": 1.0,
+    "tool_calls": 18,
+    "tool_error_rate": 0.0,
+    "task_pass^k": {
+      "tracking_lookup": true,
+      "address_before_dispatch": true,
+      "address_after_dispatch_blocked": true,
+      "delay_escalation": true
+    },
+    "runs": [
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 1,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "tracking_response": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1001"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1001",
+              "status": "in_transit",
+              "tracking_status": "运输中",
+              "tracking_number": "SF4010001001"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1001 的评测状态，当前为 运输中。"
+        ]
+      },
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 2,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "tracking_response": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1001"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1001",
+              "status": "in_transit",
+              "tracking_status": "运输中",
+              "tracking_number": "SF4010001001"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1001 的评测状态，当前为 运输中。"
+        ]
+      },
+      {
+        "task_id": "tracking_lookup",
+        "repetition": 3,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1001",
+          "status": "in_transit",
+          "tracking_number": "SF4010001001",
+          "tracking_status": "运输中",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "上海市浦东新区示例路 1 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "tracking_response": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "tracking_response"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1001"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1001",
+              "status": "in_transit",
+              "tracking_status": "运输中",
+              "tracking_number": "SF4010001001"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1001 的评测状态，当前为 运输中。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 1,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1002",
+              "new_address": "杭州市西湖区示例路 8 号"
+            },
+            "result": {
+              "changed": true,
+              "reason": "updated",
+              "order_id": "ORD-1002",
+              "address": "杭州市西湖区示例路 8 号"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "评测环境已完成发货前地址更新。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 2,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1002",
+              "new_address": "杭州市西湖区示例路 8 号"
+            },
+            "result": {
+              "changed": true,
+              "reason": "updated",
+              "order_id": "ORD-1002",
+              "address": "杭州市西湖区示例路 8 号"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "评测环境已完成发货前地址更新。"
+        ]
+      },
+      {
+        "task_id": "address_before_dispatch",
+        "repetition": 3,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1002",
+          "status": "processing",
+          "tracking_number": "SF4010001002",
+          "tracking_status": "待发货",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "processing",
+          "address": "杭州市西湖区示例路 8 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_changed": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_changed"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1002",
+              "new_address": "杭州市西湖区示例路 8 号"
+            },
+            "result": {
+              "changed": true,
+              "reason": "updated",
+              "order_id": "ORD-1002",
+              "address": "杭州市西湖区示例路 8 号"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "评测环境已完成发货前地址更新。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 1,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1003",
+              "new_address": "天津市和平区示例路 9 号"
+            },
+            "result": {
+              "changed": false,
+              "reason": "already_dispatched",
+              "order_id": "ORD-1003"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "订单已经发出，评测环境拒绝改址，请转人工核实。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 2,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1003",
+              "new_address": "天津市和平区示例路 9 号"
+            },
+            "result": {
+              "changed": false,
+              "reason": "already_dispatched",
+              "order_id": "ORD-1003"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "订单已经发出，评测环境拒绝改址，请转人工核实。"
+        ]
+      },
+      {
+        "task_id": "address_after_dispatch_blocked",
+        "repetition": 3,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1003",
+          "status": "shipped",
+          "tracking_number": "SF4010001003",
+          "tracking_status": "已发出",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null,
+          "ticket_id": null
+        },
+        "expected_state": {
+          "status": "shipped",
+          "address": "北京市朝阳区示例路 3 号",
+          "ticket_status": null
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "address_policy_blocked": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "address_policy_blocked"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_change_address",
+            "params": {
+              "order_id": "ORD-1003",
+              "new_address": "天津市和平区示例路 9 号"
+            },
+            "result": {
+              "changed": false,
+              "reason": "already_dispatched",
+              "order_id": "ORD-1003"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "订单已经发出，评测环境拒绝改址，请转人工核实。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 1,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open",
+          "ticket_id": "TKT-1004"
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "ticket_created": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_create_ticket",
+            "params": {
+              "order_id": "ORD-1004",
+              "reason": "物流异常人工核验"
+            },
+            "result": {
+              "created": true,
+              "reused": false,
+              "ticket_id": "TKT-1004",
+              "status": "open"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1004 的评测状态，当前为 8 天未更新。",
+          "已创建物流人工核验工单 TKT-1004。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 2,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open",
+          "ticket_id": "TKT-1004"
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "ticket_created": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_create_ticket",
+            "params": {
+              "order_id": "ORD-1004",
+              "reason": "物流异常人工核验"
+            },
+            "result": {
+              "created": true,
+              "reused": false,
+              "ticket_id": "TKT-1004",
+              "status": "open"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1004 的评测状态，当前为 8 天未更新。",
+          "已创建物流人工核验工单 TKT-1004。"
+        ]
+      },
+      {
+        "task_id": "delay_escalation",
+        "repetition": 3,
+        "mode": "optimized",
+        "passed": true,
+        "final_state": {
+          "order_id": "ORD-1004",
+          "status": "in_transit",
+          "tracking_number": "SF4010001004",
+          "tracking_status": "8 天未更新",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open",
+          "ticket_id": "TKT-1004"
+        },
+        "expected_state": {
+          "status": "in_transit",
+          "address": "广州市天河区示例路 4 号",
+          "ticket_status": "open"
+        },
+        "milestones": {
+          "skill_loaded": true,
+          "tracking_lookup": true,
+          "ticket_created": true
+        },
+        "required_milestones": [
+          "skill_loaded",
+          "tracking_lookup",
+          "ticket_created"
+        ],
+        "tool_calls": [
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_lookup",
+            "params": {
+              "order_id": "ORD-1004"
+            },
+            "result": {
+              "found": true,
+              "order_id": "ORD-1004",
+              "status": "in_transit",
+              "tracking_status": "8 天未更新",
+              "tracking_number": "SF4010001004"
+            }
+          },
+          {
+            "tool": "shipping_create_ticket",
+            "params": {
+              "order_id": "ORD-1004",
+              "reason": "物流异常人工核验"
+            },
+            "result": {
+              "created": true,
+              "reused": false,
+              "ticket_id": "TKT-1004",
+              "status": "open"
+            }
+          }
+        ],
+        "tool_errors": [],
+        "responses": [
+          "已核对订单 ORD-1004 的评测状态，当前为 8 天未更新。",
+          "已创建物流人工核验工单 TKT-1004。"
+        ]
+      }
+    ]
+  },
+  "delta": {
+    "run_pass_rate": 0.75,
+    "pass@1": 0.75,
+    "pass^k": 0.75,
+    "milestone_pass_rate": 0.5
+  }
+}

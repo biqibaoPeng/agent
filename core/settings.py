@@ -39,6 +39,7 @@ class Settings(BaseModel):
     chat_timeout: float = Field(default=45, gt=0, le=120)
     enable_profiles: bool = False
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
+    knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
 
     @model_validator(mode="after")
     def check_credentials(self):
@@ -138,5 +139,8 @@ class Settings(BaseModel):
             enable_profiles=env.get("ENABLE_PROFILES", "false"),
             intent_strategy=env.get(
                 "ECHOMIND_INTENT_STRATEGY", cls.model_fields["intent_strategy"].default
+            ),
+            knowledge_fusion=env.get(
+                "ECHOMIND_KNOWLEDGE_FUSION", cls.model_fields["knowledge_fusion"].default
             ),
         )

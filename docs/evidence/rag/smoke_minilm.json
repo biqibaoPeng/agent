@@ -1,0 +1,100 @@
+{
+  "dataset": "smoke",
+  "index": {
+    "local": false,
+    "dataset": "support"
+  },
+  "k": 3,
+  "queries_sha256": "b223aa45ba1d0e77cc99dbd950df1288b33a131c8bdd96407d58de61efa17f99",
+  "count": 23,
+  "metrics": {
+    "baseline": {
+      "answerable": 19,
+      "hit@1": 1.0,
+      "recall@3": 1.0,
+      "mrr@3": 1.0,
+      "ndcg@3": 1.0,
+      "out_of_scope": 4,
+      "rejected": 4
+    },
+    "terms_only": {
+      "answerable": 19,
+      "hit@1": 1.0,
+      "recall@3": 1.0,
+      "mrr@3": 1.0,
+      "ndcg@3": 1.0,
+      "out_of_scope": 4,
+      "rejected": 4
+    },
+    "margin_only": {
+      "answerable": 19,
+      "hit@1": 1.0,
+      "recall@3": 1.0,
+      "mrr@3": 1.0,
+      "ndcg@3": 1.0,
+      "out_of_scope": 4,
+      "rejected": 4
+    },
+    "fixed": {
+      "answerable": 19,
+      "hit@1": 1.0,
+      "recall@3": 1.0,
+      "mrr@3": 1.0,
+      "ndcg@3": 1.0,
+      "out_of_scope": 4,
+      "rejected": 4
+    },
+    "proposed": {
+      "answerable": 19,
+      "hit@1": 1.0,
+      "recall@3": 1.0,
+      "mrr@3": 1.0,
+      "ndcg@3": 1.0,
+      "out_of_scope": 4,
+      "rejected": 4
+    }
+  },
+  "top1_changes": {
+    "baseline": {
+      "corrected": 0,
+      "regressed": 0
+    },
+    "terms_only": {
+      "corrected": 0,
+      "regressed": 0
+    },
+    "margin_only": {
+      "corrected": 0,
+      "regressed": 0
+    },
+    "fixed": {
+      "corrected": 0,
+      "regressed": 0
+    }
+  },
+  "rows": [
+    ["1",["退款政策"],{"baseline":["退款政策","订单查询","配送说明"],"terms_only":["退款政策","订单查询","配送说明"],"margin_only":["退款政策","订单查询","配送说明"],"fixed":["退款政策","订单查询","配送说明"],"proposed":["退款政策","订单查询","配送说明"]}],
+    ["2",["退款政策"],{"baseline":["退款政策","配送说明"],"terms_only":["退款政策","配送说明"],"margin_only":["退款政策","配送说明"],"fixed":["退款政策","配送说明"],"proposed":["退款政策","配送说明"]}],
+    ["3",["退款政策"],{"baseline":["退款政策","配送说明"],"terms_only":["退款政策","配送说明"],"margin_only":["退款政策","配送说明"],"fixed":["退款政策","配送说明"],"proposed":["退款政策","配送说明"]}],
+    ["4",["退款政策"],{"baseline":["退款政策"],"terms_only":["退款政策"],"margin_only":["退款政策"],"fixed":["退款政策"],"proposed":["退款政策"]}],
+    ["5",["订单查询"],{"baseline":["订单查询","退款政策","配送说明"],"terms_only":["订单查询","退款政策","配送说明"],"margin_only":["订单查询","退款政策","配送说明"],"fixed":["订单查询","退款政策","配送说明"],"proposed":["订单查询","退款政策","配送说明"]}],
+    ["6",["订单查询"],{"baseline":["订单查询"],"terms_only":["订单查询"],"margin_only":["订单查询"],"fixed":["订单查询"],"proposed":["订单查询"]}],
+    ["7",["订单查询"],{"baseline":["订单查询","账户安全","配送说明"],"terms_only":["订单查询","账户安全","配送说明"],"margin_only":["订单查询","账户安全","退款政策"],"fixed":["订单查询","账户安全","退款政策"],"proposed":["订单查询","账户安全","退款政策"]}],
+    ["8",["账户安全"],{"baseline":["账户安全","技术故障排查"],"terms_only":["账户安全","技术故障排查"],"margin_only":["账户安全","技术故障排查"],"fixed":["账户安全","技术故障排查"],"proposed":["账户安全","技术故障排查"]}],
+    ["9",["账户安全"],{"baseline":["账户安全","技术故障排查","退款政策"],"terms_only":["账户安全","技术故障排查","退款政策"],"margin_only":["账户安全","技术故障排查","订单查询"],"fixed":["账户安全","技术故障排查","订单查询"],"proposed":["账户安全","技术故障排查","退款政策"]}],
+    ["10",["账户安全"],{"baseline":["账户安全","技术故障排查"],"terms_only":["账户安全","技术故障排查"],"margin_only":["账户安全","技术故障排查"],"fixed":["账户安全","技术故障排查"],"proposed":["账户安全","技术故障排查"]}],
+    ["11",["技术故障排查"],{"baseline":["技术故障排查"],"terms_only":["技术故障排查"],"margin_only":["技术故障排查"],"fixed":["技术故障排查"],"proposed":["技术故障排查"]}],
+    ["12",["技术故障排查"],{"baseline":["技术故障排查"],"terms_only":["技术故障排查"],"margin_only":["技术故障排查"],"fixed":["技术故障排查"],"proposed":["技术故障排查"]}],
+    ["13",["技术故障排查"],{"baseline":["技术故障排查","配送说明"],"terms_only":["技术故障排查","配送说明"],"margin_only":["技术故障排查","配送说明"],"fixed":["技术故障排查","配送说明"],"proposed":["技术故障排查","配送说明"]}],
+    ["14",["会员与积分"],{"baseline":["会员与积分"],"terms_only":["会员与积分"],"margin_only":["会员与积分"],"fixed":["会员与积分"],"proposed":["会员与积分"]}],
+    ["15",["会员与积分"],{"baseline":["会员与积分"],"terms_only":["会员与积分"],"margin_only":["会员与积分"],"fixed":["会员与积分"],"proposed":["会员与积分"]}],
+    ["16",["会员与积分"],{"baseline":["会员与积分"],"terms_only":["会员与积分"],"margin_only":["会员与积分"],"fixed":["会员与积分"],"proposed":["会员与积分"]}],
+    ["17",["配送说明"],{"baseline":["配送说明"],"terms_only":["配送说明"],"margin_only":["配送说明"],"fixed":["配送说明"],"proposed":["配送说明"]}],
+    ["18",["配送说明"],{"baseline":["配送说明","退款政策"],"terms_only":["配送说明","退款政策"],"margin_only":["配送说明","退款政策"],"fixed":["配送说明","退款政策"],"proposed":["配送说明","退款政策"]}],
+    ["19",["配送说明"],{"baseline":["配送说明"],"terms_only":["配送说明"],"margin_only":["配送说明"],"fixed":["配送说明"],"proposed":["配送说明"]}],
+    ["20",[],{"baseline":[],"terms_only":[],"margin_only":[],"fixed":[],"proposed":[]}],
+    ["21",[],{"baseline":[],"terms_only":[],"margin_only":[],"fixed":[],"proposed":[]}],
+    ["22",[],{"baseline":[],"terms_only":[],"margin_only":[],"fixed":[],"proposed":[]}],
+    ["23",[],{"baseline":[],"terms_only":[],"margin_only":[],"fixed":[],"proposed":[]}]
+  ]
+}

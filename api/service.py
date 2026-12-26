@@ -244,6 +244,7 @@ class Runtime:
                 settings.chroma_path or root / "chroma",
                 client=chroma_client,
                 local=demo,
+                fusion=settings.knowledge_fusion,
             )
             stack.callback(runtime.kb.close)
             memory = await asyncio.to_thread(

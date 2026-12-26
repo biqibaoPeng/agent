@@ -5,14 +5,24 @@ import hashlib
 import json
 import logging
 import math
+import os
 import sqlite3
 import threading
+from dataclasses import dataclass
 from typing import Any, Dict, List
 
 import chromadb
 import numpy as np
 
-from core.lexicon import concepts, lexical_terms, required_operations, supports_operation, terms
+from core.lexicon import (
+    concepts,
+    lexical_terms,
+    query_terms,
+    required_operations,
+    supports_operation,
+    terms,
+)
+from core.retrieval_fusion import confidence, rrf
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +46,21 @@ def connect_chroma(host, port, path):
     settings = chromadb.Settings(anonymized_telemetry=False)
     if host:
         return chromadb.HttpClient(host=host, port=port, settings=settings)
-    return chromadb.PersistentClient(path=str(path), settings=settings)
+    return chromadb.PersistentClient(path=_storage_path(path), settings=settings)
+
+
+def _storage_path(path):
+    """Avoid losing HNSW files under a non-ASCII Windows project directory."""
+    path = str(path)
+    if os.name == "nt" and not path.isascii():
+        try:
+            relative = os.path.relpath(path)
+        except ValueError:  # On a different drive.
+            relative = path
+        if relative.isascii():
+            return relative
+        logger.warning("Use an ASCII Chroma path on Windows to ensure HNSW persistence")
+    return path
 
 
 def collection(client, name, local):
@@ -76,18 +100,37 @@ class KeywordIndex:
         with self._lock, self._db:
             self._db.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?)", records)
 
-    def search(self, tokens, limit):
+    def search(self, tokens, limit) -> dict[str, float]:
         if not tokens:
-            return []
+            return {}
         # Tokens contain only ASCII alphanumerics or CJK characters. Limit FTS work.
         expression = " OR ".join(f'"{token}"' for token in sorted(tokens)[:64])
         with self._lock:
             rows = self._db.execute(
-                "SELECT id FROM chunks WHERE chunks MATCH ? "
-                "ORDER BY bm25(chunks, 0, 2, 1, 4), id LIMIT ?",
+                "SELECT id, bm25(chunks, 0, 2, 1, 4) AS distance FROM chunks "
+                "WHERE chunks MATCH ? ORDER BY distance, id LIMIT ?",
                 (expression, limit),
             ).fetchall()
-        return [row[0] for row in rows]
+        # SQLite FTS5 returns better matches as smaller (negative) values.
+        return {key: -distance for key, distance in rows}
+
+
+@dataclass
+class Candidates:
+    """Retain both ordered score lists so alternate rankers can share one retrieval."""
+
+    lexical: dict[str, float]
+    dense: dict[str, float]
+    documents: dict[str, dict]
+    title_hits: set[str]
+
+    def rank(self, top_k: int, fusion=confidence) -> list[dict]:
+        scores = fusion(self.lexical, self.dense)
+        items = []
+        for key, doc in self.documents.items():
+            value = scores[key] + (0.15 if key in self.title_hits else 0.0)
+            items.append({**doc, "score": round(value, 6)})
+        return sorted(items, key=lambda item: (-item["score"], item["id"]))[:top_k]
 
 
 class KnowledgeBase:
@@ -99,7 +142,11 @@ class KnowledgeBase:
         *,
         client=None,
         local=False,
+        fusion="confidence",
     ):
+        if fusion not in {"confidence", "rrf"}:
+            raise ValueError("unknown retrieval fusion")
+        self.fusion = fusion
         self.client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
         self.local = local
         self._collection = collection(self.client, "knowledge_base", local)
@@ -111,9 +158,10 @@ class KnowledgeBase:
             self._load_keywords()
 
     def _load_keywords(self):
-        for start in range(0, self.doc_count, 256):
+        page_size = 2048
+        for start in range(0, self.doc_count, page_size):
             batch = self._collection.get(
-                limit=256, offset=start, include=["documents", "metadatas"]
+                limit=page_size, offset=start, include=["documents", "metadatas"]
             )
             self._keywords.add(
                 (key, (meta or {}).get("title", ""), body)
@@ -153,18 +201,21 @@ class KnowledgeBase:
 
     def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
         query = query.strip()
-        if not query:
-            return []
-        count = self.doc_count
+        tokens = lexical_terms(query) if self.fusion == "rrf" else query_terms(query)
+        (pool,) = self.candidate_sets(query, top_k, [tokens])
+        return pool.rank(min(max(1, top_k), 20), rrf if self.fusion == "rrf" else confidence)
+
+    def candidate_sets(
+        self, query: str, top_k: int, token_sets: list[set[str]]
+    ) -> list[Candidates]:
+        """Retrieve vectors once, including when comparing two lexical tokenizations."""
+        count = self.doc_count if any(token_sets) else 0
         k = min(max(1, top_k), 20, count)
         if not k:
-            return []
+            return [Candidates({}, {}, {}, set()) for _ in token_sets]
         # Independent candidate lists make title-only and rare keyword hits reachable
         # even when the embedding model ranks them outside its top-k.
-        tokens = lexical_terms(query)
         operations = required_operations(query)
-        if not tokens:
-            return []
         depth = min(count, max(10, k * 3))
         results = self._collection.query(query_texts=[query], n_results=depth)
         documents = {
@@ -173,9 +224,20 @@ class KnowledgeBase:
                 results["ids"][0], results["documents"][0], results["metadatas"][0]
             )
         }
-        dense_ranks = {key: i for i, key in enumerate(documents, start=1)}
+        distances = results.get("distances") or [[]]
+        dense = {
+            key: -float(distance)
+            for key, distance in zip(results["ids"][0], distances[0], strict=True)
+        }
+        return [
+            self._join_candidates(tokens, depth, operations, dense, documents.copy())
+            if tokens
+            else Candidates({}, {}, {}, set())
+            for tokens in token_sets
+        ]
+
+    def _join_candidates(self, tokens, depth, operations, dense, documents) -> Candidates:
         lexical = self._keywords.search(tokens, depth)
-        lexical_ranks = {key: i for i, key in enumerate(lexical, start=1)}
         missing = [key for key in lexical if key not in documents]
         if missing:
             extra = self._collection.get(ids=missing, include=["metadatas", "documents"])
@@ -186,7 +248,8 @@ class KnowledgeBase:
                 }
             )
 
-        items = []
+        accepted = {}
+        title_hits = set()
         for key, (doc, meta) in documents.items():
             meta = meta or {}
             title = meta.get("title", "")
@@ -195,27 +258,17 @@ class KnowledgeBase:
             source = title + " " + doc
             if not supports_operation(operations, source):
                 continue
-            if key not in lexical_ranks and not tokens.intersection(lexical_terms(source)):
+            if key not in lexical and not tokens.intersection(lexical_terms(source)):
                 continue
-            # Weighted reciprocal rank fusion. The score is not a probability.
-            score = 0.0
-            if key in dense_ranks:
-                score += 0.35 / (10 + dense_ranks[key])
-            if key in lexical_ranks:
-                score += 0.65 / (10 + lexical_ranks[key])
-            # A direct title anchor should win over a generic body-only match.
             if tokens.intersection(lexical_terms(title)):
-                score += 0.15
-            items.append(
-                {
-                    "id": key,
-                    "title": title,
-                    "content": doc,
-                    "score": round(score, 6),
-                    "chunk": meta.get("chunk_index", 0),
-                }
-            )
-        return sorted(items, key=lambda item: (-item["score"], item["id"]))[:k]
+                title_hits.add(key)
+            accepted[key] = {
+                "id": key,
+                "title": title,
+                "content": doc,
+                "chunk": meta.get("chunk_index", 0),
+            }
+        return Candidates(lexical, dense, accepted, title_hits)
 
     @property
     def doc_count(self):
