@@ -7,6 +7,7 @@ import pytest
 from anthropic import AsyncAnthropic
 from conftest import session
 from pydantic import ValidationError
+from responses_gateway import grounded_policy_reply
 
 from core.settings import Settings
 
@@ -90,6 +91,8 @@ class Provider:
                     "input": {"ticket_id": self.ticket_id},
                 }
             ]
+        elif "[证据核验]" in body.get("system", ""):
+            blocks = text(grounded_policy_reply(prompt, body["system"]))
         else:
             blocks = text("请提交退款申请并等待审核。")
         return httpx.Response(
@@ -193,6 +196,8 @@ async def test_live_pipeline_includes_skill_history_and_rag(live):
         )
         data = response.json()
         assert data["agent_type"] == "billing" and not data["degraded"] and data["knowledge_used"]
+        assert "evidence_supported" in data["trace"]
+        assert [s["title"] for s in data["sources"]] == ["退款政策"]
     prompt = provider.calls[-1]
     assert "账单退款处理规范" in next(p["system"] for p in provider.calls if "system" in p)
     assert "退款政策" in prompt["messages"][-1]["content"]

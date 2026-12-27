@@ -13,6 +13,26 @@ def text_output(text):
     ]
 
 
+def grounded_policy_reply(prompt, system):
+    """Produce the structured fixture from the passage actually included in the request."""
+    docs = json.loads(prompt.split("\n", 2)[1])["documents"]
+    billing = "账单服务专家" in system
+    title, hint = ("退款政策", "工作日内审核") if billing else ("配送说明", "标准配送")
+    for index, doc in enumerate(docs):
+        if doc["title"] != title:
+            continue
+        for sentence in doc["content"].split("。"):
+            if hint in sentence:
+                return json.dumps(
+                    {
+                        "sufficient": True,
+                        "answer": sentence + "。",
+                        "evidence": [{"index": index, "quote": sentence}],
+                    }
+                )
+    return json.dumps({"sufficient": False, "answer": "", "evidence": []})
+
+
 def function_output(ticket_id, call_id="call_1", name="ticket_status"):
     return [
         {"type": "reasoning", "summary": [], "encrypted_content": "stub-" + call_id},
@@ -66,6 +86,8 @@ class Gateway:
             return text_output('{"preferences":["中文"]}')
         if "请只回复 OK" in prompt:
             return text_output("OK")
+        if "[证据核验]" in body.get("instructions", ""):
+            return text_output(grounded_policy_reply(prompt, body["instructions"]))
         if "账单服务专家" in body.get("instructions", ""):
             return text_output("退款申请需要审核。")
         question = prompt.split("当前问题\n")[-1]

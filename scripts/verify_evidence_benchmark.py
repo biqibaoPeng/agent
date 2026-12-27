@@ -29,10 +29,16 @@ def _decision(item, *, public, negative):
     return item["fact"] and item["expected_source"]
 
 
-def paired(rows, *, public=False):
+def paired(rows, *, public=False, decision_only=False, reject_invalid=False):
     wins, losses = [], []
     for row in rows:
-        scores = [_decision(row[a], public=public, negative=row["abstain"]) for a in ARMS]
+        if decision_only:
+            scores = [
+                row[a]["decision_correct"] and not (reject_invalid and row[a]["degraded"])
+                for a in ARMS
+            ]
+        else:
+            scores = [_decision(row[a], public=public, negative=row["abstain"]) for a in ARMS]
         if scores[0] != scores[1]:
             (wins if scores[1] else losses).append(row["id"])
     return {
@@ -66,6 +72,8 @@ def _metrics(rows, arm, public):
     require(usage["completed"] > 0, "No completed model calls")
     for i in items:
         require("local_review" not in i, "Unredacted answers")
+        require(re.fullmatch("[0-9a-f]{64}", i["prompt_sha"]), "Missing input digest")
+        require(len(i["answer_ms"]) <= i["real"].get("requests", 0), "Unaccounted answers")
         require(type(i["abstained"]) is bool and type(i["degraded"]) is bool, "Invalid flag")
         events = [t for t in i["trace"] if t.startswith("evidence_")]
         if events:
@@ -159,6 +167,9 @@ def validate(report):
     summary["negative_pairs"] = paired(negative, public=public)
     left, right = (summary[a] for a in ARMS)
     if public:
+        # The public decision metric is independent of the project's source presentation.
+        summary["decision_pairs"] = paired(rows, decision_only=True)
+        summary["valid_decision_pairs"] = paired(rows, decision_only=True, reject_invalid=True)
         summary["checks"] = {
             "same_inputs": not changes,
             "decision": right["abstention_accuracy"] >= left["abstention_accuracy"] - 0.05,

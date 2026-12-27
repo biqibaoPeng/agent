@@ -40,7 +40,7 @@ class Settings(BaseModel):
     enable_profiles: bool = False
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
-    evidence_policy: Literal["legacy", "verified"] = "legacy"
+    evidence_policy: Literal["legacy", "verified"] = "verified"
 
     @model_validator(mode="after")
     def check_credentials(self):

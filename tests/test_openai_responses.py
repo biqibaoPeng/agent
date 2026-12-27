@@ -79,6 +79,7 @@ def test_unsafe_or_ambiguous_gateway_root_rejected(tmp_path, monkeypatch, url):
 
 
 async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
+    monkeypatch.setenv("ECHOMIND_EVIDENCE_POLICY", "verified")
     # Ephemeral Chroma and a real TCP loopback HTTP server. Never touch a real API.
     with gateway() as stub:
         configure(monkeypatch, stub.url)
@@ -95,6 +96,8 @@ async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
         assert KEY not in json.dumps(events) and KEY not in json.dumps(live)
         assert live["usage"]["reported_requests"] == 0 and live["response_models"] == []
         assert not live["failed_checks"], live
+        assert live["evidence_policy"] == "verified"
+        assert any("evidence_supported" in t["trace"] for t in live["turns"])
         assert live["evaluation"]["judge"] == "llm" and live["evaluation"]["judge_failures"] == 0
         assert live["model_completed"] == live["model_requests"] == len(stub.calls)
         assert live["chat_turns"] == live["chat_keyword_matches"] == 13

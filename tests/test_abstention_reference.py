@@ -44,6 +44,20 @@ def test_public_answers_are_scored_against_any_reference_and_refusals_get_no_f1(
     assert refused["token_f1"] == 0 and not refused["exact"] and not refused["decision_correct"]
 
 
+def test_public_accuracy_does_not_award_an_extra_point_for_suppressing_a_citation():
+    ok = {"decision_correct": True, "degraded": False, "sources": ["Passage"]}
+    rows = [
+        {"id": "a", "legacy": ok, "verified": ok | {"sources": []}},
+        {
+            "id": "b",
+            "legacy": ok | {"decision_correct": False},
+            "verified": ok | {"degraded": True},
+        },
+    ]
+    assert paired(rows, decision_only=True)["wins"] == ["b"]
+    assert not paired(rows, decision_only=True, reject_invalid=True)["wins"]
+
+
 def _sample_report():
     rows = []
     for case in load_cases("faq"):
@@ -114,3 +128,5 @@ def test_published_evidence_without_models():
                     assert saved[suite][arm][key] == value
         assert saved[suite]["negative_pairs"] == computed[suite]["negative_pairs"]
         assert saved[suite].get("checks") == computed[suite].get("checks")
+    for key in ("decision_pairs", "valid_decision_pairs"):
+        assert saved["public"][key] == computed["public"][key]

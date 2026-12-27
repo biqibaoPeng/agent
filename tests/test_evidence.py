@@ -80,6 +80,8 @@ class Provider:
 
 
 def test_settings_reject_unknown_policy(monkeypatch):
+    monkeypatch.delenv("ECHOMIND_EVIDENCE_POLICY", raising=False)
+    assert Settings.from_env().evidence_policy == Settings().evidence_policy == "verified"
     monkeypatch.setenv("ECHOMIND_EVIDENCE_POLICY", "verified")
     assert Settings.from_env().evidence_policy == "verified"
     monkeypatch.setenv("ECHOMIND_EVIDENCE_POLICY", "legacy")

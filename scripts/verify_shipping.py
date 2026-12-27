@@ -71,6 +71,9 @@ def settings_for_run(folder: Path, live: bool, prompt_key=None) -> Settings:
         users={name: secrets.token_hex(24) for name in ("owner", "other")},
         allowed_hosts=["test"],
         chat_timeout=120,
+        evidence_policy=os.getenv(
+            "ECHOMIND_EVIDENCE_POLICY", Settings.model_fields["evidence_policy"].default
+        ),
         **provider,
     )
 
@@ -296,6 +299,7 @@ async def journey(http, settings, provider, record=no_events):
         check(provider.requests == provider.completed and provider.completed > 1, "provider error")
     return {
         "mode": settings.mode,
+        "evidence_policy": settings.evidence_policy if live else "demo",
         "model_requests": provider.requests if live else 0,
         "model_completed": provider.completed if live else 0,
         "usage": provider.usage if live else None,
