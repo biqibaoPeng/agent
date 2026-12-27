@@ -43,10 +43,11 @@ def combine(channels: Sequence[Scores], weights: Sequence[float]) -> dict[str, f
 
 
 def rrf(lexical: Scores, dense: Scores) -> dict[str, float]:
-    """Original EchoMind weighted reciprocal rank fusion."""
+    """Use a document ID tie break before turning equal scores into distinct ranks."""
 
     def reciprocal(channel):
-        return {key: 1.0 / (10 + rank) for rank, key in enumerate(channel, 1)}
+        ordered = sorted(channel, key=lambda k: (-channel[k], k))
+        return {key: 1.0 / (10 + rank) for rank, key in enumerate(ordered, 1)}
 
     return combine([reciprocal(lexical), reciprocal(dense)], [0.65, 0.35])
 

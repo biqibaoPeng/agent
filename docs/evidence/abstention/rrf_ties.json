@@ -1,0 +1,86 @@
+{
+  "original": {
+    "questions": 425,
+    "sources": [
+      [
+        "challenge",
+        "5"
+      ],
+      [
+        "regression",
+        "3"
+      ],
+      [
+        "regression",
+        "61"
+      ],
+      [
+        "regression",
+        "63"
+      ],
+      [
+        "regression",
+        "66"
+      ],
+      [
+        "regression",
+        "97"
+      ],
+      [
+        "regression",
+        "99"
+      ],
+      [
+        "regression",
+        "142"
+      ],
+      [
+        "regression",
+        "145"
+      ],
+      [
+        "regression",
+        "167"
+      ],
+      [
+        "regression",
+        "182"
+      ],
+      [
+        "boundary",
+        "6"
+      ],
+      [
+        "boundary",
+        "12"
+      ],
+      [
+        "boundary",
+        "15"
+      ],
+      [
+        "boundary",
+        "40"
+      ]
+    ],
+    "citations": [
+      [
+        "regression",
+        "167"
+      ],
+      [
+        "boundary",
+        "40"
+      ]
+    ],
+    "intent": [],
+    "retrieved": []
+  },
+  "stable": {
+    "questions": 425,
+    "sources": [],
+    "citations": [],
+    "intent": [],
+    "retrieved": []
+  }
+}

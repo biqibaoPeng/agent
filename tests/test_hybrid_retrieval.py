@@ -58,6 +58,17 @@ def test_ties_and_title_boost_are_deterministic():
     assert items[0]["score"] - items[1]["score"] == pytest.approx(0.15)
 
 
+@pytest.mark.parametrize("reverse_lexical", [False, True])
+@pytest.mark.parametrize("reverse_dense", [False, True])
+def test_rrf_assigns_stable_ranks_before_fusion(reverse_lexical, reverse_dense):
+    def tied(reverse, score):
+        return dict.fromkeys("ba" if reverse else "ab", score)
+
+    lexical = {"z": 5.0, **tied(reverse_lexical, 3.0)}
+    dense = {"z": -0.1, **tied(reverse_dense, -0.5)}
+    assert rrf(lexical, dense) == pytest.approx({"z": 1 / 11, "a": 1 / 12, "b": 1 / 13})
+
+
 def test_query_rewrite_leaves_stored_terms_unchanged_and_respects_context():
     assert "要提" in terms("需要提供")
     assert "要提" in lexical_terms("需要提供")
