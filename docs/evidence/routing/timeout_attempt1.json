@@ -1,0 +1,224 @@
+{
+  "code": "3ac64360dbf2742fddbab8a7deb5e7ad896741bafe6f6c448bb4ca50a0e738f5",
+  "seconds": 45,
+  "external_model": false,
+  "full": {
+    "healthy": {
+      "http": 200,
+      "ms": 236,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "intent": {
+      "http": 504,
+      "ms": 45007,
+      "calls": [
+        "intent"
+      ],
+      "cancelled": [
+        "intent"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "rewrite": {
+      "http": 504,
+      "ms": 45021,
+      "calls": [
+        "intent",
+        "rewrite"
+      ],
+      "cancelled": [
+        "rewrite"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "rank": {
+      "http": 504,
+      "ms": 45014,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank"
+      ],
+      "cancelled": [
+        "rank"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "answer": {
+      "http": 504,
+      "ms": 45015,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [
+        "answer"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "handoff": {
+      "http": 200,
+      "ms": 6,
+      "calls": [],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "create_ticket"
+      ],
+      "degraded": false,
+      "tickets": 1,
+      "sources": []
+    }
+  },
+  "auto": {
+    "healthy": {
+      "http": 200,
+      "ms": 82,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "intent": {
+      "http": 200,
+      "ms": 22525,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [
+        "intent"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_intent",
+        "retrieval_budget_rewrite",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "rewrite": {
+      "http": 200,
+      "ms": 22525,
+      "calls": [
+        "intent",
+        "rewrite",
+        "answer"
+      ],
+      "cancelled": [
+        "rewrite"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_rewrite",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "rank": {
+      "http": 200,
+      "ms": 22515,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [
+        "rank"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_rerank",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "answer": {
+      "http": 504,
+      "ms": 45006,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [
+        "answer"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "handoff": {
+      "http": 200,
+      "ms": 8,
+      "calls": [],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "create_ticket"
+      ],
+      "degraded": false,
+      "tickets": 1,
+      "sources": []
+    }
+  }
+}
