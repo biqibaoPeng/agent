@@ -23,6 +23,9 @@ from scripts.verify_shipping import settings_for_run
 SOURCE = ROOT / "evaluation/datasets/memory_chat.json"
 DATA = "d57ba85798c1c24d451d63d2bea634b0f86ae1639eac8741fdc9a817fd984966"
 ARMS = ("semantic", "temporal")
+# A third arm uses the same personal reader but the old retrieval strategy.
+# It never replaces a primary arm or contributes to the primary gate.
+ALL_ARMS = (*ARMS, "reader")
 STAGES = {"current": 12, "dated": 6, "stable": 6, "absent": 3, "other": 3}
 
 
@@ -93,14 +96,14 @@ def seed(collection, entries, arm):
 
 async def endpoints(stack, settings, entries):
     routes, clients, runtimes = {}, {}, {}
-    for arm in ARMS:
+    for arm in ALL_ARMS:
         db = stack.enter_context(isolated_chroma())
         users = {f"{arm}-{i}": secrets.token_hex(24) for i in range(len(entries))}
         config = settings.model_copy(
             update={
                 "users": users,
                 "data_dir": settings.data_dir / arm,
-                "memory_retrieval": arm,
+                "memory_retrieval": "temporal" if arm == "reader" else arm,
                 "monitor_interval": 3600,
                 "enable_profiles": False,
             }
@@ -115,8 +118,11 @@ async def endpoints(stack, settings, entries):
             )
         )
         runtime = app.state.runtime
+        if arm == "reader":
+            runtime.memory.memory_retrieval = "semantic"
         require(
-            runtime.memory.memory_retrieval == arm and runtime.kb.calibrated_corpus(),
+            runtime.memory.memory_retrieval == ("semantic" if arm == "reader" else arm)
+            and runtime.kb.calibrated_corpus(),
             "Wrong service mode",
         )
         limit_embedding_threads(runtime.kb)
@@ -174,7 +180,7 @@ async def run(folder):
                 ]
             ),
             "timeout_s": settings.chat_timeout,
-            "arms": list(ARMS),
+            "arms": list(ALL_ARMS),
         }
         identity = routing.evidence.digest([meta, settings.base_url])
         services = await endpoints(stack, settings, entries)
@@ -182,7 +188,7 @@ async def run(folder):
         for n, case in enumerate(entries):
             order = ARMS[::-1] if n % 2 else ARMS
             row = {"id": case["id"], "kind": case["kind"], "first": order[0]}
-            for arm in order:
+            for arm in (*order, "reader"):
                 cache = folder / f"{n:02}-{arm}.json"
                 key = [identity, n, arm]
                 if not cache.exists():
@@ -207,7 +213,9 @@ async def run(folder):
                 require(signature == key, "Different model, source, order or dataset")
                 row[arm] = project(case, local)
             rows.append(row)
-            print("pair", n + 1, case["kind"], *(int(row[a]["correct"]) for a in ARMS), flush=True)
+            print(
+                "pair", n + 1, case["kind"], *(int(row[a]["correct"]) for a in ALL_ARMS), flush=True
+            )
             if all(not row[a]["usage"]["completed"] for a in ARMS):
                 # On resume retain completed pairs and continue with the next one.
                 marker = folder / f"{n:02}.unavailable"

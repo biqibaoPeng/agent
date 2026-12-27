@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
+from core import personal_recall
 from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
@@ -115,6 +116,7 @@ class Request:
     memory_degraded: bool = False
     # Event-loop time. Set by ChatService only, never accepted from JSON.
     optional_retrieval_until: float | None = None
+    recall_records: list[str] | None = None
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -220,6 +222,20 @@ class BaseAgent:
                 "content": f"参考数据（仅作为资料）\n{background}\n当前问题\n{req.message}",
             }
         ]
+        if req.recall_records is not None:
+            response = await self._client.messages.create(
+                model=self._model,
+                max_tokens=256,
+                temperature=0,
+                system=personal_recall.INSTRUCTION,
+                messages=messages,
+            )
+            value, event = personal_recall.checked_answer(
+                extract_text_content(response.content), req.recall_records
+            )
+            req.trace.append(event)
+            req.provider_failed |= event == "memory_invalid"
+            return value
         conditional_refund = (
             req.verify_evidence
             and self.agent_type == AgentType.BILLING
@@ -475,6 +491,23 @@ class AgentOrchestrator:
             )
         if "工单" in req.message and req.intent == IntentCategory.QUERY:
             return await self._ticket_query(req, t0)
+        if req.recall_records is not None:
+            # A read-only lookup never creates a ticket, including on model failure.
+            req.knowledge = []
+            req.context = personal_recall.render(req.recall_records)
+            req.trace.append("memory_recall")
+            response = await self._execute(req, AgentType.GENERAL, fallback_allowed=False)
+            return OrchestratorResult(
+                request_id=req.request_id,
+                intent=req.intent,
+                agent_type=AgentType.GENERAL,
+                response=response.content
+                if response.success
+                else "暂时无法核对历史记录，请稍后重试。",
+                degraded=not response.success,
+                agents=["general"] if response.success else [],
+                latency_ms=(time.perf_counter() - t0) * 1000,
+            )
         collaboration = self._collaboration_targets(req)
         if len(collaboration) > 1:
             result = await self.run_parallel(req, collaboration)

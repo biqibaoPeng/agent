@@ -8,6 +8,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from anthropic import AsyncAnthropic
 
 from agents.agent_orchestrator import AgentOrchestrator, Request
+from core import personal_recall
 from core.handoff import ticket_receipt
 from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
 from core.lexicon import required_operations, supports_operation
@@ -77,8 +78,19 @@ class Pipeline:
         req.trace.append("intent")
         if until is not None and recognition.budget_expired:
             req.trace.append("retrieval_budget_intent")
+        if (
+            self.shipping_workflow is not None
+            or req.intent
+            not in {IntentCategory.QUERY, IntentCategory.TECHNICAL, IntentCategory.OTHER}
+            or req.urgency not in {UrgencyLevel.LOW, UrgencyLevel.MEDIUM}
+            or req.entities.get("order_id")
+            or req.memory_degraded
+            or req.provider_failed
+            or (req.recall_records is not None and shipping_guide(req.message, req.history))
+        ):
+            req.recall_records = None
         retrieval_failed = False
-        skip = req.intent in {
+        skip = req.recall_records is not None or req.intent in {
             IntentCategory.GREETING,
             IntentCategory.ESCALATION,
             IntentCategory.FEEDBACK,
@@ -220,6 +232,14 @@ class ChatService:
             ]
             req.context = ctx.to_prompt_text()
             req.memory_degraded = ctx.degraded
+            if (
+                self.settings.mode == "live"
+                and self.settings.memory_retrieval == "temporal"
+                and self.settings.evidence_policy == "verified"
+                and not user.startswith("guest:")
+                and personal_recall.eligible(req.message)
+            ):
+                req.recall_records = personal_recall.records(ctx)
 
         async def lookup(ticket_id):
             try:
