@@ -40,6 +40,7 @@ class Decision:
     content: str
     sources: list[dict]
     event: str
+    quotes: tuple[str, ...] = ()
 
 
 def _normalized(text: str) -> str:
@@ -76,4 +77,9 @@ def validate_answer(raw: str, question: str, documents: list[dict]) -> Decision:
     titles = {doc["title"] for doc in selected.values()}
     if any(title not in titles for title in re.findall(r"《([^》]+)》", result.answer)):
         return invalid
-    return Decision(result.answer.strip(), list(selected.values()), "evidence_supported")
+    return Decision(
+        result.answer.strip(),
+        list(selected.values()),
+        "evidence_supported",
+        tuple(item.quote.strip() for item in result.evidence),
+    )

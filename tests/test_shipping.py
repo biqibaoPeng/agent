@@ -18,6 +18,8 @@ def test_delay_refund_scoped_to_current_and_previous_user():
     ]
     assert refund_during_delay("可以先退款吗", previous)
     assert refund_during_delay("快递没到能退款吗", None)
+    assert refund_during_delay("还没有收到货，能直接退款吗", None)
+    assert refund_during_delay("货还没到可以申请退款吗", None)
     assert not refund_during_delay("如何查找快递", previous)
     assert not refund_during_delay("退款多久到账", [{"role": "assistant", "content": "包裹没到"}])
     assert not refund_during_delay("怎么退款", previous + [{"role": "user", "content": "会员续费"}])
@@ -30,6 +32,22 @@ def test_receipt_needs_an_id_and_only_shipping_requests_get_parcel_advice():
     assert "T100" in generic and "查询工单" in generic and "包裹" not in generic
     shipping = ticket_receipt("收到", "我的快递", "T111")
     assert "T111" in shipping and "运单号" in shipping and "还没有接通" in shipping
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "未收到退货运费退款",
+        "快递寄回了没收到退款",
+        "我的退款怎么没到账",
+        "退货邮费怎么退",
+        "会员订阅能退款吗",
+        "查询退款进度",
+        "退款审核多久",
+    ],
+)
+def test_refund_status_and_unrelated_bills_are_not_parcel_delays(question):
+    assert not refund_during_delay(question, [{"role": "user", "content": "物流一直没到"}])
 
 
 DATASET = ROOT / "evaluation" / "datasets" / "shipping.json"

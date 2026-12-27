@@ -33,8 +33,11 @@ from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, 
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, extract_text_content
 from core.shipping import (
+    RETURN_RULE_TASK,
     TRACKING_NUMBER,
     ShippingGuide,
+    claim_policy_question,
+    delayed_refund_reply,
     refund_during_delay,
     unverified_address_claim,
 )
@@ -213,11 +216,17 @@ class BaseAgent:
                 "content": f"参考数据（仅作为资料）\n{background}\n当前问题\n{req.message}",
             }
         ]
+        conditional_refund = (
+            req.verify_evidence
+            and self.agent_type == AgentType.BILLING
+            and refund_during_delay(req.message, req.history)
+        )
         params = dict(
             model=self._model,
             max_tokens=1024,
             system=self._build_system_prompt(req)
-            + (EVIDENCE_INSTRUCTION if req.verify_evidence else ""),
+            + (EVIDENCE_INSTRUCTION if req.verify_evidence else "")
+            + (RETURN_RULE_TASK if conditional_refund else ""),
             messages=messages,
         )
         tools = []
@@ -280,17 +289,11 @@ class BaseAgent:
         content = extract_text_content(resp.content)
         if req.verify_evidence:
             result = validate_answer(content, req.message, req.knowledge)
+            if conditional_refund:
+                result = delayed_refund_reply(result)
             req.citations = result.sources
             req.trace.append(result.event)
             req.provider_failed |= result.event == "evidence_invalid"
-            if result.event == "evidence_insufficient" and refund_during_delay(
-                req.message, req.history
-            ):
-                return (
-                    "仅凭未收到货，现有资料不足以确认能否先办退款。"
-                    "请先核对购买时间、订单是否已发货和最后一条物流记录，"
-                    "再通过官方客服核实查件及售后处理顺序。请勿发送支付凭证或完整地址。"
-                )
             return result.content
         return content
 
@@ -482,7 +485,7 @@ class AgentOrchestrator:
             self._verify_evidence
             and req.knowledge
             and req.shipping_action is None
-            and not (req.shipping and req.shipping.advice)
+            and (not (req.shipping and req.shipping.advice) or claim_policy_question(req.message))
         )
 
         # 3. 执行（含降级）

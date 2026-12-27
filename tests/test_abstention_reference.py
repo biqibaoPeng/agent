@@ -119,7 +119,8 @@ def test_published_evidence_without_models():
     saved = json.loads((ARCHIVE / "summary.json").read_bytes())
     computed = verify(ARCHIVE)
     assert computed["passed"] and saved["passed"]
-    for suite in DIGESTS:
+    assert saved.keys() == computed.keys()
+    for suite in (s for s in computed if s != "passed"):
         for arm in ARMS:
             for key, value in computed[suite][arm].items():
                 if isinstance(value, float):
@@ -127,6 +128,7 @@ def test_published_evidence_without_models():
                 else:
                     assert saved[suite][arm][key] == value
         assert saved[suite]["negative_pairs"] == computed[suite]["negative_pairs"]
+        assert saved[suite]["input_mismatches"] == computed[suite]["input_mismatches"]
         assert saved[suite].get("checks") == computed[suite].get("checks")
     for key in ("decision_pairs", "valid_decision_pairs"):
         assert saved["public"][key] == computed["public"][key]

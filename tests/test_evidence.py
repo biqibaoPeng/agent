@@ -201,6 +201,65 @@ async def test_unreceived_parcel_does_not_imply_advance_refund():
     assert req.trace[-1] == "evidence_insufficient" and not req.citations
 
 
+@pytest.mark.parametrize("kind", ["complete", "partial", "missing_condition", "fabricated"])
+async def test_restrict_refund_claim_to_the_complete_retrieved_condition(kind):
+    client = Provider()
+    rule = "如果商品已发货，需要先退货再办理退款。"
+    quote = rule
+    docs = [{"title": "售后流程", "content": rule + "退款申请通常在工作日受理。"}]
+    if kind == "partial":
+        quote = rule[4:]
+    elif kind == "missing_condition":
+        quote = "退款申请通常在工作日受理。"
+    elif kind == "fabricated":
+        quote = "商品已发货，允许无需退货直接退款。"
+    client.output = json.dumps(
+        {
+            "sufficient": True,
+            "answer": "已为您退款，申请肯定会通过。",
+            "evidence": [{"index": 0, "quote": quote}],
+        }
+    )
+    orch = AgentOrchestrator(api_key="", client=client, evidence_policy="verified")
+    req = Request(
+        "我能先申请退款吗",
+        "u",
+        "c",
+        intent=IntentCategory.BILLING,
+        history=[{"role": "user", "content": "物流一直延误"}],
+        knowledge=docs,
+    )
+    response = await orch.run(req)
+    assert "已为您退款" not in response.response and "肯定" not in response.response
+    assert "核验以下子问题" in client.calls[-1]["system"] and len(client.calls) == 1
+    if kind == "complete":
+        assert req.visible_sources == docs and "先退货再办理退款" in response.response
+        assert "不足以确认" in response.response and req.trace[-1] == "evidence_supported"
+    else:
+        assert not req.visible_sources
+        assert req.provider_failed == (kind == "fabricated")
+
+
+@pytest.mark.parametrize(
+    "question", ["配送延误的赔付标准是什么？", "快递丢件理赔金额怎么算？", "包裹保价上限是多少？"]
+)
+async def test_claim_policy_requires_evidence_even_with_shipping_advice(question):
+    client = Provider()
+    client.output = json.dumps(DECLINED)
+    orch = AgentOrchestrator(api_key="", client=client, evidence_policy="verified")
+    req = Request(
+        question,
+        "u",
+        "c",
+        intent=IntentCategory.QUERY,
+        knowledge=DOCS,
+        shipping=ShippingGuide("查件", "请向客服核实"),
+    )
+    await orch.run(req)
+    assert req.verify_evidence and not req.visible_sources
+    assert req.trace[-1] == "evidence_insufficient"
+
+
 async def test_pairing_reuses_identical_prefix_only_and_accounts_for_real_calls():
     provider = Provider()
     pair = PairClient(provider)

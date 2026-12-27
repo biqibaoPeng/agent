@@ -210,6 +210,15 @@ def verify(folder):
     for s, r in zip(DIGESTS, reports, strict=True):
         require(s == r["suite"], "Suite mismatch")
     summary = {r["suite"]: validate(r) for r in reports}
+    # Keep the initial outage visible. A full replay cannot replace any individual row.
+    replay = folder / "boundary_confirmation.json"
+    if replay.exists():
+        diagnostic = json.loads(replay.read_bytes())
+        original = next(r for r in reports if r["suite"] == "boundary")
+        for key in ("suite", "code", "driver", "model", "dataset"):
+            require(diagnostic[key] == original[key], "Incompatible boundary confirmation")
+        require(diagnostic["rows"] != original["rows"], "Duplicate confirmation")
+        summary["boundary_confirmation"] = validate(diagnostic)
     summary["passed"] = all(all(summary[s]["checks"].values()) for s in ("faq", "public"))
     return summary
 

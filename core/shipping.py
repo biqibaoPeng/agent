@@ -4,6 +4,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from core.evidence import Decision
 from core.lexicon import RETURN_POSTAGE, required_operations
 
 # Codes may include "401". Only remove explicitly labelled identifiers for routing.
@@ -28,6 +29,12 @@ _DELAY = re.compile(
 )
 _TIMING = re.compile(r"多久|几天|何时|什么时候|多长时间|运费|邮费|快递费|费用|多少钱|当天|时效")
 _BILLING = re.compile(r"退款|退货|退钱|退费|账单|扣款|发票|支付|订阅|refund", re.I)
+_CLAIM = re.compile(r"理赔|赔偿|赔付|补偿|违约金|保价")
+_RULE = re.compile(r"政策|规则|条件|标准|金额|比例|上限|下限|范围|期限|收取|计算|多少|几天|怎么算")
+_PAYMENT_DELAY = re.compile(
+    r"(?:退款|退费|钱|款项|退钱|运费|邮费).{0,8}(?:到账|退回|入账|没到|未到|没收到|未收到)"
+    r"|(?:没|未)(?:有)?收到(?:退款|钱|款项|运费|邮费)"
+)
 _TRACKING_UPDATE = re.compile(
     r"更新|轨迹|看不到物流|(?:查到|看到|看见|查看|刷新)(?:物流|运单|快递信息)"
     r"|(?:物流|运单)[^，,。！？?!；;\n]{0,8}(?:刷新|显示出来|看见|查到|看到)"
@@ -66,12 +73,60 @@ def _previous_user(history: list[dict] | None) -> str:
 
 def refund_during_delay(message: str, history: list[dict] | None) -> bool:
     """A delay does not establish eligibility or the order of a refund and a return."""
-    if not re.search(r"退款|退钱|退费|退货|refund", message, re.I):
+    if (
+        not re.search(r"退款|退钱|退费|refund", message, re.I)
+        or _PAYMENT_DELAY.search(message)
+        or RETURN_POSTAGE.search(message)
+        or re.search(r"审核时间|审核多久|退款记录|退款进度|会员|订阅|发票|重复扣款", message)
+    ):
         return False
     return any(
-        SHIPPING_TOPIC.search(text) and _DELAY.search(text)
+        not _PAYMENT_DELAY.search(text)
+        and (
+            (SHIPPING_TOPIC.search(text) and _DELAY.search(text))
+            or re.search(r"(?:没|未)(?:有)?收(?:到)?货|货(?:还|一直)?没到", text)
+        )
         for text in (message, _previous_user(history))
     )
+
+
+def claim_policy_question(message: str) -> bool:
+    """Policy amounts and conditions require evidence even when a delay suggests tracing."""
+    return bool(_CLAIM.search(message) and _RULE.search(message))
+
+
+RETURN_RULE_TASK = (
+    "\n本轮把一般政策和个人资格分开处理。只核验以下子问题：已发货时，退货与退款的先后顺序是什么？"
+    "如有明确规定，按上面的 JSON 格式回答，并只引用一条包含发货条件和处理顺序的完整原句。"
+    "不要判断本人能否先行申请。资料不足或互相矛盾时仍按上面的不足格式输出。"
+)
+
+
+def delayed_refund_reply(result: Decision) -> Decision:
+    """Show a complete, sourced condition, never a generated authorization to issue a refund."""
+    if result.event == "evidence_invalid":
+        return result
+    note = "仅凭未收到货，现有资料不足以确认能否先办退款。"
+    next_step = (
+        "请先核对购买时间、订单是否已发货和最后一条物流记录，"
+        "再通过官方客服核实查件及售后处理顺序。请勿发送支付凭证或完整地址。"
+    )
+    if len(result.sources) == len(result.quotes) == 1:
+        quote = result.quotes[0].strip("。 ")
+        sentences = re.split(r"[。！？\n]", result.sources[0]["content"])
+        if (
+            quote in {s.strip() for s in sentences}
+            and len(quote) <= 160
+            and re.search(r"已(?:经)?发货", quote)
+            and all(t in quote for t in ("退货", "退款"))
+        ):
+            return Decision(
+                f"{note}适用的一般规则是“{quote}”。{next_step}",
+                result.sources,
+                "evidence_supported",
+                result.quotes,
+            )
+    return Decision(note + next_step, [], "evidence_insufficient")
 
 
 def tracking_followup(message: str, history: list[dict] | None) -> bool:
