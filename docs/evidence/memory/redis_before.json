@@ -1,0 +1,22 @@
+{
+  "code": "0f54be0cb1c11769f14baf1db70628f16df6c33e6d2f0c0fb564c2bc87059eac",
+  "redis": "docker",
+  "rows": [
+    {"first":0,"turns":1,"gap":1,"degraded":0,"questions":[0,1,2],"answers":[0,1,2],"tail":6,"ttl":true,"isolated":true,"ordered":true},
+    {"first":1,"turns":1,"gap":1,"degraded":0,"questions":[0,1,2],"answers":[0,1,2],"tail":6,"ttl":true,"isolated":true,"ordered":true},
+    {"first":0,"turns":6,"gap":2,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8],"answers":[0,1,2,3,4,5,6,7,8],"tail":8,"ttl":true,"isolated":true,"ordered":true},
+    {"first":1,"turns":6,"gap":2,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8],"answers":[0,1,2,3,4,5,6,7,8],"tail":8,"ttl":true,"isolated":true,"ordered":true},
+    {"first":0,"turns":7,"gap":1,"degraded":0,"questions":[0,1,2,3,4,5,6,8],"answers":[0,1,2,3,4,5,6,8],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":7,"gap":1,"degraded":0,"questions":[0,1,2,3,4,5,6,8],"answers":[0,1,2,3,4,5,6,8],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":0,"turns":7,"gap":3,"degraded":0,"questions":[0,1,2,3,4,5,6,10],"answers":[0,1,2,3,4,5,6,10],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":7,"gap":3,"degraded":0,"questions":[0,1,2,3,4,5,6,10],"answers":[0,1,2,3,4,5,6,10],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":0,"turns":8,"gap":5,"degraded":0,"questions":[0,1,2,3,4,10,11,12,13],"answers":[0,1,2,3,4,10,11,12,13],"tail":8,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":8,"gap":5,"degraded":0,"questions":[0,1,2,3,4,10,11,12,13],"answers":[0,1,2,3,4,10,11,12,13],"tail":8,"ttl":true,"isolated":true,"ordered":false},
+    {"first":0,"turns":11,"gap":2,"degraded":0,"questions":[0,1,2,3,4,10,11,12,13],"answers":[0,1,2,3,4,10,11,12,13],"tail":8,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":11,"gap":2,"degraded":0,"questions":[0,1,2,3,4,10,11,12,13],"answers":[0,1,2,3,4,10,11,12,13],"tail":8,"ttl":true,"isolated":true,"ordered":false},
+    {"first":0,"turns":12,"gap":1,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8,9,10,11,13],"answers":[0,1,2,3,4,5,6,7,8,9,10,11,13],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":12,"gap":1,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8,9,10,11,13],"answers":[0,1,2,3,4,5,6,7,8,9,10,11,13],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":0,"turns":12,"gap":6,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8,9,10,11,18],"answers":[0,1,2,3,4,5,6,7,8,9,10,11,18],"tail":6,"ttl":true,"isolated":true,"ordered":false},
+    {"first":1,"turns":12,"gap":6,"degraded":0,"questions":[0,1,2,3,4,5,6,7,8,9,10,11,18],"answers":[0,1,2,3,4,5,6,7,8,9,10,11,18],"tail":6,"ttl":true,"isolated":true,"ordered":false}
+  ]
+}
