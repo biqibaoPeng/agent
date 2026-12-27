@@ -178,6 +178,29 @@ async def test_other_workflows_keep_their_authority_and_prompt(kind):
         assert len(result.agents) == 2
 
 
+async def test_unreceived_parcel_does_not_imply_advance_refund():
+    provider = Provider()
+    provider.output = json.dumps(DECLINED)
+    orch = AgentOrchestrator(
+        api_key="",
+        client=provider,
+        evidence_policy="verified",
+        skill_manager=SimpleNamespace(prompt_for=lambda *_: ""),
+    )
+    req = Request(
+        "能先申请退款吗",
+        "u",
+        "c",
+        intent=IntentCategory.BILLING,
+        history=[{"role": "user", "content": "包裹没收到"}],
+        knowledge=DOCS,
+    )
+    result = await orch.run(req)
+    assert "物流延误本身不能证明退款资格" in provider.calls[-1]["system"]
+    assert "资料不足" in result.response and "是否已发货" in result.response
+    assert req.trace[-1] == "evidence_insufficient" and not req.citations
+
+
 async def test_pairing_reuses_identical_prefix_only_and_accounts_for_real_calls():
     provider = Provider()
     pair = PairClient(provider)

@@ -64,6 +64,16 @@ def _previous_user(history: list[dict] | None) -> str:
     return next((m["content"] for m in reversed((history or [])[-3:]) if m["role"] == "user"), "")
 
 
+def refund_during_delay(message: str, history: list[dict] | None) -> bool:
+    """A delay does not establish eligibility or the order of a refund and a return."""
+    if not re.search(r"退款|退钱|退费|退货|refund", message, re.I):
+        return False
+    return any(
+        SHIPPING_TOPIC.search(text) and _DELAY.search(text)
+        for text in (message, _previous_user(history))
+    )
+
+
 def tracking_followup(message: str, history: list[dict] | None) -> bool:
     if not _BARE_TRACKING.fullmatch(message):
         return False

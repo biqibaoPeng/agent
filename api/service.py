@@ -8,6 +8,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from anthropic import AsyncAnthropic
 
 from agents.agent_orchestrator import AgentOrchestrator, Request
+from core.handoff import ticket_receipt
 from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
 from core.lexicon import required_operations, supports_operation
 from core.openai_responses import OpenAIResponsesClient
@@ -182,7 +183,7 @@ class ChatService:
                 self.tickets.create, user, conv, result.reason, req.message
             )
             req.trace.append("create_ticket")
-            result.response += f"\n工单号 {ticket_id}，可凭编号查询处理进度。"
+            result.response = ticket_receipt(result.response, req.message, ticket_id)
         memory_degraded = await self.memory.add_turn(
             user, conv, req.message, result.response, context=ctx, compact=priority is None
         )

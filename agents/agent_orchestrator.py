@@ -32,7 +32,12 @@ from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, extract_text_content
-from core.shipping import TRACKING_NUMBER, ShippingGuide, unverified_address_claim
+from core.shipping import (
+    TRACKING_NUMBER,
+    ShippingGuide,
+    refund_during_delay,
+    unverified_address_claim,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +283,14 @@ class BaseAgent:
             req.citations = result.sources
             req.trace.append(result.event)
             req.provider_failed |= result.event == "evidence_invalid"
+            if result.event == "evidence_insufficient" and refund_during_delay(
+                req.message, req.history
+            ):
+                return (
+                    "仅凭未收到货，现有资料不足以确认能否先办退款。"
+                    "请先核对购买时间、订单是否已发货和最后一条物流记录，"
+                    "再通过官方客服核实查件及售后处理顺序。请勿发送支付凭证或完整地址。"
+                )
             return result.content
         return content
 
@@ -293,8 +306,19 @@ class BaseAgent:
         topic = req.message
         if req.shipping and self.agent_type == AgentType.GENERAL:
             topic += " " + req.shipping.keyword
-        if req.shipping and self.agent_type == AgentType.BILLING:
-            prompt += "本次协作只解释退款和账单规则，物流问题由通用客服回答。"
+        if self.agent_type == AgentType.BILLING:
+            if req.shipping:
+                prompt += (
+                    "你的回答会与查件步骤一起展示。只说明与问题直接相关的退款条件和下一步。"
+                    "不要重复其他客服的内容，不要把用户转介给另一个 Agent，避免索要交易明细。"
+                )
+            if refund_during_delay(req.message, req.history):
+                prompt += (
+                    "用户提到尚未收到货。物流延误本身不能证明退款资格。先说明尚需核验，"
+                    "区分能提交售后咨询、具备退款条件和退款已完成。"
+                    "只解释与发货状态和退货顺序有关的资料，不推定能先退款。"
+                    "引导用户核对下单时间和当前状态，通过官方渠道确认未收货时如何处理。"
+                )
         skill_prompt = self._skill_manager.prompt_for(topic, self.agent_type.value)
         if not skill_prompt:
             return prompt
@@ -435,7 +459,7 @@ class AgentOrchestrator:
         if req.intent == IntentCategory.ESCALATION or req.urgency == UrgencyLevel.CRITICAL:
             return OrchestratorResult(
                 request_id=req.request_id,
-                response="已登记人工处理请求，请保留工单编号。",
+                response="已收到您的人工处理请求。",
                 agent_type=AgentType.ESCALATION,
                 intent=req.intent,
                 escalated=True,
@@ -466,9 +490,7 @@ class AgentOrchestrator:
 
         return OrchestratorResult(
             request_id=req.request_id,
-            response=response.content
-            if response.success
-            else "自动回复暂不可用，已登记人工处理请求。",
+            response=response.content if response.success else "自动回复暂不可用，需要人工协助。",
             agent_type=response.agent_type,
             intent=req.intent,
             escalated=response.escalate or not response.success,
@@ -524,7 +546,7 @@ class AgentOrchestrator:
         )
         parts = [f"[{r.agent_type.value}]\n{r.content}" for r in good]
         if degraded and escalate:
-            parts.append("部分问题未能自动处理，已登记人工处理请求。")
+            parts.append("部分问题未能自动处理，需要人工协助。")
         return OrchestratorResult(
             request_id=req.request_id,
             response="\n\n".join(parts),

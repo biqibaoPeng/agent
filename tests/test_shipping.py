@@ -6,7 +6,31 @@ import shutil
 import pytest
 from conftest import session
 
+from core.handoff import ticket_receipt
 from core.settings import ROOT, Settings
+from core.shipping import refund_during_delay
+
+
+def test_delay_refund_scoped_to_current_and_previous_user():
+    previous = [
+        {"role": "user", "content": "快递延误了"},
+        {"role": "assistant", "content": "可查件"},
+    ]
+    assert refund_during_delay("可以先退款吗", previous)
+    assert refund_during_delay("快递没到能退款吗", None)
+    assert not refund_during_delay("如何查找快递", previous)
+    assert not refund_during_delay("退款多久到账", [{"role": "assistant", "content": "包裹没到"}])
+    assert not refund_during_delay("怎么退款", previous + [{"role": "user", "content": "会员续费"}])
+
+
+def test_receipt_needs_an_id_and_only_shipping_requests_get_parcel_advice():
+    with pytest.raises(ValueError):
+        ticket_receipt("需要人工", "转人工", "")
+    generic = ticket_receipt("收到", "登录不了", "T100")
+    assert "T100" in generic and "查询工单" in generic and "包裹" not in generic
+    shipping = ticket_receipt("收到", "我的快递", "T111")
+    assert "T111" in shipping and "运单号" in shipping and "还没有接通" in shipping
+
 
 DATASET = ROOT / "evaluation" / "datasets" / "shipping.json"
 SKILL = "物流配送支持规范"

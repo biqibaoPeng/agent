@@ -215,6 +215,36 @@ async def test_live_pipeline_includes_skill_history_and_rag(live):
     assert report["judge"] == "llm" and report["pass_rate"] == 1
 
 
+async def test_judge_observes_an_isolated_receipt_and_never_gets_gold_labels(live):
+    http, rt, provider = live
+    cases = [
+        {"question": "快递一直没到，给我转人工", "expected": ["hidden_marker_123"]},
+        {"question": "退款流程是什么？"},
+    ]
+    result = (
+        (
+            await http.post(
+                "/eval/run", headers=token(ADMIN), json={"intent_cases": [], "dialog_cases": cases}
+            )
+        )
+        .raise_for_status()
+        .json()
+    )
+    first, second = [row["metadata"] for row in result["results"]]
+    assert first["isolated_ticket_status"] == "open" and "工单号" in first["response"]
+    assert "eval_ticket_receipt" in first["trace"]
+    assert not second["isolated_ticket_status"] and "退款政策" in second["reference_titles"]
+    prompts = [
+        c["messages"][-1]["content"]
+        for c in provider.calls
+        if "客服质量评估专家" in c["messages"][-1]["content"]
+    ]
+    assert len(prompts) == 2 and "hidden_marker_123" not in str(prompts)
+    assert "isolated_ticket_status" in prompts[0] and "open" in prompts[0]
+    assert "退款政策" in prompts[1] and "快递一直没到" not in prompts[1]
+    assert not rt.tickets.queue("open", 20, 0)
+
+
 async def test_refinement_in_chat_and_isolated_evaluator(tmp_path, monkeypatch, local_embeddings):
     monkeypatch.setattr("core.settings.dotenv_values", lambda _: {})
     monkeypatch.setenv("ECHOMIND_INTENT_STRATEGY", "dynamic")
