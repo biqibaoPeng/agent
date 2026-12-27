@@ -315,6 +315,7 @@ class Runtime:
                 redis_url=settings.redis_url,
                 redis_password=settings.redis_password,
                 enable_profiles=settings.enable_profiles,
+                memory_retrieval=settings.memory_retrieval,
                 chroma=runtime.kb.client,
                 local=demo,
                 **config,

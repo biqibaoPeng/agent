@@ -12,10 +12,11 @@ from enum import Enum
 from typing import Any, Dict, List
 
 import redis.asyncio as redis
-from redis.exceptions import RedisError
+from redis.exceptions import RedisError, WatchError
 
 from core.llm_utils import extract_text_content
 from mcp.knowledge_base import collection, connect_chroma
+from memory.episode_ranking import LIMIT, POOL, Episode, select
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class MemoryManager:
     KEEP = 6
     TTL = 86400
     LOCAL_LIMIT = 512
+    WRITE_ATTEMPTS = 5
 
     def __init__(
         self,
@@ -97,6 +99,7 @@ class MemoryManager:
         local=False,
         redis_password=None,
         enable_profiles=False,
+        memory_retrieval="temporal",
     ):
         self._model = model
         if not client and api_key:
@@ -115,6 +118,9 @@ class MemoryManager:
             if redis_url
             else None
         )
+        if memory_retrieval not in ("semantic", "temporal"):
+            raise ValueError("Invalid memory retrieval mode")
+        self.memory_retrieval = memory_retrieval
         self.enable_profiles = enable_profiles
         self._local_working: OrderedDict[str, WorkingState] = OrderedDict()
         self._chroma = chroma or connect_chroma(chroma_host, chroma_port, chroma_path)
@@ -193,10 +199,7 @@ class MemoryManager:
                 pipe.get(key + ":summary")
                 rows, stored = await pipe.execute()
             messages = self._decode(rows)
-            # A timeout after EXEC can mean that a pending turn is already stored.
-            # Merge only unacknowledged messages, even after a cold process start.
-            known = {self._encode(m) for m in messages}
-            messages.extend(m for m in cached.pending if self._encode(m) not in known)
+            messages.extend(self._unacknowledged(messages, cached.pending))
             self.degraded = False
             return messages, stored or "", False
         except (RedisError, OSError):
@@ -228,48 +231,100 @@ class MemoryManager:
             allow_compaction=compact,
         )
 
+    @classmethod
+    def _unacknowledged(cls, messages, pending):
+        # A timeout after EXEC may leave a locally pending turn on the server.
+        if not pending:
+            return []
+        known = {cls._encode(m) for m in messages}
+        return [m for m in pending if cls._encode(m) not in known]
+
     async def _append(self, user_id, conv_id, incoming, *, context=None, allow_compaction=True):
-        # ChatService holds the same conversation lock from read through write.
         key = self._wm_key(user_id, conv_id)
-        if context is None:
-            messages, summary, offline = await self._snapshot(key)
+        cached = self._local(key)
+        messages = list(context.recent_messages if context else cached.messages) + incoming
+        summary = context.summary if context else cached.summary
+        episode = None
+        if self._redis is None:
+            if allow_compaction and len(messages) >= self.COMPRESS_AT:
+                older, messages = messages[: -self.KEEP], messages[-self.KEEP :]
+                text = await self._summarize(older)
+                episode = (older[-1], text)
+                summary = self._extend_summary(summary, text)
         else:
-            messages = list(context.recent_messages)
-            summary, offline = context.summary, context.degraded
-        pending = self._local(key).pending
-        messages.extend(incoming)
-        if offline:
-            self._remember(key, messages, summary, pending + incoming)
-            return True
-        compact = allow_compaction and len(messages) >= self.COMPRESS_AT
-        if compact:
-            older = messages[: -self.KEEP]
-            messages = messages[-self.KEEP :]
-            summary = await self._compress(user_id, conv_id, older, summary)
-        failed = False
-        if self._redis is not None:
             try:
-                async with self._redis.pipeline(transaction=True) as pipe:
-                    if compact or pending:
-                        pipe.delete(key)
-                    # LPUSH with several arguments puts the last argument at the head.
-                    pipe.lpush(
-                        key,
-                        *(self._encode(m) for m in (messages if compact or pending else incoming)),
-                    )
-                    pipe.ltrim(key, 0, self.WORKING_MAX - 1)
-                    pipe.expire(key, self.TTL)
-                    if summary:
-                        pipe.setex(key + ":summary", self.TTL, summary)
-                    await pipe.execute()
+                if context and context.degraded:
+                    # Preserve write ordering until the next successful remote read.
+                    self._remember(key, messages, summary, cached.pending + incoming)
+                    return True
+                messages, summary, episode = await self._commit_redis(
+                    key, incoming, cached.pending, allow_compaction
+                )
                 self.degraded = False
             except (RedisError, OSError):
-                failed = self.degraded = True
-                logger.warning("Redis unavailable, retaining bounded local snapshot")
-        self._remember(key, messages, summary, pending + incoming if failed else [])
-        return failed
+                self.degraded = True
+                self._remember(key, messages, summary, cached.pending + incoming)
+                logger.warning("Redis write unavailable, retaining bounded local snapshot")
+                return True
+        self._remember(key, messages, summary, [])
+        if episode:
+            await self._archive(user_id, conv_id, *episode)
+        return False
 
-    async def _compress(self, user, conv, older, previous):
+    @staticmethod
+    def _extend_summary(previous, text):
+        return (previous + "\n" + text).strip()[-1600:]
+
+    async def _commit_redis(self, key, incoming, pending, allow_compaction):
+        """Commit against current history. Never rerun the agent or its side effects."""
+        summary_key = key + ":summary"
+        prepared = []
+        text = ""
+        for _ in range(self.WRITE_ATTEMPTS):
+            try:
+                async with self._redis.pipeline(transaction=True) as pipe:
+                    await pipe.watch(key, summary_key)
+                    stored = self._decode(await pipe.lrange(key, 0, self.WORKING_MAX - 1))
+                    summary = await pipe.get(summary_key) or ""
+                    # A dropped connection can surface as WatchError after EXEC.
+                    # Re-read before retrying, including this exact in-flight turn.
+                    additions = self._unacknowledged(stored, pending + incoming)
+                    if not additions:
+                        return stored, summary, None
+                    messages = stored + additions
+                    compact = allow_compaction and len(messages) >= self.COMPRESS_AT
+                    if compact and (
+                        not prepared
+                        or messages[: len(prepared)] != prepared
+                        or not self.KEEP <= len(messages) - len(prepared) <= self.WORKING_MAX
+                    ):
+                        older = messages[: -self.KEEP]
+                    else:
+                        pipe.multi()
+                        episode = None
+                        if compact:
+                            messages = messages[len(prepared) :]
+                            additions = messages
+                            episode = (prepared[-1], text)
+                            summary = self._extend_summary(summary, text)
+                            pipe.delete(key)
+                            pipe.setex(summary_key, self.TTL, summary)
+                        else:
+                            # An old request must never overwrite a newer summary.
+                            pipe.expire(summary_key, self.TTL)
+                        pipe.lpush(key, *(self._encode(m) for m in additions))
+                        pipe.ltrim(key, 0, self.WORKING_MAX - 1)
+                        pipe.expire(key, self.TTL)
+                        await pipe.execute()
+                        return messages, summary, episode
+                # Release WATCH and the connection during model work. Recheck
+                # the prefix before trimming; a concurrent append may be retained.
+                prepared, text = older, await self._summarize(older)
+            except WatchError:
+                continue
+        raise WatchError("Conversation changed repeatedly")
+
+    async def _summarize(self, older):
         text = "\n".join(f"{m.role.value}: {m.content[:500]}" for m in older)
         summary = text[:800]
         if self._client:
@@ -288,28 +343,51 @@ class MemoryManager:
                 summary = extract_text_content(resp.content).strip()[:800] or summary
             except Exception:
                 logger.warning("摘要服务不可用，保留截断历史")
+        return summary
+
+    async def _archive(self, user, conv, last, summary):
         try:
             key = hashlib.sha256(
-                json.dumps([user, conv, older[-1].timestamp.isoformat()]).encode()
+                json.dumps([user, conv, last.timestamp.isoformat()]).encode()
             ).hexdigest()
             await asyncio.to_thread(
                 self._episodic.upsert,
                 ids=[key],
                 documents=[summary],
-                metadatas=[{"user_id": user, "conv_id": conv}],
+                metadatas=[
+                    {
+                        "user_id": user,
+                        "conv_id": conv,
+                        "window_us": int(last.timestamp.timestamp() * 1_000_000),
+                        "window_day": last.timestamp.date().isoformat(),
+                    }
+                ],
             )
         except Exception:
             logger.warning("情景记忆归档失败")
-        return (previous + "\n" + summary).strip()[-1600:]
 
     async def _search_episodic(self, user, query):
         if not query:
             return []
         try:
+            temporal = self.memory_retrieval == "temporal"
             rows = await asyncio.to_thread(
-                self._episodic.query, query_texts=[query], n_results=3, where={"user_id": user}
+                self._episodic.query,
+                query_texts=[query],
+                n_results=POOL if temporal else LIMIT,
+                where={"user_id": user},
+                include=["documents", "metadatas"],
             )
-            return (rows.get("documents") or [[]])[0]
+            documents = (rows.get("documents") or [[]])[0]
+            metadata = (rows.get("metadatas") or [[]])[0]
+            episodes = [
+                Episode.from_record(doc, meta)
+                for doc, meta in zip(documents, metadata, strict=True)
+                if isinstance(doc, str) and isinstance(meta, dict) and meta.get("user_id") == user
+            ]
+            if not temporal:
+                return [e.text for e in episodes[:LIMIT]]
+            return [episodes[i].display() for i in select(query, episodes)]
         except Exception:
             logger.warning("历史检索不可用")
             return []

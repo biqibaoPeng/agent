@@ -72,11 +72,15 @@ def validate(report, name):
 
 
 def limit_embedding_threads(kb):
+    configure_encoder(kb._collection)
+
+
+def configure_encoder(collection):
     # Use the usual Chroma embedding function with a small CPU thread pool.
     import onnxruntime as ort
     from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-    encoder = kb._collection._embedding_function
+    encoder = collection._embedding_function
     if isinstance(encoder, ONNXMiniLM_L6_V2):
         model = encoder.DOWNLOAD_PATH / encoder.EXTRACTED_FOLDER_NAME / "model.onnx"
         if model.is_file():
