@@ -1,0 +1,25 @@
+{
+  "code": "7453f9bf60762b571404b7f7424ea33b2b7e02c36233ee6827ba01c56165672a",
+  "driver": "e5a1de7370e494734de591ece6099e184946fc811d93b8fa73c85d671965bd3e",
+  "model": "gpt-6.1-sol",
+  "observed": [
+    "gpt-6.1-sol"
+  ],
+  "timeout_s": 45,
+  "redis": "docker",
+  "usage": {
+    "requests": 14,
+    "completed": 14,
+    "reported_requests": 14,
+    "input_tokens": 3888,
+    "output_tokens": 491
+  },
+  "writes": 0,
+  "denied": 403,
+  "rows": [
+    {"stage":"archive-0","turns":8,"before":14,"recent":6,"summary_calls":1,"summary_contains_value":true,"archive_matches":true,"redis_matches":true,"dated":true,"summary_sha256":"766eac2e935a74990b56999df5425ba3586ee2371afcf668fb2ccf0131cf11a2","ok":true},
+    {"stage":"archive-1","turns":8,"before":14,"recent":6,"summary_calls":1,"summary_contains_value":true,"archive_matches":true,"redis_matches":true,"dated":true,"summary_sha256":"f4ef653084fe288411c28dc13837981eb67e7608d2c2bf288afba543a7c336b0","ok":true},
+    {"stage":"owner","correct":true,"fresh":true,"isolated":true,"response_sha256":"688c7fa150b453a29da34be7a6e217c018d2cb62521033021f232821d0a380aa","trace":["intent","memory_recall","memory_supported"],"ok":true},
+    {"stage":"other","correct":true,"fresh":true,"isolated":true,"response_sha256":"844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0","trace":["intent","memory_recall","memory_insufficient"],"ok":true}
+  ]
+}

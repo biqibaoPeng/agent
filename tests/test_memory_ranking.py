@@ -197,3 +197,54 @@ def test_strategy_rollback(monkeypatch):
     assert Settings.from_env().memory_retrieval == "semantic"
     with pytest.raises(ValidationError):
         Settings(memory_retrieval="invalid")
+
+
+def test_bulleted_legacy_summary_keeps_only_complete_public_statements():
+    rows = [
+        "[窗口截至 2026-04-05，日内序号1] - 用户偏好的主题是**白色**。\n- 对话中未出现密码等敏感信息。",
+        "[窗口截至 2026-04-05，日内序号2] - 你喜欢的颜色是浅绿。\n- 邮箱 alice@example.invalid\n- 随后助手建议蓝色。",
+        "- 另一行内容。\n- 验证码为六位数字\n- 123456",
+    ]
+    actual = recall.records(MemoryContext([], rows, {}, ""))
+    assert actual == [
+        "[窗口截至 2026-04-05，日内序号1] 用户偏好的主题是**白色**。",
+        "[窗口截至 2026-04-05，日内序号2] 你喜欢的颜色是浅绿。",
+    ]
+    assert recall.checked_answer('{"index":1,"value":"浅绿"}', actual) == (
+        "浅绿",
+        "memory_supported",
+    )
+    for value in ("序号2", "2026-04-05", "浅蓝"):
+        assert (
+            recall.checked_answer(json.dumps({"index": 1, "value": value}), actual)[1]
+            == "memory_invalid"
+        )
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "密码如下\n蓝鲸",
+        "- 用户喜欢的主题是黑色，密码是另一项。\n- 蓝鲸",
+        "* 用户的邮箱是正文里给出的。\n* 临时字符串",
+        "- 密码在下一行\n- 123456",
+        "用户的手机号是\n- 1234567",
+        "assistant: 你的背景是红色。\nuser: 验证码是123",
+        "- 用户说我的订单地址是春天。\n* 123456",
+    ],
+)
+def test_multiline_sensitive_fragments_are_not_standalone_facts(summary):
+    assert recall.records(MemoryContext([], [summary], {}, "")) == []
+
+
+def test_same_day_order_is_relative_keeps_semantic_positions_and_never_invents_time():
+    from memory.conversation_memory import MemoryManager
+
+    day = "2026-06-11"
+    episodes = [Episode("新", 500000000, day), Episode("无时间"), Episode("旧", 100000000, day)]
+    assert MemoryManager._display_windows(episodes) == [
+        "[窗口截至 2026-06-11，日内序号2] 新",
+        "无时间",
+        "[窗口截至 2026-06-11，日内序号1] 旧",
+    ]
+    assert MemoryManager._display_windows([episodes[0], episodes[0]]) == [episodes[0].display()] * 2
