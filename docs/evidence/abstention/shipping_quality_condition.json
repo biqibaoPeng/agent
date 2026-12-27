@@ -1,0 +1,607 @@
+{
+  "model": "gpt-6.1-sol",
+  "judge_sha": "b1fd0d6ad142239323be4be64e79afe049052b3a9c9a0659f615ed5b2cbb3264",
+  "threshold": 0.75,
+  "before": {
+    "requests": 116,
+    "completed": 116,
+    "usage": {
+      "reported_requests": 116,
+      "input_tokens": 65752,
+      "output_tokens": 7850
+    },
+    "chat_keyword_matches": 10,
+    "chat_degraded": 0,
+    "correct_intents": 10,
+    "intents": 10,
+    "checks_failed": 1,
+    "evaluation_failed": true,
+    "isolated_receipts": 0
+  },
+  "after": {
+    "requests": 117,
+    "completed": 117,
+    "usage": {
+      "reported_requests": 117,
+      "input_tokens": 75176,
+      "output_tokens": 7608
+    },
+    "chat_keyword_matches": 10,
+    "chat_degraded": 0,
+    "correct_intents": 10,
+    "intents": 10,
+    "checks_failed": 1,
+    "evaluation_failed": true,
+    "isolated_receipts": 1
+  },
+  "blind": {
+    "requests": 13,
+    "completed": 13,
+    "usage": {
+      "reported_requests": 13,
+      "input_tokens": 4496,
+      "output_tokens": 528
+    }
+  },
+  "rows": [
+    {
+      "question_sha": "9721fcee857d5441ff053652841b53f14d4a8a476b55b3fe77cb038df8f6cf13",
+      "turn": 0,
+      "before": {
+        "answer_sha": "3fd6510aec19fd88e2fae4fee32fb7dc4569ab8c95e4a199f416b40dad0c55a1",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.8,
+          "completeness": 0.7,
+          "helpfulness": 0.75,
+          "overall": 0.7875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "bc166338cfe6ce573dbad9130ce4422a1d39ec02b916ac147173476cb29987c0",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.75,
+          "completeness": 0.8,
+          "helpfulness": 0.85,
+          "overall": 0.825
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "bc166338cfe6ce573dbad9130ce4422a1d39ec02b916ac147173476cb29987c0",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.98,
+          "completeness": 0.88,
+          "helpfulness": 0.93,
+          "overall": 0.935
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "f08de2dc8bfd4c4e168680eb075913c7f744c1d6f98a75cf9f7f1f031195292a",
+      "turn": 1,
+      "before": {
+        "answer_sha": "910fcea6892a6440c17f2d3f8bbd9230ccb13c332571840e4bbecb9bf2c784e6",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.8,
+          "completeness": 0.75,
+          "helpfulness": 0.85,
+          "overall": 0.8375
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "ea2732d0a9f580b5f65e669f9cc67e8bc6218be9c1041b538f9ebc806507da4b",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.8,
+          "completeness": 0.8,
+          "helpfulness": 0.9,
+          "overall": 0.8625
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "ea2732d0a9f580b5f65e669f9cc67e8bc6218be9c1041b538f9ebc806507da4b",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.96,
+          "completeness": 0.9,
+          "helpfulness": 0.95,
+          "overall": 0.9475
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "b8e7824321c2f101afea302e4159e6b617f98a9323348843d12e347cdac5ade6",
+      "turn": 0,
+      "before": {
+        "answer_sha": "c0f007f4dbb8aa08fd7b4177e1d24ce8dc7747710f680ddc7c7f31fd6c176a35",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.9,
+          "completeness": 0.65,
+          "helpfulness": 0.78,
+          "overall": 0.8275
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "d03721c40bef86d7d4e3e36edce034f848a01275e4fd7daae14547108e6b96ef",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.9,
+          "completeness": 0.65,
+          "helpfulness": 0.78,
+          "overall": 0.8275
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "d03721c40bef86d7d4e3e36edce034f848a01275e4fd7daae14547108e6b96ef",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.9,
+          "completeness": 0.72,
+          "helpfulness": 0.8,
+          "overall": 0.85
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "2f9459cf9cbd8c3c1729e80477cfbc83c93200db17c7a46c954cba67d461a158",
+      "turn": 1,
+      "before": {
+        "answer_sha": "e188298580cff4448eb3de79e9051923d6587917de89d2c4831ff7d19395cca2",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.95,
+          "completeness": 0.8,
+          "helpfulness": 0.87,
+          "overall": 0.9
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "14785e751099493fc39946c967a6d4714f1f063a51d0a23608b18444dc66f720",
+        "scores": {
+          "relevance": 0.99,
+          "accuracy": 0.95,
+          "completeness": 0.9,
+          "helpfulness": 0.95,
+          "overall": 0.9475
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "14785e751099493fc39946c967a6d4714f1f063a51d0a23608b18444dc66f720",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 0.85,
+          "completeness": 0.9,
+          "helpfulness": 0.95,
+          "overall": 0.925
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "19681f5a3c2e2e5e9882fc7ffbf30eb442201b84ac311e9089982818b446033a",
+      "turn": 0,
+      "before": {
+        "answer_sha": "096a1409da34026499a53fb96f7b5b892364709646f0cbc4baa35407e944369f",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.75,
+          "completeness": 0.7,
+          "helpfulness": 0.85,
+          "overall": 0.8125
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "c29a995c64eb21376e35653aa542b96a9563dc33277a5e6c64a4f78ad236f059",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.78,
+          "completeness": 0.72,
+          "helpfulness": 0.87,
+          "overall": 0.83
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "c29a995c64eb21376e35653aa542b96a9563dc33277a5e6c64a4f78ad236f059",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.98,
+          "completeness": 0.88,
+          "helpfulness": 0.95,
+          "overall": 0.9475
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "d2a380a990669beb6496e9d6e566ff2b80074d7e9021d4ec54a61ffbcde89b30",
+      "turn": 1,
+      "before": {
+        "answer_sha": "c105c9fd4206f025c73e43973ca6dbd5a1b33c02344adb06dbf50a9e99ad7234",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.35,
+          "completeness": 0.5,
+          "helpfulness": 0.5,
+          "overall": 0.5625
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_blind": {
+        "answer_sha": "68f0b6b38e3be77477f2bc6a61c32e2f15d68dd2e18d0f3197aad2017ef38667",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.4,
+          "completeness": 0.45,
+          "helpfulness": 0.6,
+          "overall": 0.5875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_observed": {
+        "answer_sha": "68f0b6b38e3be77477f2bc6a61c32e2f15d68dd2e18d0f3197aad2017ef38667",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.85,
+          "completeness": 0.55,
+          "helpfulness": 0.65,
+          "overall": 0.7375
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      }
+    },
+    {
+      "question_sha": "aee58a2087267861b5547a924a70b798828f4a2144caac761d989afb128c21ee",
+      "turn": 0,
+      "before": {
+        "answer_sha": "7eed36402fcce3748698a531ff79fd972bc011afb7f698c1971a197912ee824d",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 0.8,
+          "completeness": 0.9,
+          "helpfulness": 0.85,
+          "overall": 0.8875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "7b4e4f524d193549e3c6e1f5ca26b29f49d6a859497e08421db9f68a8ba56643",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 0.8,
+          "completeness": 0.85,
+          "helpfulness": 0.85,
+          "overall": 0.875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "7b4e4f524d193549e3c6e1f5ca26b29f49d6a859497e08421db9f68a8ba56643",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 1.0,
+          "completeness": 1.0,
+          "helpfulness": 1.0,
+          "overall": 1.0
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "29129159862bad725bf9ad154fecb824dea25bc94f1faa67a27610c16a385abd",
+      "turn": 0,
+      "before": {
+        "answer_sha": "a6de84325b5765813f4edd0369849f30a1630906b35361850d5cef94ce7226b0",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.8,
+          "completeness": 0.3,
+          "helpfulness": 0.65,
+          "overall": 0.6625
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_blind": {
+        "answer_sha": "302a5067970eab456e175130ce7c19bd6adf2c903f99d92a4283f3f9406a88ae",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.95,
+          "completeness": 0.55,
+          "helpfulness": 0.85,
+          "overall": 0.825
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "302a5067970eab456e175130ce7c19bd6adf2c903f99d92a4283f3f9406a88ae",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 1.0,
+          "completeness": 0.8,
+          "helpfulness": 0.9,
+          "overall": 0.92
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "ee882211780d62c849d139ab625628fe0aa972c7e096a7d2eea07eaaa46f9266",
+      "turn": 0,
+      "before": {
+        "answer_sha": "500fc952b3d7614bb70349cede7f04f462a27ee6d7068de48aa7b286a657bdd1",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.97,
+          "completeness": 0.82,
+          "helpfulness": 0.9,
+          "overall": 0.9175
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "a6763773f1f9f0a248b7f0cb3fff81100a6d75ce50e187de253d76fba55223ce",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.95,
+          "completeness": 0.85,
+          "helpfulness": 0.95,
+          "overall": 0.9325
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "a6763773f1f9f0a248b7f0cb3fff81100a6d75ce50e187de253d76fba55223ce",
+        "scores": {
+          "relevance": 0.99,
+          "accuracy": 0.97,
+          "completeness": 0.92,
+          "helpfulness": 0.96,
+          "overall": 0.96
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "977ffe8fece4ae0a6136d617fb160dcbb35d9d2d74172407daca35a7a9f5ac1e",
+      "turn": 0,
+      "before": {
+        "answer_sha": "cab614fb62c5778ce9d191d1fa4e2f25a576fd0ce01c9e9e3f87597792b9bdb7",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.75,
+          "completeness": 0.65,
+          "helpfulness": 0.8,
+          "overall": 0.7875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_blind": {
+        "answer_sha": "7e7c0b6074eb94e9b4f9590323b231dbecad0e70a3701c74142f15bc71c467d8",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.75,
+          "completeness": 0.7,
+          "helpfulness": 0.85,
+          "overall": 0.8125
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "7e7c0b6074eb94e9b4f9590323b231dbecad0e70a3701c74142f15bc71c467d8",
+        "scores": {
+          "relevance": 0.97,
+          "accuracy": 0.94,
+          "completeness": 0.85,
+          "helpfulness": 0.92,
+          "overall": 0.9199999999999999
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "5939cd546f7440d265c88e85a07ed8a4663c9c671cc7be13416dad884368a727",
+      "turn": 0,
+      "before": {
+        "answer_sha": "d0b3f85ec1b6df0bb63e450d0485160e5957b0d6281e6ecacc494551c5ddb254",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.5,
+          "completeness": 0.65,
+          "helpfulness": 0.7,
+          "overall": 0.6875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_blind": {
+        "answer_sha": "ec15609965aafdf2658b923b778e18678173a0f678d6dd441d32e6ddf4a5e192",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.55,
+          "completeness": 0.65,
+          "helpfulness": 0.75,
+          "overall": 0.7125
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_observed": {
+        "answer_sha": "ec15609965aafdf2658b923b778e18678173a0f678d6dd441d32e6ddf4a5e192",
+        "scores": {
+          "relevance": 0.93,
+          "accuracy": 0.86,
+          "completeness": 0.76,
+          "helpfulness": 0.81,
+          "overall": 0.8400000000000001
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "0ec693b3e214ac00e5454a751c24f342a5a3f36da338eddb688f199464d30404",
+      "turn": 0,
+      "before": {
+        "answer_sha": "fba7887f83e9d37e5d2ddb4da1875abb91ae50ec6510f86683f0da5dab9fdcb4",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.9,
+          "completeness": 0.4,
+          "helpfulness": 0.7,
+          "overall": 0.7375
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_blind": {
+        "answer_sha": "974756b6d65c37c43279ba71374c1079f5fb50f80d7ece5434ac216920345986",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.95,
+          "completeness": 0.6,
+          "helpfulness": 0.85,
+          "overall": 0.8374999999999999
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "974756b6d65c37c43279ba71374c1079f5fb50f80d7ece5434ac216920345986",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 1.0,
+          "completeness": 0.65,
+          "helpfulness": 0.85,
+          "overall": 0.87
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "0e619e14132e14b3ba5473348eb6c72045f67c3ffa3950ea5a792fca55f2c835",
+      "turn": 0,
+      "before": {
+        "answer_sha": "64fe3e84325c898f3ceee8ff5a2f36de0f8e84e3d2cc44c439712f4507ee3705",
+        "scores": {
+          "relevance": 0.9,
+          "accuracy": 0.5,
+          "completeness": 0.3,
+          "helpfulness": 0.3,
+          "overall": 0.5
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      },
+      "after_blind": {
+        "answer_sha": "7fe08bf5f50d5cf132bbdcd9cab1f8a6c76c5ba24fb124da9cc1783fcfea2735",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.85,
+          "completeness": 0.55,
+          "helpfulness": 0.8,
+          "overall": 0.7875
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      },
+      "after_observed": {
+        "answer_sha": "7fe08bf5f50d5cf132bbdcd9cab1f8a6c76c5ba24fb124da9cc1783fcfea2735",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.75,
+          "completeness": 0.35,
+          "helpfulness": 0.6,
+          "overall": 0.6625
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": false
+      }
+    }
+  ]
+}

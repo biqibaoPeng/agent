@@ -30,6 +30,33 @@ def configure(monkeypatch, url):
     monkeypatch.setenv("ECHOMIND_OPENAI_API_KEY", KEY)
 
 
+def test_shipping_verifier_accepts_one_complete_provider_source(monkeypatch, tmp_path):
+    disk = {
+        "ECHOMIND_OPENAI_BASE_URL": "https://provider.invalid/v1",
+        "ECHOMIND_OPENAI_MODEL": MODEL,
+        "ECHOMIND_OPENAI_API_KEY": KEY,
+        "ECHOMIND_ADMIN_KEY": "must-not-be-used",
+    }
+    for name in disk:
+        monkeypatch.delenv(name, raising=False)
+    reads = []
+
+    def load(path):
+        reads.append(path)
+        return disk
+
+    monkeypatch.setattr(verify_shipping, "dotenv_values", load)
+    assert not settings_for_run(tmp_path, False).api_key and not reads
+    settings = settings_for_run(tmp_path, True)
+    assert settings.base_url == disk["ECHOMIND_OPENAI_BASE_URL"] and settings.api_key == KEY
+    assert settings.admin_key != disk["ECHOMIND_ADMIN_KEY"]
+    assert reads == [verify_shipping.ROOT / ".env"]
+    monkeypatch.setenv("ECHOMIND_OPENAI_BASE_URL", "https://override.invalid/v1")
+    with pytest.raises(ConfigurationError, match="ECHOMIND_OPENAI_API_KEY"):
+        settings_for_run(tmp_path, True)
+    assert len(reads) == 1
+
+
 def test_provider_configuration_is_explicit_and_separate(monkeypatch, tmp_path):
     monkeypatch.setattr("core.settings.dotenv_values", lambda _: {})
     configure(monkeypatch, "https://example.invalid/v1")

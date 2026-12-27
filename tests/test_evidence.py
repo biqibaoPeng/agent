@@ -260,6 +260,44 @@ async def test_claim_policy_requires_evidence_even_with_shipping_advice(question
     assert req.trace[-1] == "evidence_insufficient"
 
 
+async def test_ordered_return_terms_use_retrieved_conditions_and_reject_incomplete_policy_quotes():
+    terms = [
+        "若订单已发货，需要先退货才能办理退款。",
+        "下单后十天内可申请无理由退款。",
+        "超过期限申请退款须提供质量问题证据。",
+    ]
+    docs = [{"title": "商家规则", "content": "".join(terms)}]
+    client = Provider()
+    orch = AgentOrchestrator(api_key="", client=client, evidence_policy="verified")
+    for truncated in (False, True):
+        q = terms.copy()
+        if truncated:
+            q[-1] = q[-1][4:]
+        client.output = json.dumps(
+            {
+                "sufficient": True,
+                "answer": "退款已完成。",
+                "evidence": [{"index": 0, "quote": s} for s in q],
+            }
+        )
+        req = Request(
+            "能先退款吗",
+            "u",
+            "c",
+            intent=IntentCategory.BILLING,
+            history=[{"role": "user", "content": "没有收到货"}],
+            knowledge=docs,
+        )
+        result = await orch.run(req)
+        assert "退款已完成" not in result.response
+        if truncated:
+            assert not req.visible_sources and "十天" not in result.response
+        else:
+            assert req.visible_sources == docs and all(s in result.response for s in terms)
+            assert result.response.index("十天") < result.response.index("先退货")
+            assert "7 天" not in result.response
+
+
 async def test_pairing_reuses_identical_prefix_only_and_accounts_for_real_calls():
     provider = Provider()
     pair = PairClient(provider)

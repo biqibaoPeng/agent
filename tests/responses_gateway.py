@@ -18,6 +18,8 @@ def grounded_policy_reply(prompt, system):
     docs = json.loads(prompt.split("\n", 2)[1])["documents"]
     billing = "账单服务专家" in system
     title, hint = ("退款政策", "工作日内审核") if billing else ("配送说明", "标准配送")
+    if billing and "核验以下子问题" in system:
+        hint = "已发货"
     for index, doc in enumerate(docs):
         if doc["title"] != title:
             continue

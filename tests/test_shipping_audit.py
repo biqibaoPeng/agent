@@ -61,6 +61,8 @@ async def test_regrading_changes_context_only_and_checks_paired_outputs(monkeypa
     assert not calls[2][-1] and "private-response" not in json.dumps(report)
     assert stats["after_blind"]["passed"] == n - 1 and stats["after_blind"]["judge_failures"] == 1
     assert stats["after_observed"]["passed"] == n
+    assert stats["before_to_after_blind"] == {"wins": 0, "losses": 1, "p": 1.0}
+    assert stats["after_blind_to_after_observed"] == {"wins": 1, "losses": 0, "p": 1.0}
     for key, value in (("answer_sha", "0" * 64), ("passed", False), ("degraded", True)):
         broken = deepcopy(report)
         broken["rows"][0]["after_blind"][key] = value

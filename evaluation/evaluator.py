@@ -6,7 +6,7 @@ import logging
 import pathlib
 import statistics
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -23,11 +23,11 @@ logger = logging.getLogger(__name__)
 def _isolated_ticket(path, user, conv, reason, subject):
     # Exercise the same transaction and ownership check without borrowing the service queue.
     store = TicketStore(path)
-    ticket_id = store.create(user, conv, reason, subject)
-    ticket = store.get(ticket_id, user)
-    if ticket["conv_id"] != conv or not ticket["events"]:
+    receipt = store.register(user, conv, reason, subject)
+    ticket = store.get(receipt.ticket_id, user)
+    if ticket["conv_id"] != conv or not ticket["events"] or ticket["status"] != receipt.status:
         raise RuntimeError("Unverified evaluation ticket")
-    return ticket["status"]
+    return replace(receipt, ticket_id="[评测编号已隐藏]")
 
 
 def _judge_context(history, request, ticket_status):
@@ -388,10 +388,11 @@ class EndToEndEvaluator:
             actual_answer = orch_result.response
             ticket_status = None
             if orch_result.escalated:
-                ticket_status = await asyncio.to_thread(
+                receipt = await asyncio.to_thread(
                     _isolated_ticket, queue, user_id, conv_id, orch_result.reason, question
                 )
-                actual_answer = ticket_receipt(actual_answer, question, "[评测编号已隐藏]")
+                ticket_status = receipt.status
+                actual_answer = ticket_receipt(actual_answer, question, receipt)
                 orch_req.trace.append("eval_ticket_receipt")
 
             if self.demo:

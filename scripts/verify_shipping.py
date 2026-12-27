@@ -22,6 +22,7 @@ from pathlib import Path
 
 import chromadb
 import httpx
+from dotenv import dotenv_values
 
 from core.llm_utils import extract_text_content
 from core.openai_responses import OpenAIResponsesClient, ResponsesError
@@ -55,14 +56,18 @@ def settings_for_run(folder: Path, live: bool, prompt_key=None) -> Settings:
         provider = dict(provider="openai", model=model, api_key=key, base_url=url)
     elif live:
         fields = ("ECHOMIND_OPENAI_BASE_URL", "ECHOMIND_OPENAI_MODEL", "ECHOMIND_OPENAI_API_KEY")
-        missing = [name for name in fields if not os.getenv(name, "").strip()]
+        # A host override must never borrow a different provider's key from disk.
+        values = (
+            os.environ if any(k in os.environ for k in fields) else dotenv_values(ROOT / ".env")
+        )
+        missing = [name for name in fields if not (values.get(name) or "").strip()]
         if missing:
-            raise ConfigurationError("缺少环境变量 " + ", ".join(missing))
+            raise ConfigurationError("请在同一组环境变量或项目 .env 中补齐 " + ", ".join(missing))
         provider = dict(
             provider="openai",
-            model=os.environ[fields[1]],
-            api_key=os.environ[fields[2]],
-            base_url=os.environ[fields[0]],
+            model=values[fields[1]],
+            api_key=values[fields[2]],
+            base_url=values[fields[0]],
         )
     return Settings(
         mode="live" if live else "demo",

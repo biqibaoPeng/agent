@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -9,6 +10,13 @@ from uuid import uuid4
 
 class Conflict(Exception):
     """Stale version or unsupported state transition."""
+
+
+@dataclass(frozen=True)
+class TicketRegistration:
+    ticket_id: str
+    status: str
+    created: bool
 
 
 class TicketStore:
@@ -62,14 +70,20 @@ class TicketStore:
             db.close()
 
     def create(self, user: str, conv: str, reason: str, subject: str, actor: str = "system") -> str:
+        return self.register(user, conv, reason, subject, actor).ticket_id
+
+    def register(
+        self, user: str, conv: str, reason: str, subject: str, actor: str = "system"
+    ) -> TicketRegistration:
+        """Read the state and reserve the single active ticket in the same transaction."""
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
-                "SELECT id FROM ticket WHERE user_id=? AND conv_id=? AND status!='resolved'",
+                "SELECT id,status FROM ticket WHERE user_id=? AND conv_id=? AND status!='resolved'",
                 (user, conv),
             ).fetchone()
             if existing:
-                return existing["id"]
+                return TicketRegistration(existing["id"], existing["status"], created=False)
             ticket_id = uuid4().hex
             now = datetime.now(timezone.utc).isoformat()
             db.execute(
@@ -80,7 +94,7 @@ class TicketStore:
                 "INSERT INTO ticket_event VALUES (?, 1, 'open', ?, ?)",
                 (ticket_id, now, actor[:128]),
             )
-            return ticket_id
+            return TicketRegistration(ticket_id, "open", created=True)
 
     def queue(self, status: str, limit: int, offset: int):
         with self.connection() as db:

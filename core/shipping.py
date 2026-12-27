@@ -96,8 +96,10 @@ def claim_policy_question(message: str) -> bool:
 
 
 RETURN_RULE_TASK = (
-    "\n本轮把一般政策和个人资格分开处理。只核验以下子问题：已发货时，退货与退款的先后顺序是什么？"
-    "如有明确规定，按上面的 JSON 格式回答，并只引用一条包含发货条件和处理顺序的完整原句。"
+    "\n本轮把申请条件、实际退款顺序和个人资格分开处理。核验以下子问题："
+    "一般可在什么时间和条件下申请退款？超出这一期限有何要求？已经发货时退货与退款如何排序？"
+    "如有明确规定，按上面的 JSON 格式回答，分别复制同一份政策中与这些条件有关的完整原句，"
+    "每个引文只放一句，最多三条。保留发货前提、适用时间和例外，不要引用审核或到账时长。"
     "不要判断本人能否先行申请。资料不足或互相矛盾时仍按上面的不足格式输出。"
 )
 
@@ -106,27 +108,36 @@ def delayed_refund_reply(result: Decision) -> Decision:
     """Show a complete, sourced condition, never a generated authorization to issue a refund."""
     if result.event == "evidence_invalid":
         return result
-    note = "仅凭未收到货，现有资料不足以确认能否先办退款。"
+    note = "提交申请和实际退款是两步。仅凭未收到货，现有资料不足以确认您能否提前申请。"
     next_step = (
-        "请先核对购买时间、订单是否已发货和最后一条物流记录，"
-        "再通过官方客服核实查件及售后处理顺序。请勿发送支付凭证或完整地址。"
+        "请先在订单详情核对购买时间和是否已发货。若仍在运输中，"
+        "可凭订单号联系官方客服查件，确认未收货时能否先提交售后申请。"
+        "您购买几天了，订单现在显示什么状态？只需说明天数和状态，请勿发送支付凭证或完整地址。"
     )
-    if len(result.sources) == len(result.quotes) == 1:
-        quote = result.quotes[0].strip("。 ")
-        sentences = re.split(r"[。！？\n]", result.sources[0]["content"])
-        if (
-            quote in {s.strip() for s in sentences}
-            and len(quote) <= 160
-            and re.search(r"已(?:经)?发货", quote)
-            and all(t in quote for t in ("退货", "退款"))
-        ):
-            return Decision(
-                f"{note}适用的一般规则是“{quote}”。{next_step}",
-                result.sources,
-                "evidence_supported",
-                result.quotes,
-            )
-    return Decision(note + next_step, [], "evidence_insufficient")
+    insufficient = Decision(note + next_step, [], "evidence_insufficient")
+    if len(result.sources) != 1:
+        return insufficient
+    sentences = {s.strip() for s in re.split(r"[。！？\n]", result.sources[0]["content"])}
+    requirements, shipped = [], []
+    for item in dict.fromkeys(result.quotes):
+        clause = item.strip("。 ")
+        if clause not in sentences or len(clause) > 160 or "退款" not in clause:
+            return insufficient
+        if re.search(r"已(?:经)?发货", clause) and "退货" in clause:
+            shipped.append(clause)
+        elif re.search(r"无理由|质量问题|购买后|下单后", clause):
+            requirements.append(clause)
+        else:
+            return insufficient
+    if len(shipped) != 1:
+        return insufficient
+    rules = "\n".join(f"• {clause}。" for clause in requirements + shipped)
+    return Decision(
+        f"{note}\n{rules}\n{next_step}",
+        result.sources,
+        "evidence_supported",
+        result.quotes,
+    )
 
 
 def tracking_followup(message: str, history: list[dict] | None) -> bool:

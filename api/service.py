@@ -179,11 +179,12 @@ class ChatService:
         result = await self.pipeline.run(req)
         ticket_id = None
         if result.escalated:
-            ticket_id = await asyncio.to_thread(
-                self.tickets.create, user, conv, result.reason, req.message
+            ticket = await asyncio.to_thread(
+                self.tickets.register, user, conv, result.reason, req.message
             )
+            ticket_id = ticket.ticket_id
             req.trace.append("create_ticket")
-            result.response = ticket_receipt(result.response, req.message, ticket_id)
+            result.response = ticket_receipt(result.response, req.message, ticket)
         memory_degraded = await self.memory.add_turn(
             user, conv, req.message, result.response, context=ctx, compact=priority is None
         )

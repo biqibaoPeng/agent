@@ -168,6 +168,10 @@ async def test_escalation_is_persistent_and_versioned(demo):
     replies = await asyncio.gather(*(http.post("/chat", json=payload) for _ in range(5)))
     ids = {r.json()["ticket_id"] for r in replies}
     assert len(ids) == 1
+    receipts = [r.json()["response"] for r in replies]
+    assert sum("已登记人工处理工单" in s for s in receipts) == 1
+    assert sum("未重复提交" in s for s in receipts) == 4
+    assert all("待人工受理" in s for s in receipts)
     ticket = ids.pop()
     assert ticket and replies[0].json()["trace"] == ["intent", "create_ticket"]
     assert replies[0].json()["urgency"] == "critical"
@@ -180,6 +184,9 @@ async def test_escalation_is_persistent_and_versioned(demo):
         *(http.patch(url, json={"status": "in_progress", "version": 1}) for _ in range(2))
     )
     assert sorted(r.status_code for r in claim) == [200, 409]
+    repeat = (await http.post("/chat", json=payload)).raise_for_status().json()
+    assert repeat["ticket_id"] == ticket
+    assert "人工处理中" in repeat["response"] and "未重复提交" in repeat["response"]
     assert (await http.patch(url, json={"status": "resolved", "version": 1})).status_code == 409
     assert (await http.patch(url, json={"status": "resolved", "version": 2})).status_code == 200
     assert [e["status"] for e in (await http.get(url)).json()["events"]] == [

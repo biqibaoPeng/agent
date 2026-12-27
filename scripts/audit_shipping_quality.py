@@ -14,6 +14,7 @@ from core.settings import ROOT
 from evaluation.evaluator import EndToEndEvaluator, LLMJudge
 from evaluation.tau_shipping_benchmark import MeasuredClient, settings_for_trial
 from scripts.verify_shipping import DATASET
+from scripts.verify_tau_evidence import exact_mcnemar
 
 ARCHIVE = ROOT / "docs/evidence/abstention/shipping_quality.json"
 DIMENSIONS = ("relevance", "accuracy", "completeness", "helpfulness")
@@ -163,8 +164,20 @@ def verify(report):
     for r in rows:
         for k in ("answer_sha", "degraded"):
             require(r["after_blind"][k] == r["after_observed"][k], "Not paired")
+    for a, b in (("before", "after_blind"), ("after_blind", "after_observed")):
+        wins = sum(r[b]["passed"] and not r[a]["passed"] for r in rows)
+        losses = sum(r[a]["passed"] and not r[b]["passed"] for r in rows)
+        summary[f"{a}_to_{b}"] = {"wins": wins, "losses": losses, "p": exact_mcnemar(wins, losses)}
     for k, label in (("before", "before"), ("after", "after_observed")):
         item = report[k]
+        require(
+            item["intents"] == len(json.loads(DATASET.read_bytes())["intent_cases"]),
+            "Wrong intents",
+        )
+        require(0 <= item["correct_intents"] <= item["intents"], "Impossible intent count")
+        require(0 <= item["chat_keyword_matches"] <= len(rows), "Wrong keyword count")
+        require(0 < item["completed"] <= item["requests"], "Wrong provider counters")
+        require(item["checks_failed"] >= int(item["evaluation_failed"]), "Missing failed check")
         needs_check = (
             summary[label]["passed"] != len(rows)
             or item["correct_intents"] / item["intents"] < THRESHOLD
