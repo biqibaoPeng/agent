@@ -14,6 +14,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
 - 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
 - 混合检索支持 FTS5 + Chroma、可回退的 RRF、基于查询置信度的融合和公开数据集评测，详见 [RAG 优化报告](docs/RAG_HYBRID_OPTIMIZATION.md)
+- Live 单 Agent 文档问答会核对模型引用的原文。24 道资料不足题中，仍附无关来源的题数从 24 降到 1，修复赔偿条款的处理后同题复测为 0。公开集结果、成本和限制见[证据充分性报告](docs/RAG_EVIDENCE_SUFFICIENCY.md)
 - 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
 - [逐模块验收记录](docs/MODULE_OPTIMIZATION_PROGRESS.md)列出每一阶段的基线、通过条件和回退方式
 - 物流评测通过真实 `/chat`、SQLite 工单和隔离订单工具核对每轮状态、里程碑及 `pass^k`，详见[状态化物流评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)
@@ -68,6 +69,8 @@ py -3.11 -m venv .venv-win
 
 应用默认 `ECHOMIND_INTENT_STRATEGY=retrieval`。有模型客户端时，中英文请求都可用相似示例辅助分类。优先规则仍可直接返回，demo 模式不调用模型。可显式设为 `static`、`adaptive` 或 `dynamic` 做对照。已有部署若显式配置了 `adaptive`，环境变量会覆盖默认值。
 
+应用默认 `ECHOMIND_EVIDENCE_POLICY=verified`。完成核验时，`sources` 只包含提供引文的候选，`knowledge_used` 表示是否有可展示来源。资料不足时两者分别为空列表和 false，`trace` 记录 `evidence_insufficient`。引文或结构不合法时额外标记降级。多 Agent 协作、订单动作、带专门处理建议的物流路径和 demo 保留原有行为。设为 `legacy` 并重启可回退至展示全部候选。
+
 [Live 意图对照报告](docs/INTENT_LIVE_BENCHMARK.md)汇总 1,022 条同题预测。运行 `python -m scripts.verify_live_intent` 可离线复核。另见[历史自适应实验](docs/INTENT_ADAPTIVE_OPTIMIZATION.md)和[历史动态标签实验](docs/INTENT_DYNAMIC_EVALUATION.md)，用 `python -m scripts.verify_intent_evidence` 复核历史结果。
 
 ## Docker Compose
@@ -102,10 +105,12 @@ Compose 会启动 Redis、ChromaDB、EchoMind、Prometheus 和 Nginx。端口只
 .\.venv-win\Scripts\python.exe -m evaluation.retrieval --benchmark
 ```
 
-在 20 个固定的物流任务上，每题独立执行 3 次，Live 严格 `pass^3` 从 30% 到 100%，模型请求从 375 次降到 210 次。订单工具使用隔离数据，原有 6 个任务两组均为 18/18。[评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md#第三版验收结果)说明归因、失败版本和公开集验证。以下两条命令分别复算存档和在 demo 模式重新执行请求链路。
+在 20 个固定的物流任务上，每题独立执行 3 次，Live 严格 `pass^3` 从 30% 到 100%，模型请求从 375 次降到 210 次。订单工具使用隔离数据，原有 6 个任务两组均为 18/18。[评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md#第三版验收结果)说明归因、失败版本和公开集验证。前三条命令分别复算工具状态、问答依据、物流对话评审的存档。最后一条在 demo 模式重新执行请求链路。
 
 ~~~powershell
 python -m scripts.verify_tau_evidence
+python -m scripts.verify_evidence_benchmark
+python -m scripts.audit_shipping_quality
 python -m evaluation.tau_shipping_benchmark --mode compare --k 3 --output logs/tau-demo.json
 ~~~
 
@@ -120,13 +125,20 @@ Chroma 0.6.3 访问 Pydantic 的 `model_fields` 会触发上游弃用警告，�
 
 常驻应用的 `ECHOMIND_MODEL_PROVIDER` 默认值是 `anthropic`。使用 `openai` 时，单独设置 `ECHOMIND_OPENAI_BASE_URL`、`ECHOMIND_OPENAI_MODEL`、`ECHOMIND_OPENAI_API_KEY`，参见 [.env.example](.env.example)。
 
-只验证物流时，以下命令使用显式选择的第三方网关预设，在本机终端隐藏输入新的服务端密钥，无需配置环境变量。请确认网关允许处理这些合成样例。完整验证会产生多次模型费用。若只需一次预检，将 `--live` 换成 `--probe`。
+只验证物流时，在项目 `.env` 中填好上述三项即可。实验自动生成临时用户和管理员令牌。若在当前进程设置其中任意一项，三项必须全部由进程提供，以免把磁盘密钥发往另一个地址。预检只调用一次，完整验证会产生多次模型费用。每次运行请选择新的报告路径。
+
+~~~powershell
+python -m scripts.verify_shipping --probe
+python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
+~~~
+
+以下命令使用显式选择的第三方网关预设，在本机终端隐藏输入新的服务端密钥。请确认网关允许处理这些合成样例。
 
 ~~~powershell
 .\.venv-win\Scripts\python.exe -X utf8 -m scripts.verify_shipping --live --tasksetly
 ~~~
 
-[物流真实模型报告](docs/SHIPPING_LIVE_VALIDATION.md)记录了一次 `gpt-6.1-sol` 完整实验。120 次模型请求均完成，独立意图正确 9/10，对话评审通过 8/13，质量门禁未过。报告包含[两组逐轮回答和分数](docs/evidence/shipping_live.json)、工单断言、耗时和评测隔离复核。可追加 `--report` 和一个新文件路径保存脱敏进度。
+[最新物流复测](docs/RAG_EVIDENCE_SUFFICIENCY.md#物流追问的反例)完成 119/119 次请求，意图正确 10/10，结合政策原文和工单回读的独立评审通过 13/13。线上聊天另按固定关键词命中 10/13。[早期真实模型报告](docs/SHIPPING_LIVE_VALIDATION.md)保留了 120 次调用、意图 9/10、评审 8/13 的失败结果。两版评审可见的资料不同，报告另列相同评分条件下的结果。
 
 应用层会限制请求体大小并返回安全响应头。Nginx 入口额外提供请求限流、连接数限制和上传大小限制。公网部署仍需在 TLS 终止层配置 HTTPS、HSTS 和 WAF。
 

@@ -190,6 +190,7 @@ async def journey(http, settings, provider, record=no_events):
     turns = []
     ticket_id = None
     ticket_conv = None
+    lookup_command = ""
     for i, case in enumerate(dataset["dialog_cases"]):
         questions = case.get("turns") or [case["question"]]
         conv = f"shipping-{i}"
@@ -203,6 +204,12 @@ async def journey(http, settings, provider, record=no_events):
                 check(matched, "keyword " + question)
             if "转人工" in question:
                 ticket_id, ticket_conv = data["ticket_id"], conv
+                commands = [
+                    line for line in data["response"].splitlines() if line.startswith("查询工单 ")
+                ]
+                check(commands == [f"查询工单 {ticket_id}"], "copyable ticket command")
+                if commands == [f"查询工单 {ticket_id}"]:
+                    lookup_command = commands[0]
                 check(ticket_id and data["trace"] == ["intent", "create_ticket"], "handoff")
                 check(not live or provider.requests == before, "handoff called model")
             else:
@@ -258,10 +265,11 @@ async def journey(http, settings, provider, record=no_events):
         path = "/tickets/" + ticket_id
         again = await chat("请转人工，包裹一直没到", ticket_conv)
         check(again["ticket_id"] == ticket_id, "ticket deduplication")
+        check("未重复提交" in again["response"], "ticket reuse receipt")
         check((await http.get(path, headers=other)).status_code == 404, "ticket ownership")
 
         async def lookup(state):
-            data = await chat("查询工单 " + ticket_id, ticket_conv)
+            data = await chat(lookup_command or "查询工单 " + ticket_id, ticket_conv)
             record(
                 "ticket",
                 state=state,

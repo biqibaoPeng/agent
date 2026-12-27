@@ -78,6 +78,11 @@ def run(project):
         check(ticket_id, "未创建工单")
         check(not chat(questions[0])["degraded"], "初始状态异常")
         compose("restart", "echomind")
+        # Docker can allocate a different host port on restart when published with :0:.
+        restarted = endpoint("echomind", 8000)
+        if api.base_url.port != httpx.URL(restarted).port:
+            print("应用重启后宿主机映射端口变化，已按 Compose 返回值重新连接", flush=True)
+        api.base_url = restarted
         wait_until(ready, "应用重启后未就绪")
         check(
             api.get("/tickets/" + ticket_id).raise_for_status().json()["status"] == "open",

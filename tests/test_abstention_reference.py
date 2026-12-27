@@ -130,5 +130,6 @@ def test_published_evidence_without_models():
         assert saved[suite]["negative_pairs"] == computed[suite]["negative_pairs"]
         assert saved[suite]["input_mismatches"] == computed[suite]["input_mismatches"]
         assert saved[suite].get("checks") == computed[suite].get("checks")
+        assert saved[suite].get("positive_pairs") == computed[suite].get("positive_pairs")
     for key in ("decision_pairs", "valid_decision_pairs"):
         assert saved["public"][key] == computed["public"][key]

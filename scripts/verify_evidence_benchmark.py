@@ -219,7 +219,17 @@ def verify(folder):
             require(diagnostic[key] == original[key], "Incompatible boundary confirmation")
         require(diagnostic["rows"] != original["rows"], "Duplicate confirmation")
         summary["boundary_confirmation"] = validate(diagnostic)
-    summary["passed"] = all(all(summary[s]["checks"].values()) for s in ("faq", "public"))
+    required = ["faq", "public"]
+    release = folder / "faq_release.json"
+    if release.exists():
+        rerun = json.loads(release.read_bytes())
+        initial = next(r for r in reports if r["suite"] == "faq")
+        for key in ("suite", "driver", "model", "dataset"):
+            require(rerun[key] == initial[key], "Incompatible FAQ rerun")
+        require(rerun["rows"] != initial["rows"], "Duplicate FAQ rerun")
+        summary["faq_release"] = validate(rerun)
+        required.append("faq_release")
+    summary["passed"] = all(all(summary[s]["checks"].values()) for s in required)
     return summary
 
 

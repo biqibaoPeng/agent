@@ -187,6 +187,11 @@ async def test_escalation_is_persistent_and_versioned(demo):
     repeat = (await http.post("/chat", json=payload)).raise_for_status().json()
     assert repeat["ticket_id"] == ticket
     assert "人工处理中" in repeat["response"] and "未重复提交" in repeat["response"]
+    command = next(line for line in repeat["response"].splitlines() if line.startswith("查询工单 "))
+    lookup = (
+        (await http.post("/chat", json=dict(payload, message=command))).raise_for_status().json()
+    )
+    assert lookup["trace"] == ["intent", "ticket_status"] and "in_progress" in lookup["response"]
     assert (await http.patch(url, json={"status": "resolved", "version": 1})).status_code == 409
     assert (await http.patch(url, json={"status": "resolved", "version": 2})).status_code == 200
     assert [e["status"] for e in (await http.get(url)).json()["events"]] == [

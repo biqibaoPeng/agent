@@ -389,5 +389,110 @@
       "p": 0.015625
     }
   },
+  "faq_release": {
+    "legacy": {
+      "negative": 24,
+      "positive": 24,
+      "negative_with_sources": 24,
+      "negative_text_abstentions": 24,
+      "negative_passed": 0,
+      "positive_passed": 23,
+      "degraded": 0,
+      "escalated": 0,
+      "verification": {},
+      "bypassed": 48,
+      "actual_requests": 112,
+      "shared_requests": 64,
+      "standalone_requests": 176,
+      "standalone_incomplete": 0,
+      "reported_usage": 176,
+      "input_tokens": 115356,
+      "output_tokens": 12024,
+      "answer_calls": 48,
+      "answer_median_ms": 3842.2,
+      "answer_p95_ms": 9527.1,
+      "positive_with_expected_source": 24,
+      "positive_fact": 23
+    },
+    "verified": {
+      "negative": 24,
+      "positive": 24,
+      "negative_with_sources": 0,
+      "negative_text_abstentions": 24,
+      "negative_passed": 24,
+      "positive_passed": 24,
+      "degraded": 0,
+      "escalated": 0,
+      "verification": {
+        "evidence_supported": 23,
+        "evidence_insufficient": 24
+      },
+      "bypassed": 1,
+      "actual_requests": 112,
+      "shared_requests": 64,
+      "standalone_requests": 176,
+      "standalone_incomplete": 0,
+      "reported_usage": 176,
+      "input_tokens": 127059,
+      "output_tokens": 8508,
+      "answer_calls": 48,
+      "answer_median_ms": 3321.4,
+      "answer_p95_ms": 5711.4,
+      "positive_with_expected_source": 24,
+      "positive_fact": 24
+    },
+    "input_mismatches": [],
+    "negative_pairs": {
+      "n": 24,
+      "wins": [
+        "refund-05",
+        "refund-06",
+        "refund-07",
+        "refund-08",
+        "order-05",
+        "order-06",
+        "order-07",
+        "order-08",
+        "account-05",
+        "account-06",
+        "account-07",
+        "account-08",
+        "tech-05",
+        "tech-06",
+        "tech-07",
+        "tech-08",
+        "member-05",
+        "member-06",
+        "member-07",
+        "member-08",
+        "delivery-05",
+        "delivery-06",
+        "delivery-07",
+        "delivery-08"
+      ],
+      "losses": [],
+      "delta": 1.0,
+      "p": 1.1920928955078125e-07
+    },
+    "positive_pairs": {
+      "n": 24,
+      "wins": [
+        "tech-03"
+      ],
+      "losses": [],
+      "delta": 0.041666666666666664,
+      "p": 1.0
+    },
+    "checks": {
+      "same_inputs": true,
+      "meaningful_gain": true,
+      "preserve_answers": true,
+      "preserve_abstention": true,
+      "no_new_escalation": true,
+      "no_new_degradation": true,
+      "no_more_failed_calls": true,
+      "cost": true
+    }
+  },
   "passed": true
 }

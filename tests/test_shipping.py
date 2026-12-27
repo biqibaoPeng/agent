@@ -36,6 +36,7 @@ def test_receipt_needs_an_id_and_only_shipping_requests_get_parcel_advice():
     shipping = ticket_receipt("收到", "我的快递", TicketRegistration("T111", "in_progress", False))
     assert "待人工受理" in generic and "未重复提交" in shipping and "人工处理中" in shipping
     assert "T111" in shipping and "运单号" in shipping and "还没有接通" in shipping
+    assert "查询工单 T111" in shipping.splitlines() and shipping.count("T111") == 1
 
 
 @pytest.mark.parametrize(

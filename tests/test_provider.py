@@ -241,6 +241,8 @@ async def test_judge_observes_an_isolated_receipt_and_never_gets_gold_labels(liv
     ]
     assert len(prompts) == 2 and "hidden_marker_123" not in str(prompts)
     assert "isolated_ticket_status" in prompts[0] and "open" in prompts[0]
+    assert "owner_readback" in prompts[0] and "number_redacted_in_evaluation" in prompts[0]
+    assert "[评测编号已隐藏]" in first["response"] and "owner_readback" not in prompts[1]
     assert "退款政策" in prompts[1] and "快递一直没到" not in prompts[1]
     assert not rt.tickets.queue("open", 20, 0)
 

@@ -2,7 +2,7 @@
 
 ## 筛选口径
 
-本文按当前日期将“近两年”定义为 2025 年 1 月 1 日至 2026 年 12 月 26 日。只收录已经正式发表在 ICLR、NeurIPS、ACL、NAACL 等主要计算机会议主会或正式评测赛道的论文。每篇论文均提供官方代码入口，并在论文、仓库或数据集页面提供公开数据或可复现实验资产。2024 年论文不列入本清单。
+本次清单覆盖 2025 年 1 月 1 日至 2026 年 12 月 27 日，收录已经正式发表在 ICLR、NeurIPS、ACL、NAACL 等主要计算机会议主会或正式评测赛道的论文。各条目区分完整代码、公开提示词与实验资产。对只有提示词的工作，实施时另选具有公开代码和数据的论文作为复现依据。
 
 论文按 EchoMind 的源码模块整理，优先选择能够转化为工程改造或评测方法的工作。论文链接使用官方会议页面，代码和数据链接使用作者或组织的公开仓库。
 
@@ -84,7 +84,7 @@
 - 方法：将查询、检索文档和候选模型的 RAG 能力共同编码，用对比学习选择更适合当前证据的模型，并提供阈值机制控制延迟和成本。
 - 对 EchoMind 的对应：`AgentOrchestrator` 目前按意图路由到技术、账单和通用 Agent。该方法提示路由决策还可以使用检索质量和候选 Agent 的能力画像。
 - 建议借鉴：先构造离线能力矩阵，记录不同 Agent 在物流政策、退款政策和技术故障上的证据利用率，再把检索质量作为路由特征。线上继续保留固定路由回退。
-- 代码和数据：[NeurIPS 2025 官方论文](https://papers.neurips.cc/paper_files/paper/2025/hash/1759a83b007f0685c3fbc460fa1b6395-Abstract-Conference.html) · [官方代码和数据](https://github.com/OwwO99/RAGRouter)
+- 代码和数据见 [NeurIPS 2025 正文第 4.3 节](https://papers.neurips.cc/paper_files/paper/2025/file/1759a83b007f0685c3fbc460fa1b6395-Paper-Conference.pdf)与[作者仓库固定提交](https://github.com/OwwO99/RAGRouter/tree/808fef7568443e41394ea8197112b1a9c24e5ca1)。作者提供 15 个候选模型在有无检索时的历史答题标签。训练路由器无须启动这些生成模型。
 
 ### QuDAR: Query-Wise Dual-Perspective Adaptive Retrieval
 
@@ -167,7 +167,7 @@
 | P0 | Dynamic Label Name Refinement | 对意图标签细化、路由准确率和额外模型调用做统一对照 |
 | P0 | QuDAR | 保留 RRF 回退，用公开集和 paired ablation 判断动态权重是否稳定 |
 | P0 | τ-bench | [物流状态、工具顺序、工单持久化与 pass^k 对照](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md) |
-| P1 | Sufficient Context | 增加证据充分性门禁和可解释拒答 |
+| P1 | Sufficient Context、AbstentionBench | [核实回答来源并对比中文客服与公开拒答评测](RAG_EVIDENCE_SUFFICIENCY.md) |
 | P1 | RAGRouter | 将检索质量纳入 Agent 路由，并做成本约束实验 |
 | P1 | LongMemEval / MemoryAgentBench | 覆盖跨会话、时间更新、冲突事实和选择性遗忘 |
 | P1 | ASB / CI-Work | 增加 prompt injection、工具越权和敏感字段泄露测试 |

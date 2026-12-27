@@ -93,8 +93,33 @@ async def test_only_regrade_complete_matching_synthetic_runs(tmp_path, change):
         audit.read_journey(path)
 
 
-def test_archived_shipping_rubric():
-    if not audit.ARCHIVE.exists():
+@pytest.mark.parametrize("suffix", ["_context", "_condition", "_detailed", ""])
+def test_archived_shipping_rubric(suffix):
+    if not audit.ARCHIVE.parent.exists():
         pytest.skip("Development image without archived runs")
-    report = json.loads(audit.ARCHIVE.read_bytes())
+    path = audit.ARCHIVE.with_stem(audit.ARCHIVE.stem + suffix)
+    report = json.loads(path.read_bytes())
     assert audit.verify(report)["turns"] == 13
+    assert report["blind"]["completed"] == 13
+    assert report["after"]["isolated_receipts"] == 1
+    if not suffix:
+        assert not report["after"]["checks_failed"]
+        assert report["after"]["completed"] == report["after"]["requests"]
+        assert report["after"]["correct_intents"] == report["after"]["intents"]
+        assert all(r["after_observed"]["passed"] for r in report["rows"])
+    else:
+        published = json.loads(audit.ARCHIVE.read_bytes())
+        for key in ("model", "threshold", "judge_sha", "before"):
+            assert report[key] == published[key]
+        assert [r["before"] for r in report["rows"]] == [r["before"] for r in published["rows"]]
+
+
+def test_receipt_rechecks_do_not_count_repeats_as_new_questions():
+    root = audit.ARCHIVE.parent
+    if not root.exists():
+        pytest.skip("Development image without archived runs")
+    report = json.loads((root / "receipt_rechecks.json").read_bytes())
+    assert len(report["rows"]) == report["requests"] == report["completed"] == 3
+    assert len({row["answer_sha"] for row in report["rows"]}) == 1
+    for row in report["rows"]:
+        assert audit.score(dict(row, degraded=False))

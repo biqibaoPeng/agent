@@ -1,0 +1,49 @@
+{
+  "model": "gpt-6.1-sol",
+  "code": "1bb82407d6640687ac991fbb262120d6ed1da70d93ebd516bb49cf7e28af1632",
+  "requests": 3,
+  "completed": 3,
+  "usage": {
+    "reported_requests": 3,
+    "input_tokens": 1401,
+    "output_tokens": 186
+  },
+  "rows": [
+    {
+      "answer_sha": "4d0e8137aa422913ade6b9995ae83bf377b14415894d000defe9665b4f8beb7b",
+      "scores": {
+        "relevance": 0.95,
+        "accuracy": 0.95,
+        "completeness": 0.6,
+        "helpfulness": 0.85,
+        "overall": 0.8374999999999999
+      },
+      "passed": true,
+      "judge_failed": false
+    },
+    {
+      "answer_sha": "4d0e8137aa422913ade6b9995ae83bf377b14415894d000defe9665b4f8beb7b",
+      "scores": {
+        "relevance": 0.95,
+        "accuracy": 0.95,
+        "completeness": 0.6,
+        "helpfulness": 0.8,
+        "overall": 0.825
+      },
+      "passed": true,
+      "judge_failed": false
+    },
+    {
+      "answer_sha": "4d0e8137aa422913ade6b9995ae83bf377b14415894d000defe9665b4f8beb7b",
+      "scores": {
+        "relevance": 0.95,
+        "accuracy": 0.95,
+        "completeness": 0.55,
+        "helpfulness": 0.8,
+        "overall": 0.8125
+      },
+      "passed": true,
+      "judge_failed": false
+    }
+  ]
+}

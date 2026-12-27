@@ -30,7 +30,7 @@ def _isolated_ticket(path, user, conv, reason, subject):
     return replace(receipt, ticket_id="[评测编号已隐藏]")
 
 
-def _judge_context(history, request, ticket_status):
+def _judge_context(history, request, receipt):
     # No expected answer, keyword, score or ticket identifier is disclosed to the judge.
     observations = {
         "conversation": history,
@@ -38,9 +38,17 @@ def _judge_context(history, request, ticket_status):
             {"title": doc["title"][:200], "content": doc["content"][:1500]}
             for doc in request.knowledge[:3]
         ],
-        "isolated_ticket_status": ticket_status,
+        "isolated_ticket_status": receipt.status if receipt else None,
         "external_actions_available": False,
     }
+    if receipt:
+        observations["ticket"] = {
+            "operation": "created" if receipt.created else "reused",
+            "owner_readback": True,
+            "status": receipt.status,
+            "number_redacted_in_evaluation": True,
+            "lookup_command": "查询工单 <工单号>",
+        }
     return (
         "以下为本轮应用实际观测。工单来自独立测试库，编号已隐藏。"
         "本环境未接入承运商实时查询、资金处理或在线坐席。"
@@ -386,12 +394,11 @@ class EndToEndEvaluator:
             )
             orch_result = await self._orchestrator.run(orch_req)
             actual_answer = orch_result.response
-            ticket_status = None
+            receipt = None
             if orch_result.escalated:
                 receipt = await asyncio.to_thread(
                     _isolated_ticket, queue, user_id, conv_id, orch_result.reason, question
                 )
-                ticket_status = receipt.status
                 actual_answer = ticket_receipt(actual_answer, question, receipt)
                 orch_req.trace.append("eval_ticket_receipt")
 
@@ -408,7 +415,7 @@ class EndToEndEvaluator:
                 scores = await self._judge.judge(
                     question,
                     actual_answer,
-                    context=_judge_context(context, orch_req, ticket_status),
+                    context=_judge_context(context, orch_req, receipt),
                 )
                 passed = not scores.judge_failed and scores.overall >= self.PASS_THRESHOLD
                 judge_failed, judge_error = scores.judge_failed, scores.error
@@ -444,7 +451,7 @@ class EndToEndEvaluator:
                         "degraded": orch_result.degraded,
                         "trace": orch_req.trace,
                         "reference_titles": [d["title"] for d in orch_req.knowledge],
-                        "isolated_ticket_status": ticket_status,
+                        "isolated_ticket_status": receipt.status if receipt else None,
                     },
                 )
             )
