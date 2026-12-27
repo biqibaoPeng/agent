@@ -38,6 +38,7 @@ from core.shipping import (
     ShippingGuide,
     claim_policy_question,
     delayed_refund_reply,
+    personal_shipping_request,
     refund_during_delay,
     unverified_address_claim,
 )
@@ -111,6 +112,7 @@ class Request:
     shipping_degraded: bool = False
     verify_evidence: bool = False
     citations: list[dict] = field(default_factory=list)
+    memory_degraded: bool = False
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -583,6 +585,34 @@ class AgentOrchestrator:
                 return target
 
         return AgentType.GENERAL
+
+    def can_probe_retrieval(self, req: Request) -> bool:
+        """Only the first turn of a low-risk knowledge request can take a shortcut."""
+        return (
+            self._verify_evidence
+            and req.intent
+            in {
+                IntentCategory.QUERY,
+                IntentCategory.TECHNICAL,
+                IntentCategory.ACCOUNT,
+                IntentCategory.BILLING,
+            }
+            and req.urgency in {UrgencyLevel.LOW, UrgencyLevel.MEDIUM}
+            and req.confidence >= self.recognizer.threshold
+            and not req.provider_failed
+            and not req.memory_degraded
+            and not req.history
+            and not req.context
+            and not req.shipping
+            and req.shipping_action is None
+            and not req.shipping_degraded
+            and not req.entities.get("order_id")
+            and not personal_shipping_request(req.message)
+            and not TICKET_ID.search(req.message)
+            and "工单" not in req.message
+            and self._route(req.intent, req.urgency) != AgentType.ESCALATION
+            and len(self._collaboration_targets(req)) < 2
+        )
 
     def _collaboration_targets(self, req: Request) -> List[AgentType]:
         """

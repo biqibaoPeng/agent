@@ -1,0 +1,9 @@
+# Separate optional research environment only, not required to serve or verify.
+torch==2.11.0
+transformers==5.27.1
+tokenizers==0.23.3
+huggingface-hub==2.8.0
+safetensors==0.8.0
+numpy==2.4.6
+tqdm==4.70.2
+pandas==3.1.2

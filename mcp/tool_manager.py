@@ -19,6 +19,7 @@ from weakref import WeakValueDictionary
 from anthropic import AsyncAnthropic
 
 from core.llm_utils import extract_text_content
+from core.retrieval_routing import prefer_original
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class ToolResult:
     cached: bool = False
     latency_ms: float = 0.0
     reranked: bool = False  # 是否经过重排
+    direct: bool = False
 
 
 @dataclass
@@ -346,24 +348,40 @@ class MCPToolManager:
         query: str,
         top_k: int = 5,
         context: Optional[Dict[str, Any]] = None,
+        *,
+        probe_original: bool = False,
     ) -> ToolResult:
-        """
-        完整的检索优化链路：查询改写 → 并行召回 → 去重 → 重排 → Top-K
-
-        """
-        # 1. 查询改写：生成多角度子查询
-        sub_queries = await self.rewrite_query(query, n=3)
-        logger.debug("召回分支数 %d", len(sub_queries))
-
-        # 2. 并行召回：所有子查询同时检索
+        """Optionally try the original query, otherwise rewrite, merge and rank."""
         recall_k = max(top_k, 5)
-        tasks = [
-            self.call(tool_name, {"query": q, "top_k": recall_k}, context, use_cache=True)
-            for q in sub_queries
-        ]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # 3. 合并去重（按内容哈希去重）
+        async def recall(text):
+            return await self.call(
+                tool_name, {"query": text, "top_k": recall_k}, context, use_cache=True
+            )
+
+        # Only the read-only knowledge tool is eligible. A miss, a timeout or weak
+        # support still goes through the full path. Never call the original twice.
+        initial = []
+        original = self._clean_text(query).strip()
+        if probe_original and tool_name == "knowledge_search" and self._client is not None:
+            initial = await asyncio.gather(recall(original), return_exceptions=True)
+            candidates = self._merge_hits(tool_name, query, initial)
+            if candidates and prefer_original(query, candidates):
+                return ToolResult(True, candidates[:top_k], tool_name, direct=True)
+
+        sub_queries = await self.rewrite_query(query, n=3)
+        if initial:
+            sub_queries = [s for s in sub_queries if s not in (original, query)]
+        logger.debug("召回分支数 %d", len(sub_queries))
+        results = await asyncio.gather(*(recall(q) for q in sub_queries), return_exceptions=True)
+        candidates = self._merge_hits(tool_name, query, [*initial, *results])
+        if candidates is None:
+            return ToolResult(False, [], tool_name, error="知识检索不可用")
+        ranked, reordered = await self._rerank(query, candidates, top_k)
+        return ToolResult(True, ranked, tool_name, reranked=reordered)
+
+    def _merge_hits(self, tool_name, query, results):
+        """Filter identically on both paths. None signals failure, [] a genuine miss."""
         merged = {}
         tool = self._tools.get(tool_name)
         available = False
@@ -385,10 +403,8 @@ class MCPToolManager:
                 if key not in merged or item.get("score", 0) > merged[key].get("score", 0):
                     merged[key] = item
         if not available:
-            return ToolResult(False, [], tool_name, error="知识检索不可用")
-        candidates = sorted(merged.values(), key=lambda x: -x.get("score", 0))
-        ranked, reordered = await self._rerank(query, candidates, top_k)
-        return ToolResult(True, ranked, tool_name, reranked=reordered)
+            return None
+        return sorted(merged.values(), key=lambda x: -x.get("score", 0))
 
     # ── 结果重排（解决召回不好）──────────────────────────────────────────────
 

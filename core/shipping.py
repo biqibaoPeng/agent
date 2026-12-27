@@ -54,6 +54,15 @@ _UNCERTAIN = re.compile(
 )
 
 
+def personal_shipping_request(message: str) -> bool:
+    """Conservative cost-routing guard, independent of the intent classifier."""
+    text = unicodedata.normalize("NFKC", message)
+    return any(
+        pattern.search(text)
+        for pattern in (TRACKING_NUMBER, _BARE_TRACKING, ADDRESS_CHANGE, SIGNATURE_DISPUTE)
+    )
+
+
 def unverified_address_claim(answer: str) -> bool:
     """Conservatively screen generated address advice, never authoritative tool receipts."""
     text = re.sub(r"[\s*_]+", "", unicodedata.normalize("NFKC", answer))

@@ -51,10 +51,11 @@ def knowledge_tool(kb):
 class Pipeline:
     """Resolve intent before retrieval so escalation can bypass the model and index."""
 
-    def __init__(self, orch, tools, *, shipping_workflow=None):
+    def __init__(self, orch, tools, *, shipping_workflow=None, adaptive_retrieval=False):
         self.orch = orch
         self.tools = tools
         self.shipping_workflow = shipping_workflow
+        self.adaptive_retrieval = adaptive_retrieval
 
     async def run(self, req: Request):
         # Expire a pending confirmation even when this turn bypasses GeneralAgent.
@@ -84,9 +85,21 @@ class Pipeline:
             if self.shipping_workflow:
                 req.shipping_action = self.shipping_workflow.bind(req, pending)
             if req.shipping_action is None:
-                result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3)
+                options = {}
+                if (
+                    self.adaptive_retrieval
+                    and self.shipping_workflow is None
+                    and not previous
+                    and self.orch.can_probe_retrieval(req)
+                ):
+                    options["probe_original"] = True
+                result = await self.tools.search_with_rewrite(
+                    "knowledge_search", query, top_k=3, **options
+                )
                 retrieval_failed = not result.success
                 req.knowledge = result.data or []
+                if result.direct:
+                    req.trace.append("retrieval_direct")
                 req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
                 if result.reranked:
                     req.trace.append("rerank")
@@ -167,6 +180,7 @@ class ChatService:
                 {"role": m.role.value, "content": m.content} for m in ctx.recent_messages[-6:]
             ]
             req.context = ctx.to_prompt_text()
+            req.memory_degraded = ctx.degraded
 
         async def lookup(ticket_id):
             try:
@@ -286,7 +300,11 @@ class Runtime:
             )
             stack.push_async_callback(runtime.monitor.stop)
             runtime.chat = ChatService(
-                settings, Pipeline(orch, runtime.tools), memory, runtime.tickets, runtime.monitor
+                settings,
+                Pipeline(orch, runtime.tools, adaptive_retrieval=settings.adaptive_retrieval),
+                memory,
+                runtime.tickets,
+                runtime.monitor,
             )
             stack.push_async_callback(runtime.chat.close)
             runtime.eval_lock = asyncio.Lock()
@@ -306,7 +324,7 @@ class Runtime:
         tools = MCPToolManager(**self.config)
         tools.register(knowledge_tool(self.kb))
         return EndToEndEvaluator(
-            Pipeline(orch, tools),
+            Pipeline(orch, tools, adaptive_retrieval=self.settings.adaptive_retrieval),
             orch.recognizer,
             **self.config,
             baseline_path=self.settings.baseline,

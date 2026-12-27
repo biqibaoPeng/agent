@@ -41,6 +41,17 @@ class Settings(BaseModel):
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
     evidence_policy: Literal["legacy", "verified"] = "verified"
+    retrieval_routing: Literal["full", "adaptive"] = "full"
+
+    @property
+    def adaptive_retrieval(self) -> bool:
+        """The shortcut depends on confidence-fusion scores and verified citations."""
+        return (
+            self.retrieval_routing == "adaptive"
+            and self.mode == "live"
+            and self.knowledge_fusion == "confidence"
+            and self.evidence_policy == "verified"
+        )
 
     @model_validator(mode="after")
     def check_credentials(self):
@@ -146,5 +157,8 @@ class Settings(BaseModel):
             ),
             evidence_policy=env.get(
                 "ECHOMIND_EVIDENCE_POLICY", cls.model_fields["evidence_policy"].default
+            ),
+            retrieval_routing=env.get(
+                "ECHOMIND_RETRIEVAL_ROUTING", cls.model_fields["retrieval_routing"].default
             ),
         )
