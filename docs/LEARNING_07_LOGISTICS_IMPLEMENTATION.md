@@ -14,6 +14,8 @@
 | 外部网关是否已验证模型效果 | [外部实测](SHIPPING_LIVE_VALIDATION.md)完成 120/120 次请求，独立意图正确 9/10，对话评审通过 8/13，质量门禁未过。12 轮调用模型的对话中位耗时 13.49 秒 |
 | 能否查真实快递 | 提供查件指导和工单支持。未连接订单系统、承运商或退款执行系统，不能读取实时轨迹、实际改址、确认签收或执行退款 |
 
+**版本说明**　下文保留物流接入时的对照结果。当前版本的工单写入和引用规则见[检索路由复盘](RAG_ROUTING.md)，按任务终态和多次重复验证物流工具见[状态化评测](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)。
+
 ## 1. 跟一次请求走完代码
 
 ### 1.1 两个诉求怎样走到两个 Agent
@@ -44,12 +46,12 @@ Content-Type: application/json
 ~~~
 
 1. [FastAPI 的 chat 路由](../api/main.py#L151) 校验请求和用户身份。在 live 服务中，用户令牌决定身份，客户端不能用 `user_id` 切换到另一个用户。
-2. [ChatService._turn](../api/service.py#L151) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
-3. [IntentRecognizer.recognize](../core/intent_recognizer.py#L166) 仍产生一个主意图。退款命中账单规则，所以本例为 `billing`。demo 靠本地策略，live 会结合模型及本地信号。具体规则在 [_pattern_recognize](../core/intent_recognizer.py#L333)。
-4. [Pipeline.run](../api/service.py#L57) 调用 [shipping_guide](../core/shipping.py#L70)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
-5. 工具管理器仍走 [改写、并行召回、去重和重排](../mcp/tool_manager.py#L343)。本例在 demo 返回的来源依次是《退款政策》《订单查询》。`sources` 展示候选依据，仅凭来源无法判断回答是否完整。
-6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L508) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L452) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
-7. [ChatService 写回结果](../api/service.py#L172) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
+2. [ChatService._turn](../api/service.py#L210) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
+3. [IntentRecognizer.recognize](../core/intent_recognizer.py#L331) 仍产生一个主意图。退款命中账单规则，所以本例为 `billing`。demo 靠本地策略，live 会结合模型及本地信号。具体规则在 [_pattern_recognize](../core/intent_recognizer.py#L651)。
+4. [Pipeline.run](../api/service.py#L61) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
+5. 工具管理器仍走 [改写、并行召回、去重和重排](../mcp/tool_manager.py#L351)。本例在 demo 返回的来源依次是《退款政策》《订单查询》。`sources` 展示候选依据，仅凭来源无法判断回答是否完整。
+6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L619) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L535) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
+7. [ChatService 写回结果](../api/service.py#L232) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
 
 两段回复分别解决了什么问题？
 
@@ -64,22 +66,22 @@ Content-Type: application/json
 
 | 职责 | 代码位置 | 改动和验证 |
 |---|---|---|
-| 业务处理规范 | [SkillManager.prompt_for](../core/skill_loader.py#L131) 与 [系统提示组装](../agents/agent_orchestrator.py#L262) | live 根据当前问题和物流主题匹配规则。账单 Agent 不接收物流 Skill。改址追问也可命中 |
-| 事实和条件 | [知识库默认文档](../mcp/knowledge_base.py#L245) | 沿用《订单查询》《配送说明》《退款政策》。无需新建集合、改写旧数据或重建索引 |
-| 本地确定性回复 | [ShippingGuide.demo_reply](../core/shipping.py#L51) | 只从这次召回的句子中选取时间、价格和适用条件。若没有对应依据，只保留下一步建议或说明缺少资料 |
-| 业务边界 | [Agent 执行](../agents/agent_orchestrator.py#L130) | 命中物流引导时，模型建议人工核实不会单独触发建单。明确转人工、紧急请求、模型执行失败仍保留各自处理路径 |
+| 业务处理规范 | [SkillManager.prompt_for](../core/skill_loader.py#L131) 与 [系统提示组装](../agents/agent_orchestrator.py#L304) | live 根据当前问题和物流主题匹配规则。账单 Agent 不接收物流 Skill。改址追问也可命中 |
+| 事实和条件 | [知识库默认文档](../mcp/knowledge_base.py#L315) | 沿用《订单查询》《配送说明》《退款政策》。无需新建集合、改写旧数据或重建索引 |
+| 本地确定性回复 | [ShippingGuide.demo_reply](../core/shipping.py#L167) | 只从这次召回的句子中选取时间、价格和适用条件。若没有对应依据，只保留下一步建议或说明缺少资料 |
+| 业务边界 | [Agent 执行](../agents/agent_orchestrator.py#L152) | 命中物流引导时，模型建议人工核实不会单独触发建单。明确转人工、紧急请求、模型执行失败仍保留各自处理路径 |
 
 第一次仅加 Skill 时，原先写好的 11 项专项测试仍有 5 项失败。原因是 demo 不调用生成模型，识别、检索补充和协作路由也发生在模型生成之前。随后补上这些路径，原 11 项全部通过。最后把更多边界纳入测试，物流专项共 36 项。
 
-[替换检索内容的测试](../tests/test_shipping.py#L185) 把标准配送暂时改成 8 个工作日。回答同步改为 8 个工作日，而且不会混进加急配送的数字。知识库故障时的测试还要求 `degraded=true`、`knowledge_unavailable`，回复中不能凭空出现默认配送时效。
+[替换检索内容的测试](../tests/test_shipping.py#L243) 把标准配送暂时改成 8 个工作日。回答同步改为 8 个工作日，而且不会混进加急配送的数字。知识库故障时的测试还要求 `degraded=true`、`knowledge_unavailable`，回复中不能凭空出现默认配送时效。
 
 ### 1.3 追问、信息不足和异常
 
 | 场景 | 原先的症状或风险 | 当前处理 |
 |---|---|---|
-| “我想改收货地址”接“订单已经发出了” | 第二句回到普通订单说明 | [检查同一会话最近用户消息](../core/shipping.py#L59)，结合发货状态说明人工核实和改址限制 |
+| “我想改收货地址”接“订单已经发出了” | 第二句回到普通订单说明 | [检查同一会话最近用户消息](../core/shipping.py#L175)，结合发货状态说明人工核实和改址限制 |
 | “查一下我的物流” | 仅说明轨迹通常何时更新 | 解释无法直接查看实时位置，请准备订单号或运单号交给官方渠道核实 |
-| 追问时只发含 `401` 的单号 | 单号可能被错误识别成技术错误 | [查件上下文判断](../core/shipping.py#L36) 只让紧邻查件请求的编号承接主题。带“运单号”等标签的编号从路由关键词中排除。专项测试验证跨用户和跨会话隔离 |
+| 追问时只发含 `401` 的单号 | 单号可能被错误识别成技术错误 | [查件上下文判断](../core/shipping.py#L152) 只让紧邻查件请求的编号承接主题。带“运单号”等标签的编号从路由关键词中排除。专项测试验证跨用户和跨会话隔离 |
 | “包裹显示签收但我没收到” | 引用可能的订单状态列表 | 按投诉处理，提示核实家人、前台和代收点，必要时凭编号查件 |
 | “物流还没到” | 只返回轨迹更新时间 | 明确查件条件和所需信息。普通延迟不直接建单 |
 | “下单后发货时间是多久” | 容易把配送天数当作发货时间 | 缺少出库承诺时明确无法确认具体发货时间 |
@@ -104,11 +106,11 @@ Content-Type: application/json
 | 同一批 11 轮，第一条属于目标来源 | 9/11 | 9/11 | 有效依据可能排在第二位 |
 | 对话降级数、升级数 | 0、1 | 0、1 | 唯一次升级来自明确转人工 |
 
-来源统计是事后诊断。时效和改址要求《配送说明》，轨迹与异常要求《订单查询》，退款要求《退款政策》，复合问题要求订单与退款两份来源。这个对照解释了为什么检索排名相同，回答仍会变好。见 [demo 与 live 的评测实现](../evaluation/evaluator.py#L328)。关键词命中只能检查指定信息有没有出现，不能代表所有回答都正确，也不能外推到线上用户。
+来源统计是事后诊断。时效和改址要求《配送说明》，轨迹与异常要求《订单查询》，退款要求《退款政策》，复合问题要求订单与退款两份来源。这个对照解释了为什么检索排名相同，回答仍会变好。见 [demo 与 live 的评测实现](../evaluation/evaluator.py#L371)。关键词命中只能检查指定信息有没有出现，不能代表所有回答都正确，也不能外推到线上用户。
 
 ### 2.2 第一轮通过之后还发现了什么
 
-另取 [20 个口语问题](../tests/test_shipping.py#L217)，通过 Nginx 逐条调用 `/chat`。第一轮意图 16/20，Agent 组合 20/20，回复片段 18/20。配送“需要几天”被识别成请求操作，“收货地址填错”“寄到境外”缺少主题线索，“发货时间”和“没动静”则暴露出回复规则遗漏。
+另取 [20 个口语问题](../tests/test_shipping.py#L300)，通过 Nginx 逐条调用 `/chat`。第一轮意图 16/20，Agent 组合 20/20，回复片段 18/20。配送“需要几天”被识别成请求操作，“收货地址填错”“寄到境外”缺少主题线索，“发货时间”和“没动静”则暴露出回复规则遗漏。
 
 补充规则后重新构建镜像，在同一入口重放，三个指标均为 20/20，未发生降级或建单。这 20 句已纳入回归，后续评估泛化能力仍需收集新的、与开发样本独立的对话。
 
@@ -129,9 +131,9 @@ Content-Type: application/json
 
 ### 3.1 从启动到工具回传
 
-[Settings.from_env](../core/settings.py#L92) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
+[Settings.from_env](../core/settings.py#L113) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
 
-[Runtime.open](../api/service.py#L216) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
+[Runtime.open](../api/service.py#L279) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
 
 | EchoMind 调用 | [Responses 适配器](../core/openai_responses.py#L193) 的处理 |
 |---|---|
@@ -143,19 +145,19 @@ Content-Type: application/json
 
 协议依据见 [OpenAI 函数调用指南](https://developers.openai.com/api/docs/guides/function-calling)、[推理模型的上下文处理](https://developers.openai.com/api/docs/guides/reasoning) 和 [Responses 流式事件](https://developers.openai.com/api/docs/guides/streaming-responses)。本次确认了指定网关返回的文本和两次工单工具调用，兼容范围限定为本次用到的字段和模型。
 
-[工单查询](../agents/agent_orchestrator.py#L427) 仍受用户身份约束。服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
+[工单查询](../agents/agent_orchestrator.py#L510) 仍受用户身份约束。服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
 
 ### 3.2 怎样区分模拟结果和真实效果
 
 | 层次 | 执行方式 | 能证明什么 |
 |---|---|---|
-| demo | [独立脚本](../scripts/verify_shipping.py#L323) 用临时令牌、临时 SQLite 和内存 Chroma 调用 FastAPI | 业务规则、工单行为、指标和固定关键词 |
+| demo | [独立脚本](../scripts/verify_shipping.py#L349) 用临时令牌、临时 SQLite 和内存 Chroma 调用 FastAPI | 业务规则、工单行为、指标和固定关键词 |
 | live 模拟 | [本机 HTTP 网关](../tests/responses_gateway.py) 接收真正的 Responses 请求并按协议返回预设文本与工具调用。另一次容器实测使用 Redis、Chroma 服务与 ONNX 嵌入 | 客户端编码、服务端解析、路由、工具权限和评测流程。预设模型与评委不能给出真实质量结论 |
-| 外部 live | [目标预设](../scripts/verify_shipping.py#L31) 为 `https://tasksetly.com/v1` 和 `gpt-6.1-sol` | 首次交互预检返回 HTTP 401。新一次完整实验耗时 425.47 秒，模型完成 120 次调用，报告输入 80,428、输出 11,037 个 token。没有结算金额 |
+| 外部 live | [目标预设](../scripts/verify_shipping.py#L33) 为 `https://tasksetly.com/v1` 和 `gpt-6.1-sol` | 首次交互预检返回 HTTP 401。新一次完整实验耗时 425.47 秒，模型完成 120 次调用，报告输入 80,428、输出 11,037 个 token。没有结算金额 |
 
 在带真实存储的模拟运行中，`/ready` 返回 `mode=live`、`redis=connected`、`chroma=server`。105 次请求由 1 次预检、33 次分类、24 次改写、4 次重排、26 次生成、2 次发起工单查询、2 次回传结果和 13 次评审组成。总数包含 `/chat` 和独立 `/eval/run` 两次执行。重排取决于候选数量，实际网关的请求量和费用可能不同。Windows 交互式入口又完成了一次 105 次请求的模拟验证，终端未回显合成密钥。
 
-[专项测试](../tests/test_openai_responses.py#L80) 还验证了两名用户同时查单时不会串用工具结果、分类及生成故障、无效参数、取消、拒答、HTTP 401 和不跟随 307 跳转。普通用户无法读取别人的工单，管理员按版本推进 `open → in_progress → resolved`。模拟分数不写入项目质量基线。
+[专项测试](../tests/test_openai_responses.py#L108) 还验证了两名用户同时查单时不会串用工具结果、分类及生成故障、无效参数、取消、拒答、HTTP 401 和不跟随 307 跳转。普通用户无法读取别人的工单，管理员按版本推进 `open → in_progress → resolved`。模拟分数不写入项目质量基线。
 
 ### 3.3 真实模型暴露了什么问题
 
@@ -208,7 +210,7 @@ $python = ".\.venv-win\Scripts\python.exe"
 
 - `--probe` 只做一次付费文本请求。成功只说明文本请求正常。`--live` 在启动存储前做一次相同预检，认证和协议失败会中止批量调用。
 - `--live` 临时生成管理员、两个用户和会话，不依赖部署中的真实用户。它显式创建 live 应用，独立于普通服务的 `ECHOMIND_MODE`。首次运行可能需要下载 Chroma 的 ONNX 嵌入模型，本次使用的 Windows 电脑已校验并预热缓存。
-- 完整过程会产生多次付费调用。[journey](../scripts/verify_shipping.py#L153) 检查 13 轮对话、重复建单、他人访问、两次工单查询、管理员结单、监控和评测隔离。应用入口使用 HTTPX 的 ASGI 传输，模型出口使用 HTTP。live 评测按对话分批，避免把全部模型请求挤进单次 180 秒的接口预算。
+- 完整过程会产生多次付费调用。[journey](../scripts/verify_shipping.py#L165) 检查 13 轮对话、重复建单、他人访问、两次工单查询、管理员结单、监控和评测隔离。应用入口使用 HTTPX 的 ASGI 传输，模型出口使用 HTTP。live 评测按对话分批，避免把全部模型请求挤进单次 180 秒的接口预算。
 - 退出码 `0` 表示所选检查通过，`1` 表示发现失败项，`2` 表示配置、网关或运行中断。先看 `failed_checks`、`model_requests` 和 `model_completed`，再看真实意图正确数、`judge_failures` 和 `failed_questions`。`turns` 留下问题、回答、来源、trace 和耗时，供逐轮人工复查。live 的关键词数只作诊断。
 - 如需保存脱敏进度，给命令加 `--report` 和一个新文件路径。脚本会拒绝覆盖已有文件。参见[复跑示例](SHIPPING_LIVE_VALIDATION.md)。
 - 若要使用另一个兼容网关，可把 `--tasksetly` 换成 `--prompt-key API_ROOT MODEL`。未选交互配置时，`--probe` 和 `--live` 从 `ECHOMIND_OPENAI_BASE_URL`、`ECHOMIND_OPENAI_MODEL` 和 `ECHOMIND_OPENAI_API_KEY` 取值。

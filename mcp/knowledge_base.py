@@ -26,6 +26,11 @@ from core.retrieval_fusion import confidence, rrf
 
 logger = logging.getLogger(__name__)
 
+# The only corpus covered by the paired /chat study. IDs already incorporate
+# title, chunk index and text. Adding a document invalidates automatic routing.
+CALIBRATED_SIZE = 6
+CALIBRATED_SHA = "6e345c39d638d70c408182ce1ea1af069bc771db94be747f8f869364c787414f"
+
 
 class LocalEmbedding:
     """Normalized Chinese bigram/ASCII token vectors. No external model download."""
@@ -152,10 +157,19 @@ class KnowledgeBase:
         self._collection = collection(self.client, "knowledge_base", local)
         self._lock = threading.Lock()
         self._keywords = KeywordIndex()
+        self._calibrated = False
         if not self.doc_count:
             self._load_default_docs()
         else:
             self._load_keywords()
+        if self.doc_count == CALIBRATED_SIZE:
+            ids = self._collection.get(limit=CALIBRATED_SIZE + 1, include=[])["ids"]
+            self._calibrated = (
+                hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest() == CALIBRATED_SHA
+            )
+
+    def calibrated_corpus(self) -> bool:
+        return self._calibrated
 
     def _load_keywords(self):
         page_size = 2048
@@ -190,6 +204,7 @@ class KnowledgeBase:
                 existing = set(self._collection.get(ids=batch, include=[])["ids"])
                 ids = [k for k in batch if k not in existing]
                 if ids:
+                    self._calibrated = False
                     self._collection.upsert(
                         ids=ids,
                         documents=[rows[k][0] for k in ids],
@@ -210,6 +225,8 @@ class KnowledgeBase:
     ) -> list[Candidates]:
         """Retrieve vectors once, including when comparing two lexical tokenizations."""
         count = self.doc_count if any(token_sets) else 0
+        if count and count != CALIBRATED_SIZE:
+            self._calibrated = False
         k = min(max(1, top_k), 20, count)
         if not k:
             return [Candidates({}, {}, {}, set()) for _ in token_sets]

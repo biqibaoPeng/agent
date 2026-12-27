@@ -1,0 +1,365 @@
+{
+  "code": "0f54be0cb1c11769f14baf1db70628f16df6c33e6d2f0c0fb564c2bc87059eac",
+  "timeout_s": 120.0,
+  "model": "gpt-6.1-sol",
+  "routing": "auto",
+  "overview": {
+    "requests": 115,
+    "completed": 115,
+    "usage": {
+      "reported_requests": 115,
+      "input_tokens": 73888,
+      "output_tokens": 7710
+    },
+    "chat_keyword_matches": 10,
+    "chat_degraded": 0,
+    "correct_intents": 10,
+    "intents": 10,
+    "checks_failed": 0,
+    "evaluation_failed": false,
+    "isolated_receipts": 1
+  },
+  "intents": [
+    [
+      "query",
+      false
+    ],
+    [
+      "query",
+      false
+    ],
+    [
+      "request",
+      false
+    ],
+    [
+      "complaint",
+      false
+    ],
+    [
+      "billing",
+      false
+    ],
+    [
+      "query",
+      false
+    ],
+    [
+      "query",
+      false
+    ],
+    [
+      "complaint",
+      false
+    ],
+    [
+      "escalation",
+      false
+    ],
+    [
+      "query",
+      false
+    ]
+  ],
+  "turns": [
+    {
+      "question_sha": "9721fcee857d5441ff053652841b53f14d4a8a476b55b3fe77cb038df8f6cf13",
+      "chat_sha": "b726e8354dd47d2ded8d078125f9b46b9d0ddee70e986d6f6b0b71dd6d06b67e",
+      "requests": 4,
+      "keyword": false,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "dd4e788b494b882f7fa80c9aa8bfbcf0697814465902c840ebf1b2306357792e",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.95,
+          "completeness": 0.9,
+          "helpfulness": 0.9,
+          "overall": 0.925
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "f08de2dc8bfd4c4e168680eb075913c7f744c1d6f98a75cf9f7f1f031195292a",
+      "chat_sha": "d47b4bf0da051b0a3dc67d55e4a3c842430c921dea720b8d7b00a9487e34859e",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "3cc5dda35063c896d7fa6b0d7db0cf85e8e998e0ac2731ac20b05f56d6da8ea0",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.95,
+          "completeness": 0.78,
+          "helpfulness": 0.85,
+          "overall": 0.8825
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "b8e7824321c2f101afea302e4159e6b617f98a9323348843d12e347cdac5ade6",
+      "chat_sha": "1b096975351a935237997711bbdcde7640845319b5abfc3127eab02565394028",
+      "requests": 4,
+      "keyword": false,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "76b02cceed3aa7ab702c5ccb2be214ea0ff788401283c2e72b27f5e58b447ba1",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.9,
+          "completeness": 0.75,
+          "helpfulness": 0.8,
+          "overall": 0.8575
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "2f9459cf9cbd8c3c1729e80477cfbc83c93200db17c7a46c954cba67d461a158",
+      "chat_sha": "8e8e0bc2d88155d7dabae4b534c711c675cb51dc69fc22c239613cb827e09551",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "ec2d08e13786fbaacfc0a753f5a7b50061faea8b2ecc30c6cf5dc7c8c3f9d235",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 0.9,
+          "completeness": 0.9,
+          "helpfulness": 0.9,
+          "overall": 0.925
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "19681f5a3c2e2e5e9882fc7ffbf30eb442201b84ac311e9089982818b446033a",
+      "chat_sha": "00d9c504a154625fe84e28740d83196e8e5f82bc91bc79d76ac3bd24799efebb",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "49c384484657910408d22e005b10fc7fa65bf3de8ba977926251be531a19cf94",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.98,
+          "completeness": 0.85,
+          "helpfulness": 0.94,
+          "overall": 0.9375
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "d2a380a990669beb6496e9d6e566ff2b80074d7e9021d4ec54a61ffbcde89b30",
+      "chat_sha": "eb225cf88e00b56e54b520271fbd631ac0190d6eb159ae0ff0cb3b83b66356b4",
+      "requests": 3,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "eb225cf88e00b56e54b520271fbd631ac0190d6eb159ae0ff0cb3b83b66356b4",
+        "scores": {
+          "relevance": 0.96,
+          "accuracy": 0.96,
+          "completeness": 0.87,
+          "helpfulness": 0.91,
+          "overall": 0.925
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "aee58a2087267861b5547a924a70b798828f4a2144caac761d989afb128c21ee",
+      "chat_sha": "4290540e695b278a926ee87c89e4a6af7d5f708ff16222af26d1f48dcc3bf2cb",
+      "requests": 3,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "8631a64bfbc6f31d3d0efd960f2bc13b1123e7e625be432d1f30ae21eb969257",
+        "scores": {
+          "relevance": 1.0,
+          "accuracy": 1.0,
+          "completeness": 1.0,
+          "helpfulness": 1.0,
+          "overall": 1.0
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "29129159862bad725bf9ad154fecb824dea25bc94f1faa67a27610c16a385abd",
+      "chat_sha": "d26032768531a195979f931448132ee6f84bbe91003e0361225562a8f90076a8",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "b5464506b8752a1ce0ad469d0b909504d3389a9cc0705849fe4a0601eed21801",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 1.0,
+          "completeness": 0.8,
+          "helpfulness": 0.92,
+          "overall": 0.925
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "ee882211780d62c849d139ab625628fe0aa972c7e096a7d2eea07eaaa46f9266",
+      "chat_sha": "ad6b502518d81eb9349822ce950a192cd36e1fba5dee2701926581144a6851c5",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "4f2ff753170941368a97e1f0b40d31ecc70443b8c8a4dda8bb805d14765eb0f5",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.97,
+          "completeness": 0.86,
+          "helpfulness": 0.92,
+          "overall": 0.9325
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "977ffe8fece4ae0a6136d617fb160dcbb35d9d2d74172407daca35a7a9f5ac1e",
+      "chat_sha": "090341a21451aa39b298de83b393c0e0301aa5320bb54d026be41bff33a99e41",
+      "requests": 3,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "813344b4cf8e7caee55e6b380df1b90f0064dc64e783c5e25693bb52c10ddcc1",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.97,
+          "completeness": 0.88,
+          "helpfulness": 0.92,
+          "overall": 0.9375
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "5939cd546f7440d265c88e85a07ed8a4663c9c671cc7be13416dad884368a727",
+      "chat_sha": "edab4418083a778ea1853ddd2cc37abee6bee7ead5123bff2edb03b7b6b12b89",
+      "requests": 4,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "2034e0ab3af05c88514d1e422eb3a2524452ed973d64e2762fc21c12ea3053ec",
+        "scores": {
+          "relevance": 0.94,
+          "accuracy": 0.88,
+          "completeness": 0.84,
+          "helpfulness": 0.87,
+          "overall": 0.8825
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "0ec693b3e214ac00e5454a751c24f342a5a3f36da338eddb688f199464d30404",
+      "chat_sha": "81943b1794c7b152ac0a43f86aa5acb37d8db013ece3e400ae7fd9aefb11566b",
+      "requests": 3,
+      "keyword": false,
+      "direct": false,
+      "degraded": false,
+      "handoff": false,
+      "judge": {
+        "answer_sha": "f2d4ee0d88bb7ccddca2c3bb2c44797f9be7640b01acdd16d90844a4a018668b",
+        "scores": {
+          "relevance": 0.98,
+          "accuracy": 0.98,
+          "completeness": 0.55,
+          "helpfulness": 0.8,
+          "overall": 0.8275
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    },
+    {
+      "question_sha": "0e619e14132e14b3ba5473348eb6c72045f67c3ffa3950ea5a792fca55f2c835",
+      "chat_sha": "08c2f5991b784d2ef7f1ed4347652f04db6e850d001e332bf30a259a45b939c0",
+      "requests": 0,
+      "keyword": true,
+      "direct": false,
+      "degraded": false,
+      "handoff": true,
+      "judge": {
+        "answer_sha": "4d0e8137aa422913ade6b9995ae83bf377b14415894d000defe9665b4f8beb7b",
+        "scores": {
+          "relevance": 0.95,
+          "accuracy": 0.98,
+          "completeness": 0.65,
+          "helpfulness": 0.85,
+          "overall": 0.8574999999999999
+        },
+        "judge_failed": false,
+        "degraded": false,
+        "passed": true
+      }
+    }
+  ],
+  "isolation": true,
+  "receipts": [
+    [
+      "open",
+      true,
+      false
+    ],
+    [
+      "resolved",
+      true,
+      false
+    ]
+  ]
+}

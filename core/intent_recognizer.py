@@ -23,7 +23,7 @@ from core.intent_examples import (
     needs_refinement,
     select_examples,
 )
-from core.llm_utils import ModelClient, extract_text_content
+from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.shipping import (
     ADDRESS_CHANGE,
     SHIPPING_TOPIC,
@@ -64,6 +64,7 @@ class IntentResult:
     reasoning: str
     latency_ms: float
     provider_failed: bool = False
+    budget_expired: bool = False
 
 
 # ── Few-shot 模板（同时用于 LLM 示例和 Embedding 匹配）────────────────────────
@@ -331,6 +332,8 @@ class IntentRecognizer:
         self,
         message: str,
         history: Optional[List[Dict[str, str]]] = None,
+        *,
+        model_until: float | None = None,
     ) -> IntentResult:
         """
         识别用户意图。
@@ -372,10 +375,12 @@ class IntentRecognizer:
             else:
                 strategy = self._effective_strategy(message)
                 if self.client is not None and strategy != "static":
-                    llm, emb = await self._classify_with_examples(message, history, previous)
+                    llm, emb = await self._classify_with_examples(
+                        message, history, previous, model_until
+                    )
                 else:
                     if self.client is not None:
-                        llm = await self._llm_recognize(message, history)
+                        llm = await self._timed_prediction(model_until, message, history)
                     emb = await self._embedding_recognize(message)
                 provider_failed = self.client is not None and bool(llm.get("failed"))
                 intent, fused_confidence = self._vote_with_confidence(llm, emb, pat)
@@ -392,6 +397,7 @@ class IntentRecognizer:
             urgency=urgency,
             entities=llm.get("entities", {}),
             provider_failed=provider_failed,
+            budget_expired=llm.get("budget_expired", False),
             reasoning=llm.get("reasoning", ""),
             latency_ms=(time.perf_counter() - t0) * 1000,
         )
@@ -422,7 +428,14 @@ class IntentRecognizer:
 
     # ── 三路识别策略 ──────────────────────────────────────────────────────────
 
-    async def _classify_with_examples(self, message, history, previous):
+    async def _timed_prediction(self, until, *args):
+        reply = await before_deadline(until, self._llm_recognize, *args)
+        if reply is None:
+            # Keep the ordinary pattern/example votes and never cache a timeout.
+            return {"failed": True, "budget_expired": True, "reasoning": "意图识别超时"}
+        return reply
+
+    async def _classify_with_examples(self, message, history, previous, model_until=None):
         # One lookup supplies both the prompt and the local similarity vote.
         query = f"{previous[:180]} {message}" if previous else message
         retry = False
@@ -453,7 +466,7 @@ class IntentRecognizer:
                     retry = True
             else:
                 self.dynamic_stats["refinement_skipped"] += 1
-        llm = await self._llm_recognize(message, history, examples, aliases)
+        llm = await self._timed_prediction(model_until, message, history, examples, aliases)
         llm["refinement_failed"] = retry
         vote = {
             "intent": IntentCategory(examples[0].label) if examples else IntentCategory.OTHER,

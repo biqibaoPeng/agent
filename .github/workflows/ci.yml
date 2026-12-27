@@ -33,6 +33,12 @@ jobs:
       - run: python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
       - run: python -m scripts.verify_evidence_benchmark
       - run: python -m scripts.audit_shipping_quality
+      - run: python -m scripts.ragrouter_reference
+      - run: python -m scripts.audit_route_transfer
+      - run: python -m scripts.verify_routing --enforce
+      - run: python -m scripts.check_routing_controls
+      - run: python -m scripts.check_routing_timeouts
+      - run: python -m scripts.check_route_release
       - run: >-
           python -m scripts.verify_tau_evidence
           --first docs/evidence/tau_shipping_chat_live_first.json

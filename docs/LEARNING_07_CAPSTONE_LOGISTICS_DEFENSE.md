@@ -7,6 +7,8 @@
 
 <a id="overview"></a>
 
+**阅读顺序**　这篇保留物流改造前的设计练习。先按任务复述最小改造方案，再看[实际实现](LEARNING_07_LOGISTICS_IMPLEMENTATION.md)和[状态化评测](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)核对当前行为。
+
 ## 1. 先看改造前的基线
 
 ### 1.1 原来的物流能力
@@ -75,14 +77,14 @@ ChatResponse 返回 sources、trace、degraded 和 request_id
 
 | 阶段 | 文件 | 需要回答的问题 |
 |---|---|---|
-| HTTP 边界 | [api/main.py](../api/main.py#L90) | 请求编号、输入限制和安全头在哪里生成 |
-| 会话服务 | [api/service.py](../api/service.py#L127) | 什么时候读记忆，什么时候写工单和记忆 |
-| 意图识别 | [IntentRecognizer](../core/intent_recognizer.py#L333) | 如何区分查询、改址和签收争议 |
-| RAG 编排 | [api/service.py](../api/service.py#L50) | 哪些意图跳过检索，普通物流为何检索 |
-| 混合检索 | [mcp/knowledge_base.py](../mcp/knowledge_base.py#L154) | 向量和关键词结果如何合并 |
-| Agent 路由 | [agents/agent_orchestrator.py](../agents/agent_orchestrator.py#L326) | 没有专属物流 Agent 时为什么落到 general |
+| HTTP 边界 | [api/main.py](../api/main.py#L91) | 请求编号、输入限制和安全头在哪里生成 |
+| 会话服务 | [api/service.py](../api/service.py#L181) | 什么时候读记忆，什么时候写工单和记忆 |
+| 意图识别 | [IntentRecognizer](../core/intent_recognizer.py#L259) | 如何区分查询、改址和签收争议 |
+| RAG 编排 | [api/service.py](../api/service.py#L52) | 哪些意图跳过检索，普通物流为何检索 |
+| 混合检索 | [mcp/knowledge_base.py](../mcp/knowledge_base.py#L315) | 向量和关键词结果如何合并 |
+| Agent 路由 | [agents/agent_orchestrator.py](../agents/agent_orchestrator.py#L385) | 没有专属物流 Agent 时为什么落到 general |
 | Skill 注入 | [core/skill_loader.py](../core/skill_loader.py#L131) | 规则怎样按关键词和 Agent 类型注入 |
-| 评测 | [evaluation/evaluator.py](../evaluation/evaluator.py#L240) | 改造后怎样证明没有破坏原有场景 |
+| 评测 | [evaluation/evaluator.py](../evaluation/evaluator.py#L281) | 改造后怎样证明没有破坏原有场景 |
 
 ### 2.1 为什么“修改收货地址”仍能命中配送说明
 
@@ -102,7 +104,7 @@ core.lexicon 把配送、快递、寄送、送达和送货归为同义词组。K
 - 新增意图和 Agent 会同时影响路由池、复合问题、统计指标和测试夹具。
 - 面试更容易展示“先用最小改动验证价值，再按复杂度拆专属 Agent”的工程判断。
 
-[shipping_guide](../core/shipping.py#L70) 负责物流场景判断和检索主题，demo 从资料中选择句子，live 通过匹配 Skill 约束回复。两种模式共享识别、检索和协作路由。
+[shipping_guide](../core/shipping.py#L186) 负责物流场景判断和检索主题，demo 从资料中选择句子，live 通过匹配 Skill 约束回复。两种模式共享识别、检索和协作路由。
 
 ### 3.2 什么时候值得新增 ShippingAgent
 
@@ -259,7 +261,7 @@ async def test_shipping_baseline_has_source_and_trace(demo):
     assert data["degraded"] is False
 ~~~
 
-[热加载测试](../tests/test_shipping.py#L26) 会检查启用、禁用和角色匹配。接口测试还会检查 intent、sources、trace、degraded 以及是否发生意外建单。
+[热加载测试](../tests/test_shipping.py#L73) 会检查启用、禁用和角色匹配。接口测试还会检查 intent、sources、trace、degraded 以及是否发生意外建单。
 
 ### 6.3 信息不足和禁止编造
 

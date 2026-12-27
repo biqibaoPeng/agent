@@ -50,12 +50,16 @@ async def ticket_checks(services, arm):
     }
 
 
-async def measure():
+async def measure(*, service_defaults=False):
     code, driver = experiment_digest(), study.fingerprint()
     async with AsyncExitStack() as stack:
         tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="routing-controls-"))
-        settings = settings_for_trial(Path(tmp), True)
-        services = await study.endpoints(stack, settings, len(SCENARIOS))
+        settings, options = study.trial_options(
+            settings_for_trial(Path(tmp), True), service_defaults
+        )
+        services = await study.endpoints(
+            stack, settings, len(SCENARIOS), candidate=options["candidate"]
+        )
         results = {}
         for i, (name, user, question) in enumerate(SCENARIOS):
             results[name] = {}
@@ -87,10 +91,12 @@ async def measure():
             "driver": driver,
             "scenarios": study.evidence.digest(SCENARIOS),
             "results": results,
+            **options,
         }
 
 
 def validate(archive):
+    study.trial_identity(archive)
     require(archive["scenarios"] == study.evidence.digest(SCENARIOS), "Wrong controls")
     results = archive["results"]
     require(set(results) == {s[0] for s in SCENARIOS}, "Missing scenario")
@@ -149,6 +155,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--run")
+    parser.add_argument(
+        "--service-defaults", action="store_true", help="Use auto and the default chat timeout"
+    )
     parser.add_argument("--archive", type=Path, default=DEFAULT)
     args = parser.parse_args()
     if args.live:
@@ -158,7 +167,7 @@ def main():
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             parser.error("Run already exists")
-        archive = asyncio.run(measure())
+        archive = asyncio.run(measure(service_defaults=args.service_defaults))
         with path.open("x", encoding="utf8") as stream:
             json.dump(archive, stream, ensure_ascii=False, separators=(",", ":"))
             stream.write("\n")

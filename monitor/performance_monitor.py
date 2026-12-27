@@ -168,17 +168,35 @@ class PerformanceMonitor:
             "escalations": Counter(
                 "echomind_escalations", "Escalations", ["reason"], registry=self.registry
             ),
+            "retrieval": Counter(
+                "echomind_chat_retrieval", "Chat retrieval route", ["route"], registry=self.registry
+            ),
+            "retrieval_budget": Counter(
+                "echomind_retrieval_budget_exhausted",
+                "Optional retrieval stages stopped at the shared deadline",
+                ["stage"],
+                registry=self.registry,
+            ),
         }
         if prometheus_port:
             self._server, _ = start_http_server(
                 prometheus_port, registry=self.registry, addr="127.0.0.1"
             )
 
-    def observe(self, status, seconds, reason=""):
+    def observe(self, status, seconds, reason="", *, trace=()):
         self._prom["requests_total"].labels(status=status).inc()
         self._prom["latency"].observe(seconds)
         if reason:
             self._prom["escalations"].labels(reason=reason).inc()
+        # Fixed vocabulary only. No query, document title, tenant or conversation labels.
+        if "knowledge_search" in trace or "knowledge_unavailable" in trace:
+            route = "direct" if "retrieval_direct" in trace else "full"
+            if "knowledge_unavailable" in trace:
+                route = "unavailable"
+            self._prom["retrieval"].labels(route=route).inc()
+        for stage in ("intent", "rewrite", "rerank"):
+            if "retrieval_budget_" + stage in trace:
+                self._prom["retrieval_budget"].labels(stage=stage).inc()
 
     # ── 生命周期 ──────────────────────────────────────────────────────────────
 

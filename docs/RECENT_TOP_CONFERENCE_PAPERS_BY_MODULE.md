@@ -82,8 +82,8 @@
 
 - 会议：NeurIPS 2025，Main Conference Track
 - 方法：将查询、检索文档和候选模型的 RAG 能力共同编码，用对比学习选择更适合当前证据的模型，并提供阈值机制控制延迟和成本。
-- 对 EchoMind 的对应：`AgentOrchestrator` 目前按意图路由到技术、账单和通用 Agent。该方法提示路由决策还可以使用检索质量和候选 Agent 的能力画像。
-- 建议借鉴：先构造离线能力矩阵，记录不同 Agent 在物流政策、退款政策和技术故障上的证据利用率，再把检索质量作为路由特征。线上继续保留固定路由回退。
+- 已按作者代码重训 WebQ local。用训练集挑选的最佳固定模型在 240 道测试题中答对 113 道，路由器答对 132 道。数据来自作者提供的候选模型标签。运行时发现同一权重的预测会随分批方式变化，[复现报告](RAG_ROUTING.md)同时给出逐条推理的诊断。
+- EchoMind 接入第 4.3 节按成本排序、在距离最高分一定范围内挑选路径的方法。项目只使用一个 Live 模型，自行设计中文客服资料的支持分，选择原查询直取或改写后重排。业务 Agent 仍按原有意图分工。使用[真实模型对照](RAG_ROUTING_CASES.md)与[失败复盘](RAG_ROUTING_ATTEMPT1.md)分别核对成本、回答与写入。
 - 代码和数据见 [NeurIPS 2025 正文第 4.3 节](https://papers.neurips.cc/paper_files/paper/2025/file/1759a83b007f0685c3fbc460fa1b6395-Paper-Conference.pdf)与[作者仓库固定提交](https://github.com/OwwO99/RAGRouter/tree/808fef7568443e41394ea8197112b1a9c24e5ca1)。作者提供 15 个候选模型在有无检索时的历史答题标签。训练路由器无须启动这些生成模型。
 
 ### QuDAR: Query-Wise Dual-Perspective Adaptive Retrieval
@@ -168,7 +168,7 @@
 | P0 | QuDAR | 保留 RRF 回退，用公开集和 paired ablation 判断动态权重是否稳定 |
 | P0 | τ-bench | [物流状态、工具顺序、工单持久化与 pass^k 对照](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md) |
 | P1 | Sufficient Context、AbstentionBench | [核实回答来源并对比中文客服与公开拒答评测](RAG_EVIDENCE_SUFFICIENCY.md) |
-| P1 | RAGRouter | 将检索质量纳入 Agent 路由，并做成本约束实验 |
+| P1 | RAGRouter | [作者实现的 WebQ 复现、客服 Live 成本对照和跨库检查](RAG_ROUTING.md) |
 | P1 | LongMemEval / MemoryAgentBench | 覆盖跨会话、时间更新、冲突事实和选择性遗忘 |
 | P1 | ASB / CI-Work | 增加 prompt injection、工具越权和敏感字段泄露测试 |
 | P2 | SiReRAG | 仅在订单、运单、工单存在跨文档关系时引入关系索引 |

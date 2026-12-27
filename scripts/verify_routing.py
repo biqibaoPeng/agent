@@ -11,7 +11,7 @@ from math import ceil
 from pathlib import Path
 
 from core.settings import ROOT
-from scripts.benchmark_routing import ARMS, PHASES, SUITES, cases_for
+from scripts.benchmark_routing import ARMS, PHASES, SUITES, cases_for, trial_identity
 from scripts.verify_evidence_benchmark import _decision
 from scripts.verify_tau_evidence import exact_mcnemar, require
 
@@ -91,6 +91,64 @@ def check_item(arm, item, case):
     require(all(type(n) is int and n > 0 for n in failed.values()), "Invalid failures")
     require(sum(failed.values()) <= usage["requests"] - usage["completed"], "Wrong failure count")
     trace = item["trace"]
+    require(isinstance(trace, list) and all(isinstance(v, str) for v in trace), "Invalid trace")
+    # Each measured FAQ is a fresh identity. A successful HTTP response cannot
+    # have reused an existing ticket from a prior question.
+    if item["mode"] == "live":
+        require(
+            trace.count("create_ticket") == usage["writes"] == int(item["escalated"]),
+            "Unaccounted ticket write",
+        )
+    if "answer_unavailable" in trace:
+        require(
+            arm == "adaptive"
+            and item["mode"] == "live"
+            and trace.count("answer_unavailable") == 1
+            and item["degraded"]
+            and not item["escalated"]
+            and not usage["writes"]
+            and not item["agents"]
+            and not item["sources"]
+            and not any(v.startswith("evidence_") for v in trace),
+            "Invalid no-answer fallback",
+        )
+    if item["mode"] == "error":
+        require(
+            not item["agents"]
+            and not item["sources"]
+            and not item["escalated"]
+            and len(trace) == 1
+            and re.fullmatch(r"http_[45]\d{2}", trace[0]),
+            "Unexpected HTTP failure projection",
+        )
+    if "retrieval_provider_fallback" in trace:
+        require(
+            arm == "adaptive"
+            and item["degraded"]
+            and trace.count("retrieval_provider_fallback") == 1
+            and DIRECT not in trace
+            and "rerank" not in trace
+            and not any(event.startswith("retrieval_budget_") for event in trace)
+            and not any(step["phase"] in {"rewrite", "rank"} for step in steps),
+            "Unexpected generation during provider fallback",
+        )
+    budget = [v for v in trace if v.startswith("retrieval_budget_")]
+    if budget:
+        require(
+            set(budget) <= {"retrieval_budget_" + k for k in ("intent", "rewrite", "rerank")}
+            and len(set(budget)) == len(budget)
+            and arm == "adaptive"
+            and item["degraded"]
+            and DIRECT not in trace,
+            "Hidden or invalid budget fallback",
+        )
+        for event, phase in (("intent", "intent"), ("rewrite", "rewrite"), ("rerank", "rank")):
+            if "retrieval_budget_" + event in budget:
+                require(
+                    not any(s["phase"] == phase and s["completed"] for s in steps),
+                    "Cancelled phase recorded as completed",
+                )
+        require("rerank" not in trace, "Unexpected rerank after budget fallback")
     events = [v for v in trace if v.startswith("evidence_")]
     require(len(events) <= 1, "Conflicting evidence events")
     if events:
@@ -144,6 +202,10 @@ def metrics(rows, arm):
         "direct": sum(DIRECT in x["trace"] for x in results),
         "phases": dict(Counter(s["phase"] for x in results for s in x["steps"])),
         "over_45s": sum(t > 45000 for t in times),
+        "http_errors": sum(r["mode"] == "error" for r in results),
+        "budget_fallbacks": sum(
+            any(event.startswith("retrieval_budget_") for event in r["trace"]) for r in results
+        ),
         "rerank": sum("rerank" in x["trace"] for x in results),
         "p50_ms": times[ceil(len(times) * 0.5) - 1],
         "p95_ms": times[ceil(len(times) * 0.95) - 1],
@@ -213,6 +275,7 @@ def compare(rows):
 
 
 def verify(report, suite):
+    trial_identity(report)
     require(report["suite"] == suite and report["dataset"] == SUITES[suite], "Wrong split")
     require(
         report["reuse"] is False
@@ -239,12 +302,21 @@ def verify_folder(folder, enforce=False):
     results = {}
     for suite in SUITES:
         report = json.loads((folder / (suite + ".json")).read_bytes())
-        metadata.add(tuple(report[k] for k in ("code", "driver", "model")))
+        metadata.add((*trial_identity(report), report["code"], report["driver"], report["model"]))
         results[suite] = verify(report, suite)
     require(len(metadata) == 1, "Mixed pipeline revisions or models")
     if enforce:
         require(results["faq"]["cost_gate"], "Primary cost criterion missed")
         require(all(m["quality_gate"] for m in results.values()), "Quality criterion missed")
+        unseen = results["unseen"]
+        require(
+            sum(
+                unseen["adaptive"][k] - unseen["full"][k]
+                for k in ("positive_passed", "negative_passed")
+            )
+            >= -1,
+            "Too many losses on new questions",
+        )
     return results
 
 

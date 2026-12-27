@@ -1,6 +1,6 @@
 # EchoMind 第五讲 · 监控、动态路由与评测闭环
 
-[第一讲 · 启动和编排](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [第三讲 · RAG 和检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md) · [第四讲 · 记忆和上下文](LEARNING_04_REDIS_MEMORY_CONTEXT.md) · [在线监控入口](../monitor/performance_monitor.py#L105) · [离线评测入口](../evaluation/evaluator.py#L201)
+[第一讲 · 启动和编排](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [第三讲 · RAG 和检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md) · [第四讲 · 记忆和上下文](LEARNING_04_REDIS_MEMORY_CONTEXT.md) · [在线监控入口](../monitor/performance_monitor.py#L105) · [离线评测入口](../evaluation/evaluator.py#L242)
 
 > 前四讲已经把请求送进 Agent，并把最终回复写回记忆。第五讲回答一个更接近生产的问题。
 >
@@ -48,7 +48,7 @@ POST /eval/run
 
 ### 1.1 Runtime 启动 Monitor
 
-[`Runtime.open`](../api/service.py#L264) 组装 Agent、工具和监控器。
+[`Runtime.open`](../api/service.py#L329) 组装 Agent、工具和监控器。
 
 ~~~python
 runtime.monitor = PerformanceMonitor(
@@ -71,14 +71,19 @@ await runtime.monitor.start()
 | `runtime.tools` | 提供工具成功率、延迟和熔断状态 | 当前 Runtime |
 | `PerformanceMonitor` | 周期采集、告警、建议、Prometheus 暴露 | 当前 Runtime |
 
-`monitor_interval` 默认 10 秒。[`start`](../monitor/performance_monitor.py#L185) 不会立即执行一次完整采集，它创建后台 `_loop` 任务。API 生命周期结束时，`stop` 取消任务，等待未完成的 Webhook，再关闭独立 Prometheus HTTP server。
+`monitor_interval` 默认 10 秒。[`start`](../monitor/performance_monitor.py#L203) 不会立即执行一次完整采集，它创建后台 `_loop` 任务。API 生命周期结束时，`stop` 取消任务，等待未完成的 Webhook，再关闭独立 Prometheus HTTP server。
 
 ### 1.2 `answer` 的 finally 一定会记录什么
 
-[`ChatService.answer`](../api/service.py#L127) 负责一轮聊天的墙钟时间。关键路径如下。
+[`ChatService.answer`](../api/service.py#L181) 负责一轮聊天的墙钟时间。关键路径如下。
 
 ~~~python
-async with asyncio.timeout(self.settings.chat_timeout):
+async with asyncio.timeout(self.settings.chat_timeout) as timer:
+    # Up to three serial optional calls share one absolute deadline.
+    # Reserve the last third for the answer, verification and storage.
+    # Waiting for the conversation lock counts against both deadlines.
+    if self.settings.adaptive_retrieval:
+        req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
     async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
         response = await self._turn(req)
 elapsed = time.perf_counter() - start
@@ -91,7 +96,7 @@ return {**response, "latency_ms": round(elapsed * 1000, 2)}
 
 ~~~text
 finally:
-    self.monitor.observe(status, time.perf_counter() - start, reason)
+    self.monitor.observe(status, time.perf_counter() - start, reason, trace=req.trace)
     logger.info(
         "chat request_id=%s status=%s duration_ms=%.1f",
         req.request_id,
@@ -100,15 +105,33 @@ finally:
     )
 ~~~
 
-[`observe`](../monitor/performance_monitor.py#L177) 只负责请求级计数和延迟直方图。
+[`observe`](../monitor/performance_monitor.py#L186) 会记录下面的请求指标，还会从 `trace` 提取检索路径和时间预算事件。
 
 ~~~python
-def observe(self, status, seconds, reason=""):
+def observe(self, status, seconds, reason="", *, trace=()):
     self._prom["requests_total"].labels(status=status).inc()
     self._prom["latency"].observe(seconds)
     if reason:
         self._prom["escalations"].labels(reason=reason).inc()
+    # Fixed vocabulary only. No query, document title, tenant or conversation labels.
+    if "knowledge_search" in trace or "knowledge_unavailable" in trace:
+        route = "direct" if "retrieval_direct" in trace else "full"
+        if "knowledge_unavailable" in trace:
+            route = "unavailable"
+        self._prom["retrieval"].labels(route=route).inc()
+    for stage in ("intent", "rewrite", "rerank"):
+        if "retrieval_budget_" + stage in trace:
+            self._prom["retrieval_budget"].labels(stage=stage).inc()
 ~~~
+
+Prometheus 直连应用的 `/metrics` 采集以下两个计数器。标签只来自代码里的固定选项，避免把用户消息、会话号或工单号送进监控系统。
+
+| 计数器 | 怎样读 |
+|---|---|
+| `echomind_chat_retrieval_total` | `route` 为 `direct`、`full` 或 `unavailable`。只统计已经记录搜索结果的请求，明确转人工的请求不进入这个分母。这里的 `full` 统计未直取且查库成功的请求，具体有没有调用改写和重排还要查轨迹。 |
+| `echomind_retrieval_budget_exhausted_total` | `stage` 为 `intent`、`rewrite` 或 `rerank`。意图耗尽了时间，后续改写也可能被跳过。一轮请求能计入多个阶段。 |
+
+例如在 45 秒的请求里，意图和改写合计已经占用 30 秒，继续重排就会挤压最终回答的时间。此时查看 `stage`、请求状态以及 `trace`，区分是否跳过了可选步骤、是否仍有经过核验的回答、是否达到总超时。模型完全不可用而触发 `answer_unavailable` 时查看降级数和工单写入数，不能单看 HTTP 200。可用[故障注入脚本](../scripts/check_routing_timeouts.py)复查。
 
 **不要把 `observe` 和 `_collect` 混为一谈。**
 
@@ -148,7 +171,7 @@ async def metrics(runtime: Resources):
     )
 ~~~
 
-`/monitor` 受管理员权限保护，`/metrics` 当前没有管理员依赖。生产反向代理是否对 `/metrics` 加网络限制，需要结合网关和监控网络配置判断。
+`/monitor` 受管理员权限保护，`/metrics` 在应用层没有管理员依赖。项目的 [Nginx 配置](../config/nginx/nginx.conf#L115) 拒绝从代理入口读取指标，Prometheus 在 Compose 内网直接采集。独立部署时也应检查应用端口的访问范围。
 
 <a id="collect"></a>
 
@@ -156,7 +179,7 @@ async def metrics(runtime: Resources):
 
 ### 2.1 后台循环的边界
 
-[`_loop`](../monitor/performance_monitor.py#L210) 每轮调用 `_collect`。采集异常会被记录，然后继续等待下一个周期。
+[`_loop`](../monitor/performance_monitor.py#L228) 每轮调用 `_collect`。采集异常会被记录，然后继续等待下一个周期。
 
 ~~~python
 async def _loop(self) -> None:
@@ -172,7 +195,7 @@ async def _loop(self) -> None:
 
 ### 2.2 Agent 统计从哪里来
 
-[`BaseAgent.handle`](../agents/agent_orchestrator.py#L130) 在每次 Agent 调用中更新 `AgentStats`。
+[`BaseAgent.handle`](../agents/agent_orchestrator.py#L152) 在每次 Agent 调用中更新 `AgentStats`。
 
 ~~~python
 try:
@@ -189,7 +212,7 @@ finally:
 
 成功请求同时增加 `success`、`total_ms` 和 `total`。失败请求只增加 `total_ms` 和 `total`。因此失败会降低成功率，但仍然计入平均延迟。
 
-[`AgentStats`](../agents/agent_orchestrator.py#L50) 的两个派生量如下。
+[`AgentStats`](../agents/agent_orchestrator.py#L60) 的两个派生量如下。
 
 ~~~python
 @property
@@ -205,7 +228,7 @@ def avg_ms(self) -> float:
 
 ### 2.3 `_collect` 的执行顺序
 
-[`PerformanceMonitor._collect`](../monitor/performance_monitor.py#L218) 对 Agent 和工具各走一遍。
+[`PerformanceMonitor._collect`](../monitor/performance_monitor.py#L236) 对 Agent 和工具各走一遍。
 
 ~~~text
 读取 get_stats()
@@ -251,7 +274,7 @@ for agent_key, s in agent_stats.items():
 
 ### 2.4 阈值告警和异常检测是两套机制
 
-阈值写在 [`THRESHOLDS`](../monitor/performance_monitor.py#L117)。
+阈值写在 [`THRESHOLDS`](../monitor/performance_monitor.py#L118)。
 
 | 指标 | 触发条件 | 严重级别 |
 |---|---|---|
@@ -292,7 +315,7 @@ if z > self._sensitivity:
 
 ### 3.1 先算 Agent 自己的 routing score
 
-[`AgentStats.routing_score`](../agents/agent_orchestrator.py#L66) 把成功率、延迟和监控惩罚合成一个值。
+[`AgentStats.routing_score`](../agents/agent_orchestrator.py#L76) 把成功率、延迟和监控惩罚合成一个值。
 
 ~~~python
 def routing_score(self) -> float:
@@ -324,7 +347,7 @@ routing_score = base_score × (1 - monitor_penalty)
 
 ### 3.2 Monitor 如何把表现转换成惩罚
 
-[`_routing_penalty`](../monitor/performance_monitor.py#L283) 使用两个分段规则。
+[`_routing_penalty`](../monitor/performance_monitor.py#L302) 使用两个分段规则。
 
 ~~~python
 @staticmethod
@@ -351,7 +374,7 @@ def _routing_penalty(success_rate: float, avg_ms: float) -> float:
 
 ### 3.3 回到 Orchestrator 的 `_best_agent`
 
-[`_best_agent`](../agents/agent_orchestrator.py#L532) 只做同类型池内的最大值选择。
+[`_best_agent`](../agents/agent_orchestrator.py#L643) 只做同类型池内的最大值选择。
 
 ~~~python
 def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
@@ -361,11 +384,11 @@ def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
     return max(agents, key=lambda a: a.stats.routing_score())
 ~~~
 
-[`_route`](../agents/agent_orchestrator.py#L488) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L542) 还可以降级到 `GeneralAgent`。
+[`_route`](../agents/agent_orchestrator.py#L571) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L653) 还可以降级到 `GeneralAgent`。
 
 ### 3.4 写回惩罚的时机
 
-Monitor 计算完所有 Agent 后调用 [`update_routing_penalties`](../monitor/performance_monitor.py#L277)。
+Monitor 计算完所有 Agent 后调用 [`update_routing_penalties`](../monitor/performance_monitor.py#L296)。
 
 ~~~python
 updater = getattr(self._orchestrator, "update_routing_penalties", None)
@@ -374,7 +397,7 @@ if updater:
 self._generate_routing_suggestions(agent_stats)
 ~~~
 
-[`update_routing_penalties`](../agents/agent_orchestrator.py#L583) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
+[`update_routing_penalties`](../agents/agent_orchestrator.py#L694) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
 
 因此一次失败请求不会立刻改变下一条请求的选择。流程是：
 
@@ -395,7 +418,7 @@ Agent 请求失败
 
 ### 4.1 告警如何去重和恢复
 
-[`_check_threshold`](../monitor/performance_monitor.py#L293) 负责单个指标。
+[`_check_threshold`](../monitor/performance_monitor.py#L311) 负责单个指标。
 
 ~~~python
 key = f"{metric}:{label}"
@@ -427,7 +450,7 @@ if self._webhook:
     task.add_done_callback(self._pending.discard)
 ~~~
 
-[`_send_webhook`](../monitor/performance_monitor.py#L347) 使用 5 秒 HTTP 超时，异常只记录类型，不把 Webhook 故障传播到采集循环。`stop` 会等待 `_pending` 中的任务。这个设计让监控不会因为告警接收方变慢而阻塞路由反馈。
+[`_send_webhook`](../monitor/performance_monitor.py#L365) 使用 5 秒 HTTP 超时，异常只记录类型，不把 Webhook 故障传播到采集循环。`stop` 会等待 `_pending` 中的任务。这个设计让监控不会因为告警接收方变慢而阻塞路由反馈。
 
 ### 4.3 工具连续失败会生成可操作建议
 
@@ -458,7 +481,7 @@ def _add_suggestion(self, s: Suggestion) -> None:
 
 ### 4.4 `summary()` 的数据来源
 
-[`summary`](../monitor/performance_monitor.py#L356) 暴露四类数据。
+[`summary`](../monitor/performance_monitor.py#L374) 暴露四类数据。
 
 ~~~python
 return {
@@ -519,7 +542,7 @@ API 给评测设置了 180 秒超时，并返回 `judge` 字段。demo 返回 `k
 
 ### 5.2 Runtime 为什么创建独立 evaluator
 
-[`Runtime.evaluator`](../api/service.py#L282) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
+[`Runtime.evaluator`](../api/service.py#L357) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
 
 ~~~python
 orch = AgentOrchestrator(**self.config, skill_manager=self.skills)
@@ -537,7 +560,7 @@ return EndToEndEvaluator(
 
 ### 5.3 `EndToEndEvaluator.run` 的五步
 
-[`run`](../evaluation/evaluator.py#L240) 先准备结果容器，然后按顺序执行。
+[`run`](../evaluation/evaluator.py#L281) 先准备结果容器，然后按顺序执行。
 
 ~~~text
 1. 有意图用例时，计算 Accuracy 和 Macro-F1
@@ -578,7 +601,7 @@ recommendations = self._recommendations(avg_scores, intent_metrics)
 
 ### 6.1 意图评测的真实计算
 
-[`IntentEvaluator.evaluate`](../evaluation/evaluator.py#L149) 顺序识别每条用例，保存预测和真实标签。
+[`IntentEvaluator.evaluate`](../evaluation/evaluator.py#L190) 顺序识别每条用例，保存预测和真实标签。
 
 ~~~python
 correct = sum(p == g for p, g in zip(predictions, ground_truth))
@@ -594,7 +617,7 @@ Accuracy 是总体正确率。Macro-F1 先计算每个标签的 F1，再对标�
 
 ### 6.2 Demo 对话只做确定性关键词判断
 
-[`_evaluate_dialog_case`](../evaluation/evaluator.py#L328) 为每条用例建立 `conv_id`、`user_id` 和本地 `history`。每一轮调用 Orchestrator 后，把回答追加到 `history`。
+[`_evaluate_dialog_case`](../evaluation/evaluator.py#L371) 为每条用例建立 `conv_id`、`user_id` 和本地 `history`。每一轮调用 Orchestrator 后，把回答追加到 `history`。
 
 ~~~python
 if self.demo:
@@ -618,7 +641,7 @@ Demo 的优势是没有外部模型费用，结果可重复，失败原因容易
 
 ### 6.3 Live 使用 LLM-as-Judge
 
-live 模式调用 [`LLMJudge.judge`](../evaluation/evaluator.py#L92)，要求模型从四个维度返回 0 到 1 的 JSON。
+live 模式调用 [`LLMJudge.judge`](../evaluation/evaluator.py#L133)，要求模型从四个维度返回 0 到 1 的 JSON。
 
 | 维度 | 问题 |
 |---|---|
@@ -627,7 +650,7 @@ live 模式调用 [`LLMJudge.judge`](../evaluation/evaluator.py#L92)，要求模
 | completeness | 是否完整解决需求 |
 | helpfulness | 用户能否据此行动 |
 
-[`QualityScores.overall`](../evaluation/evaluator.py#L41) 取四项算术平均。总分达到 0.75 且 Judge 没失败才算通过。
+[`QualityScores.overall`](../evaluation/evaluator.py#L82) 取四项算术平均。总分达到 0.75 且 Judge 没失败才算通过。
 
 Judge 解析时会检查每个字段是整数或浮点数，并且处于 0 到 1。异常、JSON 不完整或字段越界时返回 4 个 0，同时设置 `judge_failed=True`。
 
@@ -648,13 +671,13 @@ except Exception as ex:
 
 ### 6.4 评测路径与线上聊天路径不完全相同
 
-评测器在 [`_evaluate_dialog_case`](../evaluation/evaluator.py#L336) 内部维护：
+评测器在 [`_evaluate_dialog_case`](../evaluation/evaluator.py#L371) 内部维护：
 
 - `history` 的最近 6 条消息
 - `context` 的最近 8 条消息格式化文本
 - 同一个 case 的 `user_id` 和 `conv_id`
 
-它调用 [`Pipeline`](../api/service.py#L287)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
+它调用 [`Pipeline`](../api/service.py#L370)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
 
 因此有两条结论。
 
@@ -669,7 +692,7 @@ except Exception as ex:
 
 ### 7.1 baseline 只比较已有的共同指标
 
-[`_detect_regressions`](../evaluation/evaluator.py#L418) 读取初始化时加载的上一份报告。
+[`_detect_regressions`](../evaluation/evaluator.py#L476) 读取初始化时加载的上一份报告。
 
 ~~~python
 for metric, value in current.items():
@@ -693,7 +716,7 @@ delta = (0.75 - 0.80) / 0.80 = -6.25%
 
 ### 7.2 推荐项来自当前低分
 
-[`_recommendations`](../evaluation/evaluator.py#L434) 用固定阈值生成动作建议。
+[`_recommendations`](../evaluation/evaluator.py#L492) 用固定阈值生成动作建议。
 
 | 触发条件 | 建议方向 |
 |---|---|
@@ -1173,21 +1196,21 @@ assert orch._best_agent(AgentType.TECHNICAL) is good
 
 ### 9.1 IDE 断点顺序
 
-先运行 [`test_monitor_recovery_and_penalty`](../tests/test_resilience.py#L161)，再运行 [`test_demo_evaluation_read_only`](../tests/test_api_models.py#L231)。两条测试分别对应在线反馈和离线评测隔离。
+先运行 [`test_monitor_recovery_and_penalty`](../tests/test_resilience.py#L161)，再运行 [`test_demo_evaluation_read_only`](../tests/test_api_models.py#L243)。两条测试分别对应在线反馈和离线评测隔离。
 
 | 断点 | 观察变量 | 要说明的行为 |
 |---|---|---|
-| [`ChatService.answer`](../api/service.py#L132) | `status`、`reason`、`elapsed` | 本轮最终状态和墙钟延迟如何确定 |
-| [`PerformanceMonitor.observe`](../monitor/performance_monitor.py#L177) | `status`、Prometheus counter | 每个请求如何进入计数器 |
-| [`PerformanceMonitor._loop`](../monitor/performance_monitor.py#L210) | `_active`、`_interval` | 后台采集如何持续和停止 |
-| [`_collect`](../monitor/performance_monitor.py#L225) | `agent_stats`、`tool_stats` | Monitor 读取哪些累计状态 |
-| [`_routing_penalty`](../monitor/performance_monitor.py#L284) | `sr`、`ms`、返回值 | 成功率和延迟如何转成惩罚 |
-| [`update_routing_penalties`](../agents/agent_orchestrator.py#L583) | `monitor_penalty` | 惩罚怎样回写 Agent |
-| [`_best_agent`](../agents/agent_orchestrator.py#L532) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
+| [`ChatService.answer`](../api/service.py#L186) | `status`、`reason`、`elapsed` | 本轮最终状态和墙钟延迟如何确定 |
+| [`PerformanceMonitor.observe`](../monitor/performance_monitor.py#L186) | `status`、Prometheus counter | 每个请求如何进入计数器 |
+| [`PerformanceMonitor._loop`](../monitor/performance_monitor.py#L228) | `_active`、`_interval` | 后台采集如何持续和停止 |
+| [`_collect`](../monitor/performance_monitor.py#L243) | `agent_stats`、`tool_stats` | Monitor 读取哪些累计状态 |
+| [`_routing_penalty`](../monitor/performance_monitor.py#L302) | `sr`、`ms`、返回值 | 成功率和延迟如何转成惩罚 |
+| [`update_routing_penalties`](../agents/agent_orchestrator.py#L694) | `monitor_penalty` | 惩罚怎样回写 Agent |
+| [`_best_agent`](../agents/agent_orchestrator.py#L643) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
 | [`/eval/run`](../api/main.py#L267) | `cases`、`dialogs`、`eval_lock` | 评测集和并发限制 |
-| [`EndToEndEvaluator.run`](../evaluation/evaluator.py#L240) | `intent_metrics`、`avg_scores` | 评测结果如何汇总 |
-| [`_detect_regressions`](../evaluation/evaluator.py#L418) | `prev`、`current`、`delta` | 为什么某指标被判退化 |
-| [`LLMJudge.judge`](../evaluation/evaluator.py#L92) | 原始 JSON 和 `QualityScores` | 评分失败为什么归零 |
+| [`EndToEndEvaluator.run`](../evaluation/evaluator.py#L281) | `intent_metrics`、`avg_scores` | 评测结果如何汇总 |
+| [`_detect_regressions`](../evaluation/evaluator.py#L476) | `prev`、`current`、`delta` | 为什么某指标被判退化 |
+| [`LLMJudge.judge`](../evaluation/evaluator.py#L133) | 原始 JSON 和 `QualityScores` | 评分失败为什么归零 |
 
 ### 9.2 本讲相关测试
 
@@ -1276,4 +1299,4 @@ demo 只检查 expected 关键词是否出现在回复中，并检查是否降�
 
 </details>
 
-**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L216) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。
+**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L279) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。

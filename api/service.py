@@ -24,7 +24,7 @@ from tools.tickets import TicketStore
 logger = logging.getLogger(__name__)
 
 
-def knowledge_tool(kb):
+def knowledge_tool(kb, *, require_calibration=False):
     return Tool(
         name="knowledge_search",
         description="检索知识库",
@@ -41,6 +41,7 @@ def knowledge_tool(kb):
         cache_ttl=300,
         timeout_s=5,
         supports_rerank=True,
+        routing_ready=kb.calibrated_corpus if require_calibration else None,
         # Keep policy constraints from the original query through model rewrites.
         accept_result=lambda query, item: supports_operation(
             required_operations(query), item.get("title", "") + " " + item["content"]
@@ -60,12 +61,22 @@ class Pipeline:
     async def run(self, req: Request):
         # Expire a pending confirmation even when this turn bypasses GeneralAgent.
         pending = self.shipping_workflow.begin_turn(req) if self.shipping_workflow else None
-        recognition = await self.orch.recognizer.recognize(req.message, req.history)
+        adaptive = (
+            self.adaptive_retrieval
+            and self.shipping_workflow is None
+            and self.tools.routing_ready("knowledge_search")
+        )
+        until = req.optional_retrieval_until if adaptive else None
+        recognition = await self.orch.recognizer.recognize(
+            req.message, req.history, model_until=until
+        )
         req.intent, req.urgency = recognition.intent, recognition.urgency
         req.confidence = recognition.confidence
         req.entities = recognition.entities
         req.provider_failed = recognition.provider_failed
         req.trace.append("intent")
+        if until is not None and recognition.budget_expired:
+            req.trace.append("retrieval_budget_intent")
         retrieval_failed = False
         skip = req.intent in {
             IntentCategory.GREETING,
@@ -86,12 +97,14 @@ class Pipeline:
                 req.shipping_action = self.shipping_workflow.bind(req, pending)
             if req.shipping_action is None:
                 options = {}
-                if (
-                    self.adaptive_retrieval
-                    and self.shipping_workflow is None
-                    and not previous
-                    and self.orch.can_probe_retrieval(req)
-                ):
+                if until is not None:
+                    options["optional_until"] = until
+                if adaptive and req.provider_failed and not recognition.budget_expired:
+                    # The same provider serves intent, rewrite and rerank. Keep the
+                    # required knowledge lookup and answer, omit optional generation.
+                    options["allow_generation"] = False
+                    req.trace.append("retrieval_provider_fallback")
+                elif adaptive and not previous and self.orch.can_probe_retrieval(req):
                     options["probe_original"] = True
                 result = await self.tools.search_with_rewrite(
                     "knowledge_search", query, top_k=3, **options
@@ -100,12 +113,33 @@ class Pipeline:
                 req.knowledge = result.data or []
                 if result.direct:
                     req.trace.append("retrieval_direct")
+                if result.budget_stage:
+                    req.trace.append("retrieval_budget_" + result.budget_stage)
+                    retrieval_failed = True
                 req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
                 if result.reranked:
                     req.trace.append("rerank")
         result = await self.orch.run(req)
         result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded
+        # A transport outage is not a request to create a ticket. Keep the
+        # explicit/urgent paths, partial multi-agent answers and bound order
+        # workflow intact. Apply even when auto falls back to full retrieval.
         if (
+            self.adaptive_retrieval
+            and self.shipping_workflow is None
+            and result.reason == "failed"
+            and not result.agents
+        ):
+            req.trace.append("answer_unavailable")
+            req.knowledge = []
+            req.citations = []
+            result.degraded = True
+            result.escalated = False
+            result.reason = ""
+            result.response = "自动回复暂不可用，请稍后重试。"
+            if not declined_handoff(req.message):
+                result.response += "如需登记工单，请回复“转人工”。"
+        elif (
             result.escalated
             and result.reason not in {"urgent", "requested"}
             and declined_handoff(req.message)
@@ -149,7 +183,12 @@ class ChatService:
         status = "error"
         reason = ""
         try:
-            async with asyncio.timeout(self.settings.chat_timeout):
+            async with asyncio.timeout(self.settings.chat_timeout) as timer:
+                # Up to three serial optional calls share one absolute deadline.
+                # Reserve the last third for the answer, verification and storage.
+                # Waiting for the conversation lock counts against both deadlines.
+                if self.settings.adaptive_retrieval:
+                    req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
                 async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
                     response = await self._turn(req)
             elapsed = time.perf_counter() - start
@@ -160,7 +199,7 @@ class ChatService:
             status = "timeout"
             raise
         finally:
-            self.monitor.observe(status, time.perf_counter() - start, reason)
+            self.monitor.observe(status, time.perf_counter() - start, reason, trace=req.trace)
             logger.info(
                 "chat request_id=%s status=%s duration_ms=%.1f",
                 req.request_id,
@@ -284,7 +323,9 @@ class Runtime:
             runtime.memory = memory
             runtime.tickets = await asyncio.to_thread(TicketStore, root / "tickets.sqlite3")
             runtime.tools = MCPToolManager(**config)
-            runtime.tools.register(knowledge_tool(runtime.kb))
+            runtime.tools.register(
+                knowledge_tool(runtime.kb, require_calibration=settings.retrieval_routing == "auto")
+            )
             orch = AgentOrchestrator(
                 **config,
                 skill_manager=runtime.skills,
@@ -322,7 +363,9 @@ class Runtime:
             evidence_policy=self.settings.evidence_policy,
         )
         tools = MCPToolManager(**self.config)
-        tools.register(knowledge_tool(self.kb))
+        tools.register(
+            knowledge_tool(self.kb, require_calibration=self.settings.retrieval_routing == "auto")
+        )
         return EndToEndEvaluator(
             Pipeline(orch, tools, adaptive_retrieval=self.settings.adaptive_retrieval),
             orch.recognizer,

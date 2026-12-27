@@ -13,12 +13,12 @@ import time
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 from weakref import WeakValueDictionary
 
 from anthropic import AsyncAnthropic
 
-from core.llm_utils import extract_text_content
+from core.llm_utils import before_deadline, extract_text_content
 from core.retrieval_routing import prefer_original
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ class ToolResult:
     latency_ms: float = 0.0
     reranked: bool = False  # 是否经过重排
     direct: bool = False
+    budget_stage: Literal["rewrite", "rerank"] | None = None
 
 
 @dataclass
@@ -134,6 +135,7 @@ class Tool:
     fallback: Optional[Callable] = None  # sync/async (params, context, error) -> Any
 
     accept_result: Callable[[str, dict], bool] | None = None
+    routing_ready: Callable[[], bool] | None = None
 
     # 运行时状态（不参与构造）
     stats: ToolStats = field(default_factory=ToolStats, init=False)
@@ -342,6 +344,10 @@ class MCPToolManager:
             logger.warning(f"查询改写失败，使用原始查询: {type(ex).__name__}")
             return [query]
 
+    def routing_ready(self, name: str) -> bool:
+        tool = self._tools.get(name)
+        return tool is not None and (tool.routing_ready is None or tool.routing_ready())
+
     async def search_with_rewrite(
         self,
         tool_name: str,
@@ -350,9 +356,13 @@ class MCPToolManager:
         context: Optional[Dict[str, Any]] = None,
         *,
         probe_original: bool = False,
+        optional_until: float | None = None,
+        allow_generation: bool = True,
     ) -> ToolResult:
         """Optionally try the original query, otherwise rewrite, merge and rank."""
         recall_k = max(top_k, 5)
+        if not self.routing_ready(tool_name):
+            probe_original, optional_until = False, None
 
         async def recall(text):
             return await self.call(
@@ -363,22 +373,67 @@ class MCPToolManager:
         # support still goes through the full path. Never call the original twice.
         initial = []
         original = self._clean_text(query).strip()
-        if probe_original and tool_name == "knowledge_search" and self._client is not None:
+        if (
+            allow_generation
+            and probe_original
+            and tool_name == "knowledge_search"
+            and self._client is not None
+        ):
+            version = self._generation
             initial = await asyncio.gather(recall(original), return_exceptions=True)
+            if version != self._generation:
+                # Ingestion invalidated the original while it was in flight.
+                initial = []
             candidates = self._merge_hits(tool_name, query, initial)
-            if candidates and prefer_original(query, candidates):
+            if not self.routing_ready(tool_name):
+                optional_until = None
+            elif candidates and prefer_original(query, candidates):
                 return ToolResult(True, candidates[:top_k], tool_name, direct=True)
 
-        sub_queries = await self.rewrite_query(query, n=3)
+        # Share an absolute deadline between both optional calls. Actual knowledge
+        # lookup still uses its tool timeout and the enclosing chat deadline.
+        if self._client is None:
+            optional_until = None
+        sub_queries = (
+            await before_deadline(optional_until, self.rewrite_query, query, n=3)
+            if allow_generation
+            else [original]
+        )
+        budget_stage = None
+        if sub_queries is None:
+            sub_queries, budget_stage = [query], "rewrite"
         if initial:
             sub_queries = [s for s in sub_queries if s not in (original, query)]
         logger.debug("召回分支数 %d", len(sub_queries))
         results = await asyncio.gather(*(recall(q) for q in sub_queries), return_exceptions=True)
-        candidates = self._merge_hits(tool_name, query, [*initial, *results])
+        recalls = [*initial, *results]
+        candidates = self._merge_hits(tool_name, query, recalls)
         if candidates is None:
-            return ToolResult(False, [], tool_name, error="知识检索不可用")
-        ranked, reordered = await self._rerank(query, candidates, top_k)
-        return ToolResult(True, ranked, tool_name, reranked=reordered)
+            return ToolResult(
+                False, [], tool_name, error="知识检索不可用", budget_stage=budget_stage
+            )
+        if budget_stage is None and allow_generation:
+            deadline = optional_until if len(candidates) > top_k else None
+            ranking = await before_deadline(deadline, self._rerank, query, candidates, top_k)
+            if ranking is not None:
+                ranked, reordered = ranking
+                if reordered or deadline is None:
+                    return ToolResult(True, ranked, tool_name, reranked=reordered)
+            else:
+                budget_stage = "rerank"
+            # Scores across different queries are not comparable. If the ranker
+            # is unavailable, protect original hits from high-scoring rewrites.
+            # rewrite_query always puts the original first, as does the probe.
+            original_hits = self._merge_hits(tool_name, query, recalls[:1]) or []
+            seen = {self._hit_key(item) for item in original_hits}
+            candidates = original_hits + [
+                item for item in candidates if self._hit_key(item) not in seen
+            ]
+        return ToolResult(True, candidates[:top_k], tool_name, budget_stage=budget_stage)
+
+    @staticmethod
+    def _hit_key(item):
+        return item.get("id") or (item.get("title"), item["content"])
 
     def _merge_hits(self, tool_name, query, results):
         """Filter identically on both paths. None signals failure, [] a genuine miss."""
@@ -399,7 +454,7 @@ class MCPToolManager:
                     continue
                 if tool and tool.accept_result and not tool.accept_result(query, item):
                     continue
-                key = item.get("id") or (item.get("title"), item["content"])
+                key = self._hit_key(item)
                 if key not in merged or item.get("score", 0) > merged[key].get("score", 0):
                     merged[key] = item
         if not available:

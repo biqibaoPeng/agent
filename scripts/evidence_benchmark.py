@@ -194,6 +194,8 @@ async def endpoints(stack, settings, cases, client):
             update={
                 "data_dir": settings.data_dir / arm,
                 "evidence_policy": arm,
+                # Isolate the original evidence experiment from later routing changes.
+                "retrieval_routing": "full",
                 "users": users,
                 "monitor_interval": 3600,
             }

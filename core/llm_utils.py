@@ -1,5 +1,6 @@
 """Shared messages interface for Anthropic and the Responses adapter."""
 
+import asyncio
 from typing import Any, Iterable, List
 
 from anthropic import AsyncAnthropic
@@ -7,6 +8,26 @@ from anthropic import AsyncAnthropic
 from core.openai_responses import OpenAIResponsesClient
 
 ModelClient = AsyncAnthropic | OpenAIResponsesClient
+
+
+async def before_deadline(until, operation, *args, **kwargs):
+    """Run an optional operation, or return None when its own time allowance runs out.
+
+    The callback must return a non-None value. Caller cancellation and unrelated
+    TimeoutErrors (including the outer chat timeout) must continue to propagate.
+    """
+    if until is None:
+        return await operation(*args, **kwargs)
+    if asyncio.get_running_loop().time() >= until:
+        return None
+    timer = asyncio.timeout_at(until)
+    try:
+        async with timer:
+            return await operation(*args, **kwargs)
+    except TimeoutError:
+        if not timer.expired():
+            raise
+        return None
 
 
 def extract_text_content(content: Iterable[Any]) -> str:

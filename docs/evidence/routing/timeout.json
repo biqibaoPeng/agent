@@ -1,0 +1,269 @@
+{
+  "code": "0f54be0cb1c11769f14baf1db70628f16df6c33e6d2f0c0fb564c2bc87059eac",
+  "seconds": 45,
+  "external_model": false,
+  "paced_call_share": 0.18,
+  "full": {
+    "healthy": {
+      "http": 200,
+      "ms": 131,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "intent": {
+      "http": 504,
+      "ms": 45016,
+      "calls": [
+        "intent"
+      ],
+      "cancelled": [
+        "intent"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "rewrite": {
+      "http": 504,
+      "ms": 45015,
+      "calls": [
+        "intent",
+        "rewrite"
+      ],
+      "cancelled": [
+        "rewrite"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "rank": {
+      "http": 504,
+      "ms": 45001,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank"
+      ],
+      "cancelled": [
+        "rank"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "answer": {
+      "http": 504,
+      "ms": 45010,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [
+        "answer"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "handoff": {
+      "http": 200,
+      "ms": 7,
+      "calls": [],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "create_ticket"
+      ],
+      "degraded": false,
+      "tickets": 1,
+      "sources": []
+    },
+    "paced": {
+      "http": 200,
+      "ms": 32465,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    }
+  },
+  "auto": {
+    "healthy": {
+      "http": 200,
+      "ms": 73,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "intent": {
+      "http": 200,
+      "ms": 30425,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [
+        "intent"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_intent",
+        "retrieval_budget_rewrite",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "rewrite": {
+      "http": 200,
+      "ms": 30033,
+      "calls": [
+        "intent",
+        "rewrite",
+        "answer"
+      ],
+      "cancelled": [
+        "rewrite"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_rewrite",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "rank": {
+      "http": 200,
+      "ms": 30010,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [
+        "rank"
+      ],
+      "trace": [
+        "intent",
+        "retrieval_budget_rerank",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": true,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    },
+    "answer": {
+      "http": 504,
+      "ms": 45011,
+      "calls": [
+        "intent",
+        "answer"
+      ],
+      "cancelled": [
+        "answer"
+      ],
+      "trace": [],
+      "degraded": null,
+      "tickets": 0,
+      "sources": []
+    },
+    "handoff": {
+      "http": 200,
+      "ms": 6,
+      "calls": [],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "create_ticket"
+      ],
+      "degraded": false,
+      "tickets": 1,
+      "sources": []
+    },
+    "paced": {
+      "http": 200,
+      "ms": 32457,
+      "calls": [
+        "intent",
+        "rewrite",
+        "rank",
+        "answer"
+      ],
+      "cancelled": [],
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "tickets": 0,
+      "sources": [
+        "退款政策"
+      ]
+    }
+  }
+}

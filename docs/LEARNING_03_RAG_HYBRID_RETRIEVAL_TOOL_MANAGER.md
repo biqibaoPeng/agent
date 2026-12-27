@@ -1,10 +1,10 @@
 # EchoMind 第三讲 · 跟着一句退款追问读懂 RAG、混合检索与工具管理器
 
-[第一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [本讲主入口](../api/service.py#L70)
+[第一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [本讲主入口](../api/service.py#L86)
 
 用户先说“申请退款”，再问“那多久能到账？”。第二讲解释了为什么主意图是 `billing`。这一讲要追到答案里的 **5–7 个工作日** 究竟从哪一行代码、哪段资料来，途中哪些判断可能让系统答错。
 
-先看内置 demo 的 [《退款政策》原文](../mcp/knowledge_base.py#L302)。第 306 行是“提交后 1–3 个工作日内审核”，第 307 行是“审核通过后 5–7 个工作日内退回原支付账户”。两个数字分别对应审核和到账。即使搜到了正确标题，把二者混为一谈仍会答错。
+先看内置 demo 的 [《退款政策》原文](../mcp/knowledge_base.py#L319)。第 323 行是“提交后 1–3 个工作日内审核”，第 324 行是“审核通过后 5–7 个工作日内退回原支付账户”。两个数字分别对应审核和到账。即使搜到了正确标题，把二者混为一谈仍会答错。
 
 **第一次读**，跟着第 1–7 节走一次请求，先弄清资料从哪里来、为什么选中、如何进入回答。**第二次读**，运行实验 A 和 G，观察有历史、没证据、依赖故障三种情况。
 
@@ -44,7 +44,7 @@ RAG 是检索增强生成（Retrieval-Augmented Generation）。在这个项目�
 | 增强 | `req.knowledge` 和 `req.context` | 将外部知识和用户自己的会话记忆分别传给回答阶段 |
 | 生成 | `BaseAgent._call_llm` | demo 选取原文组织回答，live 把资料和原问题交给模型 |
 
-先打开 [`api/service.py` 第 65–87 行](../api/service.py#L65)。这是上一讲结束的地方。
+先打开 [`Pipeline.run`](../api/service.py#L81)。这是上一讲结束的地方。下面保留检索分支的实际判断。读 demo 追问时，`until` 为空、`adaptive` 为假，`shipping_workflow` 也为空。
 
 ~~~python
 if not skip and req.urgency != UrgencyLevel.CRITICAL and "工单" not in req.message:
@@ -57,15 +57,35 @@ if not skip and req.urgency != UrgencyLevel.CRITICAL and "工单" not in req.mes
         req.trace.append("shipping_guidance")
     elif previous:
         query = (previous[:180] + " " + query).strip()
-    result = await self.tools.search_with_rewrite("knowledge_search", query, top_k=3)
-    retrieval_failed = not result.success
-    req.knowledge = result.data or []
-    req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
-    if result.reranked:
-        req.trace.append("rerank")
+    if self.shipping_workflow:
+        req.shipping_action = self.shipping_workflow.bind(req, pending)
+    if req.shipping_action is None:
+        options = {}
+        if until is not None:
+            options["optional_until"] = until
+        if adaptive and req.provider_failed and not recognition.budget_expired:
+            # The same provider serves intent, rewrite and rerank. Keep the
+            # required knowledge lookup and answer, omit optional generation.
+            options["allow_generation"] = False
+            req.trace.append("retrieval_provider_fallback")
+        elif adaptive and not previous and self.orch.can_probe_retrieval(req):
+            options["probe_original"] = True
+        result = await self.tools.search_with_rewrite(
+            "knowledge_search", query, top_k=3, **options
+        )
+        retrieval_failed = not result.success
+        req.knowledge = result.data or []
+        if result.direct:
+            req.trace.append("retrieval_direct")
+        if result.budget_stage:
+            req.trace.append("retrieval_budget_" + result.budget_stage)
+            retrieval_failed = True
+        req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
+        if result.reranked:
+            req.trace.append("rerank")
 ~~~
 
-`skip` 包括问候、明确转人工和正面反馈。最高紧急度、含“工单”的消息也不走这里。对于这次退款追问，执行到第 80 行时可以同时看到三个值。
+`skip` 包括问候、明确转人工和正面反馈。最高紧急度、含“工单”的消息也不走这里。对于这次退款追问，调用 `search_with_rewrite` 时可以同时看到三个值。
 
 ~~~text
 req.message   = "那多久能到账？"
@@ -80,6 +100,7 @@ query         = "申请退款 那多久能到账？"
 ~~~text
 Pipeline.run                                      api/service.py
   └─ MCPToolManager.search_with_rewrite            mcp/tool_manager.py
+       ├─ 可选的原查询检索 → 满足条件即返回候选，继续回答和核验
        ├─ rewrite_query                           构造原查询和可选子查询
        ├─ asyncio.gather
        │    └─ 每个子查询调用 call
@@ -105,7 +126,7 @@ ChatService._turn → 打包 response、sources、trace、degraded
 
 ### 2.1 先找到 knowledge_search 对应的函数
 
-请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L240)，查看启动时怎样创建 `KnowledgeBase`。接着看 [第 261–263 行](../api/service.py#L261)。
+请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L279)，查看启动时怎样创建 `KnowledgeBase`。接着看 [注册知识工具](../api/service.py#L325)。
 
 ~~~python
 runtime.tools = MCPToolManager(**config)
@@ -113,7 +134,7 @@ runtime.tools.register(knowledge_tool(runtime.kb))
 orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 ~~~
 
-[`knowledge_tool(kb)`](../api/service.py#L26) 把一个 Python 方法封装成 [`Tool`](../mcp/tool_manager.py#L124)。管理器将它放进 `self._tools` 字典，此后按名字取回工具。
+[`knowledge_tool(kb)`](../api/service.py#L27) 把一个 Python 方法封装成 [`Tool`](../mcp/tool_manager.py#L127)。管理器将它放进 `self._tools` 字典，此后按名字取回工具。
 
 | 工具配置 | 当前值 | 运行含义 |
 |---|---|---|
@@ -129,7 +150,7 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 ### 2.2 Chroma 放在哪里，与使用哪种向量是两个选择
 
-看 [`connect_chroma` 和 `collection`](../mcp/knowledge_base.py#L45)。
+看 [`connect_chroma` 和 `collection`](../mcp/knowledge_base.py#L50)。
 
 | 选择 | 源码判断 | 结果 |
 |---|---|---|
@@ -140,16 +161,16 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 因此 demo 也可以连接独立的 Chroma 服务。检索评测还会显式传入 `EphemeralClient`，让本次数据只存在于实验进程。不要把第二讲识别意图用的 256 维字符向量和这里的 1024 维知识向量混用。
 
-[`KnowledgeBase.__init__`](../mcp/knowledge_base.py#L137) 建立集合后，创建一个 [`KeywordIndex`](../mcp/knowledge_base.py#L76)。它使用 SQLite 的 `:memory:` 数据库，与工单使用的 `tickets.sqlite3` 分开。
+[`KnowledgeBase.__init__`](../mcp/knowledge_base.py#L142) 建立集合后，创建一个 [`KeywordIndex`](../mcp/knowledge_base.py#L81)。它使用 SQLite 的 `:memory:` 数据库，与工单使用的 `tickets.sqlite3` 分开。
 
-- **集合为空**时，`_load_default_docs()` 直接从 [源码中的六篇文档](../mcp/knowledge_base.py#L298) 建库。`data/demo_docs/` 里的文件可用于额外导入。
+- **集合为空**时，`_load_default_docs()` 直接从 [源码中的六篇文档](../mcp/knowledge_base.py#L315) 建库。`data/demo_docs/` 里的文件可用于额外导入。
 - **已有片段**时，`_load_keywords()` 每批从 Chroma 读取 2,048 条正文和元数据，重建当前实例的 FTS5 索引。
 
 这解释了为什么应用重建知识库对象后，仍能按标题命中。代价是启动时需要扫描已有数据。多个 worker 共享远端 Chroma 时，每个 worker 的 FTS5 和结果缓存仍各自独立。
 
 ### 2.3 新知识怎样入库，重复导入会发生什么
 
-先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L294)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
+先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L376)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
 
 [`BatchDocInput`](../api/schemas.py#L61) 约束每批 1–100 篇，每篇正文最多 20 万字符，整批正文最多 50 万字符。上传文件单独限制在 10 MiB 以内。
 
@@ -165,9 +186,9 @@ async with self.import_lock:
         self.tools.invalidate()
 ~~~
 
-继续进入 [`add_documents`](../mcp/knowledge_base.py#L174)，按实际执行顺序读。
+继续进入 [`add_documents`](../mcp/knowledge_base.py#L188)，按实际执行顺序读。
 
-1. 标题和正文去掉首尾空白，正文交给 [`_chunk_text`](../mcp/knowledge_base.py#L281)。默认窗口为 500 **个字符**。只要后面还剩正文，就在窗口后半段寻找最后一个句号、换行、感叹号或问号，具体分隔符是 `。`、换行、`！`、`？`。找不到就硬切。相邻块没有重叠。
+1. 标题和正文去掉首尾空白，正文交给 [`_chunk_text`](../mcp/knowledge_base.py#L298)。默认窗口为 500 **个字符**。只要后面还剩正文，就在窗口后半段寻找最后一个句号、换行、感叹号或问号，具体分隔符是 `。`、换行、`！`、`？`。找不到就硬切。相邻块没有重叠。
 2. 用标题、从 0 开始的块序号、片段正文共同计算 ID。字典 `rows` 先去掉同一批里的重复块。
 3. 在实例锁内，每 128 个 ID 向 Chroma 查询一次已有记录，只写未出现的 ID。先 `upsert` 到 Chroma，再向 FTS5 增加对应记录。
 4. 返回新增片段数量。`Runtime.ingest` 的 `finally` 会令本进程的工具缓存失效，即使本次全部重复或中途抛出异常也会执行。
@@ -187,21 +208,32 @@ rows[key] = (chunk, {"title": title, "chunk_index": i, "total_chunks": len(chunk
 
 ### 3.1 原查询怎样变成子查询
 
-现在回到 [`search_with_rewrite` 第 355–364 行](../mcp/tool_manager.py#L355)。先看 [`rewrite_query`](../mcp/tool_manager.py#L300)。
+先看 [`can_probe_retrieval`](../agents/agent_orchestrator.py#L591)，再跟进 [`search_with_rewrite`](../mcp/tool_manager.py#L351)。在 Live 模式下，已校准的知识库可以先用用户原话查一次。低置信度、历史追问、多 Agent、个人物流、工单、紧急请求等不会走这条捷径。本讲的“那多久能到账？”带有历史，仍走原来的追问路径。
 
+原查询已有结果时，[支持度函数](../core/retrieval_routing.py#L23) 先检查关键词、操作约束和前两名的相对差距。第二名达到第一名分数的 80% 就放弃直取。通过检查后，用 `min(第一名分数, 1) × (1 + 相对差距) / 2` 计算支持度。完整流程的参考分为 1，允许差距 0.35。假设首两项得分为 0.9 和 0.3，其他条件均满足，则支持度为 0.75，超过 0.65，可以省下改写和重排。这个阈值来自当前样例库的校准，不能直接套给其他知识库。详见[对照实验和跨库检查](RAG_ROUTING.md)。
+
+留意下面的分支和失败处理。
+
+- 原查询通过时，`trace` 出现 `retrieval_direct`。Agent 仍要生成回答，并通过证据核验。
 - demo 没有模型客户端，直接返回 `[query]`。所以本轮只有“申请退款 那多久能到账？”这一条检索请求。
-- 配置模型时，默认请求 3 条改写。解析 JSON 数组，剔除空值、非字符串、超过 500 个字符的改写，再保留原查询并按出现顺序去重。这条调用路径一共最多 4 条。
+- 需要改写时，[模型改写](../mcp/tool_manager.py#L304) 默认请求 3 条子查询。解析 JSON 数组，剔除空值、非字符串和超过 500 个字符的改写，再保留原查询并按出现顺序去重。若原查询已完成且索引版本仍有效，后续只调度其余子查询。
 - 模型调用失败、输出无法解析时，保留原查询继续搜。仅凭 `degraded=false` 看不出改写是否成功。
 
-随后才创建并发任务。
+- 意图模型已失败时，设置 `allow_generation=False`，直接以原问题查库。它仍会过滤不支持请求操作的候选。即使拿到回复和引用，本轮仍计为降级，下一轮正常请求可以重新调用模型。
+
+下面是合并分支的关键代码，省略了原查询试搜和截止时间判断。每条查询仍按同一个 `recall_k` 查库。
 
 ~~~python
 recall_k = max(top_k, 5)
-tasks = [
-    self.call(tool_name, {"query": q, "top_k": recall_k}, context, use_cache=True)
-    for q in sub_queries
-]
-results = await asyncio.gather(*tasks, return_exceptions=True)
+
+async def recall(text):
+    return await self.call(
+        tool_name, {"query": text, "top_k": recall_k}, context, use_cache=True
+    )
+
+results = await asyncio.gather(*(recall(q) for q in sub_queries), return_exceptions=True)
+recalls = [*initial, *results]
+candidates = self._merge_hits(tool_name, query, recalls)
 ~~~
 
 `return_exceptions=True` 让编排层可以逐项检查各分支的返回值。某一条改写执行失败，其余分支仍有机会提供证据。`gather` 仍要等待这些分支完成，不能把它描述为“第一条命中就返回”。
@@ -218,7 +250,7 @@ results = await asyncio.gather(*tasks, return_exceptions=True)
 
 ### 3.3 call 先验参数，后查缓存
 
-[`call`](../mcp/tool_manager.py#L196) 先按工具名取 `Tool`，再调用 [`_validate_params`](../mcp/tool_manager.py#L495)。这里手动实现了项目用到的一组 Schema 约束，包括必填、未知字段、类型、数值范围和字符串长度。比如 `top_k=True` 在 Python 中容易被当作整数，校验器专门排除了这种情况。无效参数直接返回失败的 `ToolResult`，不会增加后端的连续失败次数。
+[`call`](../mcp/tool_manager.py#L200) 先按工具名取 `Tool`，再调用 [`_validate_params`](../mcp/tool_manager.py#L566)。这里手动实现了项目用到的一组 Schema 约束，包括必填、未知字段、类型、数值范围和字符串长度。比如 `top_k=True` 在 Python 中容易被当作整数，校验器专门排除了这种情况。无效参数直接返回失败的 `ToolResult`，不会增加后端的连续失败次数。
 
 接着看缓存条件。
 
@@ -236,7 +268,7 @@ if not cacheable:
 
 ### 3.4 相同查询同时到达时，为什么只执行一次
 
-[`_cache_key`](../mcp/tool_manager.py#L444) 用工具名、序列化参数和单次调用的重排上限构造缓存键。锁键还包含当前缓存版本。看 [第 221–232 行](../mcp/tool_manager.py#L221)。
+[`_cache_key`](../mcp/tool_manager.py#L515) 用工具名、序列化参数和单次调用的重排上限构造缓存键。锁键还包含当前缓存版本。看 [缓存的二次检查](../mcp/tool_manager.py#L225)。
 
 ~~~python
 key = f"{version}:{self._cache_key(name, params, k)}"
@@ -266,21 +298,21 @@ async with lock:
 |---|---|
 | 是否缓存整条对话 | 这里只缓存可复用的单次工具结果。live 查询改写仍可先发起，合并后的模型重排也可能再次发生。 |
 | 返回的是不是同一份列表 | 缓存写入和命中时都使用深拷贝，调用者改动结果不会污染缓存。 |
-| 容量到了怎么办 | [`_set_cache`](../mcp/tool_manager.py#L465) 达到 5000 项时按字典顺序清掉前 1250 项。命中不会移到尾部，与第二讲的 LRU 策略不同。 |
+| 容量到了怎么办 | [`_set_cache`](../mcp/tool_manager.py#L536) 达到 5000 项时按字典顺序清掉前 1250 项。命中不会移到尾部，与第二讲的 LRU 策略不同。 |
 | 多个服务实例能否共享 | 缓存、锁和熔断器属于进程内对象，不跨 worker 共享。 |
 
-**一个很适合面试的竞态问题。** A 正在查旧知识，管理员刚导入新政策，B 随后查同一句话。如果只清空字典，A 迟到的结果还可能把旧值写回。这里 [`invalidate()`](../mcp/tool_manager.py#L183) 同时递增 `_generation` 并清缓存。B 会用新版本的锁，A 完成时版本不符，不能回填当前缓存。A 自己仍可能拿到旧结果。见 [并发失效测试](../tests/test_tool_manager.py#L92)。
+**一个很适合面试的竞态问题。** A 正在查旧知识，管理员刚导入新政策，B 随后查同一句话。如果只清空字典，A 迟到的结果还可能把旧值写回。这里 [`invalidate()`](../mcp/tool_manager.py#L187) 同时递增 `_generation` 并清缓存。B 会用新版本的锁，A 完成时版本不符，不能回填当前缓存。A 自己仍可能拿到旧结果。见 [并发失效测试](../tests/test_tool_manager.py#L92)。
 
 ### 3.5 未命中缓存时怎样跨入知识库
 
-[`_execute`](../mcp/tool_manager.py#L234) 检查熔断器，再用 `asyncio.wait_for` 限制工具处理函数。`_invoke` 可以调用同步或异步函数。这里注册的是 [`KnowledgeBase.search_handler`](../mcp/knowledge_base.py#L277)。
+[`_execute`](../mcp/tool_manager.py#L238) 检查熔断器，再用 `asyncio.wait_for` 限制工具处理函数。`_invoke` 可以调用同步或异步函数。这里注册的是 [`KnowledgeBase.search_handler`](../mcp/knowledge_base.py#L294)。
 
 ~~~python
 async def search_handler(self, params, context):
     return await asyncio.to_thread(self.search, params["query"], params.get("top_k", 5))
 ~~~
 
-`search` 调用同步的 Chroma 和 SQLite 接口。`to_thread` 将这段工作移到线程中，事件循环可以继续处理其他协程。等待超时后，已经开始运行的同步函数仍可能在后台完成。工具的 5 秒超时也没有覆盖等锁、模型改写、合并重排和生成回答。外层 [`ChatService.answer`](../api/service.py#L127) 还有默认 45 秒的整轮预算。
+`search` 调用同步的 Chroma 和 SQLite 接口。`to_thread` 将这段工作移到线程中，事件循环可以继续处理其他协程。等待超时后，已经开始运行的同步函数仍可能在后台完成。工具的 5 秒超时也没有覆盖等锁、模型改写、合并重排和生成回答。外层 [`ChatService.answer`](../api/service.py#L181) 还有默认 45 秒的整轮预算。
 
 <a id="recall"></a>
 
@@ -308,26 +340,26 @@ async def search_handler(self, params, context):
 
 ### 4.2 第一路调用 Chroma
 
-[`KnowledgeBase.search`](../mcp/knowledge_base.py#L202) 去掉首尾空白。新版用 `query_terms` 得到关键词，回退模式 `rrf` 用原来的 `lexical_terms`。[`candidate_sets`](../mcp/knowledge_base.py#L208) 将请求数量限制在 1 到 20 之间，再按库中实际片段数取较小值。无关键词或库为空时跳过向量搜索。
+[`KnowledgeBase.search`](../mcp/knowledge_base.py#L217) 去掉首尾空白。新版用 `query_terms` 得到关键词，回退模式 `rrf` 用原来的 `lexical_terms`。[`candidate_sets`](../mcp/knowledge_base.py#L223) 将请求数量限制在 1 到 20 之间，再按库中实际片段数取较小值。无关键词或库为空时跳过向量搜索。
 
 ~~~python
 depth = min(count, max(10, k * 3))
 results = self._collection.query(query_texts=[query], n_results=depth)
 ~~~
 
-demo 中，[`LocalEmbedding`](../mcp/knowledge_base.py#L30) 把 `terms(text)` 得到的词映射到 1024 维向量，按哈希结果给相应维度加一或减一，再做归一化。这样可以离线运行。它主要反映字面重合，效果不能直接外推到神经嵌入模型。
+demo 中，[`LocalEmbedding`](../mcp/knowledge_base.py#L35) 把 `terms(text)` 得到的词映射到 1024 维向量，按哈希结果给相应维度加一或减一，再做归一化。这样可以离线运行。它主要反映字面重合，效果不能直接外推到神经嵌入模型。
 
 知识入库时，`documents` 存片段正文，标题放在 `metadatas`。因此只存在于标题里的专有名词可能在正文向量排名里靠后。这里保留 `documents[id] = (正文, 元数据)` 和 `dense[id] = -distance`。Chroma 返回的距离越小，取负后的分数越高。传给向量模型的仍是完整的本次检索串。
 
 ### 4.3 第二路调用 SQLite FTS5
 
-[`KeywordIndex.add`](../mcp/knowledge_base.py#L90) 预先把标题词、正文词和业务概念分别写成空格分隔的文本，解决中文原句缺少空格的问题。FTS5 表有四列。
+[`KeywordIndex.add`](../mcp/knowledge_base.py#L95) 预先把标题词、正文词和业务概念分别写成空格分隔的文本，解决中文原句缺少空格的问题。FTS5 表有四列。
 
 ~~~sql
 CREATE VIRTUAL TABLE chunks USING fts5(id UNINDEXED, title, body, concepts)
 ~~~
 
-[`KeywordIndex.search`](../mcp/knowledge_base.py#L103) 从排序后的查询词中最多取 64 个，每个用双引号包起来，以 `OR` 连接。实际 SQL 逻辑如下。
+[`KeywordIndex.search`](../mcp/knowledge_base.py#L108) 从排序后的查询词中最多取 64 个，每个用双引号包起来，以 `OR` 连接。实际 SQL 逻辑如下。
 
 ~~~sql
 SELECT id, bm25(chunks, 0, 2, 1, 4) AS distance FROM chunks
@@ -338,7 +370,7 @@ WHERE chunks MATCH ? ORDER BY distance, id LIMIT ?
 
 ### 4.4 只有关键词命中的片段怎样回来
 
-[`_join_candidates`](../mcp/knowledge_base.py#L239) 负责把 FTS5 找到、向量列表遗漏的候选补回来。
+[`_join_candidates`](../mcp/knowledge_base.py#L256) 负责把 FTS5 找到、向量列表遗漏的候选补回来。
 
 ~~~python
 lexical = self._keywords.search(tokens, depth)
@@ -355,7 +387,7 @@ missing = [key for key in lexical if key not in documents]
 
 ### 5.1 先过滤，后计算排名
 
-[候选过滤](../mcp/knowledge_base.py#L252) 对每个候选做两道检查。
+[候选过滤](../mcp/knowledge_base.py#L270) 对每个候选做两道检查。
 
 ~~~python
 source = title + " " + doc
@@ -367,13 +399,13 @@ if key not in lexical and not tokens.intersection(lexical_terms(source)):
 
 **第一道检查用户要求的具体操作。** 例如“怎么注销账户”与《账户安全》都含“账户”，但后者只写了改密码、锁定账户和两步验证。查询提取到“注销”操作组，片段没有“注销、销户、删除账号、删除账户”中的任何一个词，于是被剔除。
 
-[`required_operations` 与 `supports_operation`](../core/lexicon.py#L123) 有一个重要边界。没有匹配到操作组时此项放行。如果同一句命中多个组，当前实现用 `any`，满足任意一组就会通过。它只要求字面出现，也不能判断“支持”和“暂不支持”的区别。因此不能承诺单个片段已经回答了复合问题的全部诉求。
+[`required_operations` 与 `supports_operation`](../core/lexicon.py#L121) 有一个重要边界。没有匹配到操作组时此项放行。如果同一句命中多个组，当前实现用 `any`，满足任意一组就会通过。它只要求字面出现，也不能判断“支持”和“暂不支持”的区别。因此不能承诺单个片段已经回答了复合问题的全部诉求。
 
 **第二道检查是否有词语依据。** 候选进了 FTS5 排名，或者查询词与标题、正文的 `lexical_terms` 有重合，满足任一条件即可。只靠向量接近且找不到词语依据的片段会被剔除。这有助于库外问题返回空，但也可能漏掉用词完全不同的正确答案。
 
 ### 5.2 从两路原始分数算出退款政策的排序分
 
-[`Candidates.rank`](../mcp/knowledge_base.py#L127) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L247) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
+[`Candidates.rank`](../mcp/knowledge_base.py#L132) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L310) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
 
 1. 每一路独立做 min-max 归一化。对每个分数减去本路最小值，再除以极差加 `1e-12`。原始列表保留了未通过操作检查的候选，归一化后只有通过检查的片段可以返回。
 2. 看每一路前两名的分差。词项分差约为 `1`，向量分差约为 `0.416125`。温度为 2 的 softmax 得到约 `0.57247` 和 `0.42753`。单条或全同分的列表分差记为 0，随后把命中的贡献恢复为 1，保留仅凭标题就能找到的资料。
@@ -385,7 +417,7 @@ if key not in lexical and not tokens.intersection(lexical_terms(source)):
 | 《退款政策》 | 1 | 1 | 0.15 | 0.71320 + 0.28680 + 0.15 | 1.15 |
 | 《订单查询》 | 0 | 0.583875 | 0 | 0.28680 × 0.583875 | 约 0.167455 |
 
-为什么《订单查询》也出现了？看 [这篇文档的正文](../mcp/knowledge_base.py#L316)，其中有“申请查件”，与问题里的“申请”重合。它可以进入候选，但它不提供退款到账时效。单看是否有检索结果，无法衡量回答是否正确。
+为什么《订单查询》也出现了？看 [这篇文档的正文](../mcp/knowledge_base.py#L333)，其中有“申请查件”，与问题里的“申请”重合。它可以进入候选，但它不提供退款到账时效。单看是否有检索结果，无法衡量回答是否正确。
 
 **旧版为何更容易受标题影响？** 配置 `ECHOMIND_KNOWLEDGE_FUSION=rrf` 可切回[加权倒数排名融合](../core/retrieval_fusion.py#L45)。两路第一时，排名贡献最多为 `(0.35+0.65)/11≈0.090909`，小于标题奖励 `0.15`。旧分数为 `0.240909` 和 `0.083333`。新版归一化后两路贡献合计最高可达 1，正文证据有机会压过标题词重合。两版分数的数值不能直接比较。
 
@@ -397,7 +429,7 @@ if key not in lexical and not tokens.intersection(lexical_terms(source)):
 
 ### 6.1 合并前重新检查原问题
 
-回到 [`search_with_rewrite` 第 366–391 行](../mcp/tool_manager.py#L366)。`results` 里每一项代表一个子查询的结果或异常。只有成功、没有错误且 `data` 为列表的 `ToolResult` 才被当作可用分支。它的列表可以为空。
+回到 [`search_with_rewrite`](../mcp/tool_manager.py#L438)。`results` 里每一项代表一个子查询的结果或异常。只有成功、没有错误且 `data` 为列表的 `ToolResult` 才被当作可用分支。它的列表可以为空。
 
 ~~~python
 for item in r.data:
@@ -412,12 +444,12 @@ for item in r.data:
 
 这里有两个经常被忽略的细节。
 
-- `accept_result(query, item)` 使用进入工具管理器时的原查询，也就是历史补全后的查询。假设“怎么注销账户”被模型改写成“账户安全”，子查询可能搜到密码文档。外层仍要求候选支持原问题中的注销操作。对照 [改写不能丢掉操作约束的测试](../tests/test_provider.py#L210)。
+- `accept_result(query, item)` 使用进入工具管理器时的原查询，也就是历史补全后的查询。假设“怎么注销账户”被模型改写成“账户安全”，子查询可能搜到密码文档。外层仍要求候选支持原问题中的注销操作。对照 [改写不能丢掉操作约束的测试](../tests/test_provider.py#L313)。
 - 去重优先用片段 ID。缺少 ID 时才用“标题加正文”这个二元组。相同块多次出现只保留更高的 `score`。前一节在单个子查询内部融合向量和词项证据。这里合并多个子查询时采用最高分，不累加命中次数。
 
 ### 6.2 何时真的会有 rerank
 
-[`_rerank`](../mcp/tool_manager.py#L395) 接收按 `score` 降序排列的候选。没有模型客户端或候选数不超过 `top_k` 时，直接截断并返回 `False`。因此本次退款追问的 demo 路径不会有 `"rerank"`。
+[`_rerank`](../mcp/tool_manager.py#L466) 接收按 `score` 降序排列的候选。没有模型客户端或候选数不超过 `top_k` 时，直接截断并返回 `False`。因此本次退款追问的 demo 路径不会有 `"rerank"`。
 
 当候选超过上限且有客户端时，程序把每个候选序列化，取前 200 个字符供模型判断。虽然提示词提到“打分”，解析器实际接受的是 **从 0 开始的候选索引列表**。
 
@@ -438,17 +470,19 @@ return reranked[:top_k], bool(seen)
 
 模型只改变顺序，返回分数仍是 B 的 0.7、A 的 0.8。因此重排后的第一个分数可能更低。`reranked=True` 表示至少接受了一个合法索引，即便顺序恰好未改变。异常或无法解析时回到原排序，仍可以返回可用证据。
 
+**重排失败时怎样保住原问题？** 改写后的高分与原查询分数未必可比。共享预算生效时，若重排超时或没有返回有效排序，[回退逻辑](../mcp/tool_manager.py#L424) 先放原查询命中的文档，再补充改写得到的其他候选。预算耗尽会额外标记 `retrieval_budget_rewrite` 或 `retrieval_budget_rerank`，并返回 `degraded=true`。最后一次生成仍受整轮请求时限约束。可以用 [超时测试](../tests/test_retrieval_deadline.py) 检查异步取消、同键并发和原始文档顺序。
+
 <a id="answer"></a>
 
 ## 7. 检索结果怎样进入回答
 
-现在返回 [`Pipeline.run` 第 81–87 行](../api/service.py#L81)。工具结果的 `data` 进入 `req.knowledge`，然后编排器选择 Agent。对于贯穿本讲的追问，`billing` 会进入 `BillingAgent`。
+现在返回 [`Pipeline.run`](../api/service.py#L112)。工具结果的 `data` 进入 `req.knowledge`，然后编排器选择 Agent。对于贯穿本讲的追问，`billing` 会进入 `BillingAgent`。
 
 ### 7.1 demo 与 live 在这里分开
 
-[demo 回答逻辑](../agents/agent_orchestrator.py#L164) 会按领域优先过滤标题。账单 Agent 优先找含“退款、账单、发票”的标题。普通退款追问会选首条对应文档，返回标题和最多 600 个字符的正文。扣款问题有单独的话术，不能把这条规则套到每个账单请求上。
+[demo 回答逻辑](../agents/agent_orchestrator.py#L186) 会按领域优先过滤标题。账单 Agent 优先找含“退款、账单、发票”的标题。普通退款追问会选首条对应文档，返回标题和最多 600 个字符的正文。扣款问题有单独的话术，不能把这条规则套到每个账单请求上。
 
-[live 回答逻辑](../agents/agent_orchestrator.py#L192) 把会话记忆和检索资料打包，随后附上用户当前问题。
+[live 回答逻辑](../agents/agent_orchestrator.py#L214) 把会话记忆和检索资料打包，随后附上用户当前问题。
 
 ~~~python
 background = json.dumps(
@@ -456,11 +490,13 @@ background = json.dumps(
 )
 ~~~
 
-[`_build_system_prompt`](../agents/agent_orchestrator.py#L262) 把角色约束与匹配到的 Skills 加入系统提示词，要求把历史和检索资料作为参考数据，资料不足时明确说明。知识库提供政策事实，Skill 提供处理规范，用户是否已经到账仍需相应业务系统确认。
+[`_build_system_prompt`](../agents/agent_orchestrator.py#L304) 把角色约束与匹配到的 Skills 加入系统提示词，要求把历史和检索资料作为参考数据，资料不足时明确说明。知识库提供政策事实，Skill 提供处理规范，用户是否已经到账仍需相应业务系统确认。
+**检索成功后还可能没有来源。** 在适用证据核验的 Live 单 Agent 知识问答里，[回答检查](../agents/agent_orchestrator.py#L295) 会核对引文和候选。通过时记录 `evidence_supported`，只保留真正支持回答的来源。缺少资料时记为 `evidence_insufficient`，返回空来源。无效引文记为 `evidence_invalid` 并降级。demo、多 Agent 和带独立业务依据的操作路径有各自的规则，不能用同一条断言判断。参阅[证据充分性对照](RAG_EVIDENCE_SUFFICIENCY.md)。
 
 ### 7.2 接口里哪些字段能证明走过哪一步
 
-[`ChatService._turn`](../api/service.py#L192) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
+
+[`ChatService._turn`](../api/service.py#L253) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
 
 ~~~json
 {
@@ -477,7 +513,7 @@ background = json.dumps(
 | 字段 | 能说明什么 | 仍需确认什么 |
 |---|---|---|
 | `trace` 中有 `knowledge_search` | 检索过程成功，可能得到空列表 | 有没有可用来源要看 `sources` |
-| `knowledge_used` | 来自 `bool(req.knowledge)`，表示有候选资料 | 无法证明模型采用了每一条资料 |
+| `knowledge_used` | 来自 `bool(req.visible_sources)`。核验开启时使用有效引用，其他路径通常取候选 | 无法证明回答的每个细节都正确 |
 | `sources` | 每项保留 `id/title/score/chunk`，不包含正文 | 希望看到正文时用 `/search` 对照相同检索串 |
 | `degraded` | 综合了分类、检索、Agent 和记忆的降级标记 | 不能据此定位每一次可选改写或重排故障 |
 | `trace` 中有 `rerank` | 重排阶段接受了合法索引 | 无法据此证明相关性已经改善 |
@@ -504,7 +540,7 @@ background = json.dumps(
 
 ### 8.2 熔断器怎样防止连续失败
 
-[`CircuitBreaker`](../mcp/tool_manager.py#L70) 挂在每个 `Tool` 上，默认连续失败 5 次打开，冷却时间 60 秒。未命中缓存、准备实际调用工具时，`_execute` 才检查 `allow()`。
+[`CircuitBreaker`](../mcp/tool_manager.py#L73) 挂在每个 `Tool` 上，默认连续失败 5 次打开，冷却时间 60 秒。未命中缓存、准备实际调用工具时，`_execute` 才检查 `allow()`。
 
 ~~~text
 CLOSED    允许执行。成功清零，连续失败达到阈值后进入 OPEN。
@@ -516,17 +552,17 @@ HALF_OPEN 放行一个探测请求，其他未命中缓存的调用暂时拒绝�
 
 这里没有单独的定时器每隔一分钟探测。只要没有新调用，就没有恢复探测。有效缓存命中也可以直接返回，不会被当作一次探测。
 
-[`_execute`](../mcp/tool_manager.py#L234) 还记录 `tool.breaker.generation`，避免一个早先启动、较迟成功的请求直接重置后来已经打开的熔断器。这个编号与第 3 节工具管理器的缓存版本 `self._generation` 各自独立。
+[`_execute`](../mcp/tool_manager.py#L238) 还记录 `tool.breaker.generation`，避免一个早先启动、较迟成功的请求直接重置后来已经打开的熔断器。这个编号与第 3 节工具管理器的缓存版本 `self._generation` 各自独立。
 
 ### 8.3 为什么 fallback 不能进入知识证据
 
-[`_fallback_result`](../mcp/tool_manager.py#L274) 允许其他工具定义备用处理函数。备用处理成功时，普通 `call` 可能返回 `success=True`，同时保留 `error`。如果把“请稍后再试”当作知识片段送进模型，就混淆了系统状态与政策事实。
+[`_fallback_result`](../mcp/tool_manager.py#L278) 允许其他工具定义备用处理函数。备用处理成功时，普通 `call` 可能返回 `success=True`，同时保留 `error`。如果把“请稍后再试”当作知识片段送进模型，就混淆了系统状态与政策事实。
 
 所以 `search_with_rewrite` 会跳过带 `error` 的分支，也过滤带 `fallback` 标记的单项。内置 `knowledge_search` 本身没有配置备用函数。可对照 [降级内容不能作为证据的测试](../tests/test_resilience.py#L58)。
 
 ### 8.4 监控时如何理解调用次数
 
-在 [`/monitor`](../api/main.py#L257) 的 `tool_stats.knowledge_search` 中查看 [`get_stats()`](../mcp/tool_manager.py#L542)。
+在 [`/monitor`](../api/main.py#L257) 的 `tool_stats.knowledge_search` 中查看 [`get_stats()`](../mcp/tool_manager.py#L615)。
 
 - `total` 统计进入执行并记录成功或失败的处理函数调用。缓存命中、参数错误和熔断拒绝不计入这个数字。
 - `cache_hits` 单独计数，`circuit_rejections` 记录熔断拒绝。`consecutive_fails` 与 `circuit_state` 用于定位连续故障。
@@ -1003,15 +1039,15 @@ asyncio.run(main())
 
 | 文件与位置 | 重点观察 | 看到什么才算理解 |
 |---|---|---|
-| [api/service.py 第 80 行](../api/service.py#L80) | `req.message`、`previous`、`query` | 原句保留，检索词补全 |
-| [mcp/tool_manager.py 第 359 行](../mcp/tool_manager.py#L359) | `sub_queries`、`top_k`、`recall_k` | demo 一条分支，最终取 3，每路取 5 |
-| [mcp/tool_manager.py 第 221 行](../mcp/tool_manager.py#L221) | `params`、`context`、`version` | 哪个查询可缓存，导入后为什么旧值写不回 |
-| [候选深度](../mcp/knowledge_base.py#L218) | `token_sets`、`operations`、`count`、`depth` | 六个块限制了候选深度 |
-| [补取遗漏](../mcp/knowledge_base.py#L241) | `dense`、`lexical`、`missing` | 向量和关键词各提供哪些候选 |
-| [融合打分](../mcp/knowledge_base.py#L127) | `scores`、`title_hits`、`value` | 单步算出两路贡献和标题奖励 |
-| [mcp/tool_manager.py 第 390 行](../mcp/tool_manager.py#L390) | `candidates`、`top_k`、`self._client` | 判断本次会不会真的调用重排模型 |
-| [agents/agent_orchestrator.py 第 179 行](../agents/agent_orchestrator.py#L179) | `docs`、`req.knowledge` | 观察账单 Agent 如何选中退款条款 |
-| [api/service.py 第 205 行](../api/service.py#L205) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
+| [api/service.py 第 109 行](../api/service.py#L109) | `req.message`、`previous`、`query` | 原句保留，检索词补全 |
+| [mcp/tool_manager.py 第 408 行](../mcp/tool_manager.py#L408) | `sub_queries`、`top_k`、`recall_k` | demo 一条分支，最终取 3，每路取 5 |
+| [mcp/tool_manager.py 第 225 行](../mcp/tool_manager.py#L225) | `params`、`context`、`version` | 哪个查询可缓存，导入后为什么旧值写不回 |
+| [候选深度](../mcp/knowledge_base.py#L236) | `token_sets`、`operations`、`count`、`depth` | 六个块限制了候选深度 |
+| [补取遗漏](../mcp/knowledge_base.py#L258) | `dense`、`lexical`、`missing` | 向量和关键词各提供哪些候选 |
+| [融合打分](../mcp/knowledge_base.py#L132) | `scores`、`title_hits`、`value` | 单步算出两路贡献和标题奖励 |
+| [mcp/tool_manager.py 第 417 行](../mcp/tool_manager.py#L417) | `candidates`、`top_k`、`self._client` | 判断本次会不会真的调用重排模型 |
+| [agents/agent_orchestrator.py 第 201 行](../agents/agent_orchestrator.py#L201) | `docs`、`req.knowledge` | 观察账单 Agent 如何选中退款条款 |
+| [api/service.py 第 267 行](../api/service.py#L267) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
 
 如果断点没有进 `KnowledgeBase.search`，先检查 `skip` 和 `call` 是否命中缓存。`search` 在工作线程执行，调试时也要允许进入线程。需要仔细看融合逻辑时，直接在实验 A 的同步 `kb.search` 上断点可以避开聊天超时。
 
@@ -1042,8 +1078,8 @@ $tests = @(
 | 同键合并、等待者取消、旧查询迟到 | [并发合并](../tests/test_tool_manager.py#L64)、[缓存失效竞态](../tests/test_tool_manager.py#L92) |
 | 模型输出重复索引，降级文案会不会污染证据 | [重排与去重](../tests/test_resilience.py#L35)、[备用结果过滤](../tests/test_resilience.py#L58) |
 | 半开时只允许一个请求，探测取消能否恢复 | [单探测](../tests/test_tool_manager.py#L53)、[探测取消](../tests/test_resilience.py#L73) |
-| 模型改写能否绕过原操作要求 | [原始意图约束](../tests/test_provider.py#L210) |
-| 退款追问和知识是否进入生成阶段 | [demo 请求](../tests/test_api_models.py#L102)、[模拟模型请求](../tests/test_provider.py#L156) |
+| 模型改写能否绕过原操作要求 | [原始意图约束](../tests/test_provider.py#L313) |
+| 退款追问和知识是否进入生成阶段 | [demo 请求](../tests/test_api_models.py#L102)、[模拟模型请求](../tests/test_provider.py#L191) |
 
 专项测试验证具体行为。第 9 节的 340 条评测需要另外运行，数据集规模断言本身不会检查全部 340 条的排序。模拟模型使用确定性返回，不证明真实供应商的回答质量。
 
@@ -1097,4 +1133,4 @@ $tests = @(
 
 </details>
 
-**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 158 行](../api/service.py#L158)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L360) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L222) 怎样把本轮问答写回工作记忆。
+**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 217 行](../api/service.py#L217)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L360) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L222) 怎样把本轮问答写回工作记忆。

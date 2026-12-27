@@ -113,6 +113,8 @@ class Request:
     verify_evidence: bool = False
     citations: list[dict] = field(default_factory=list)
     memory_degraded: bool = False
+    # Event-loop time. Set by ChatService only, never accepted from JSON.
+    optional_retrieval_until: float | None = None
 
     @property
     def visible_sources(self) -> list[dict]:

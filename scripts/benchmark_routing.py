@@ -22,7 +22,7 @@ import httpx
 
 from api.main import create_app
 from core.retrieval_routing import DIRECT_MARGIN, cheapest_within, original_support
-from core.settings import ROOT
+from core.settings import ROOT, Settings
 from evaluation.hybrid_benchmark import questions
 from evaluation.tau_shipping_benchmark import (
     MeasuredClient,
@@ -102,7 +102,29 @@ def fingerprint():
     )
 
 
-async def endpoints(stack, settings, count):
+def trial_options(settings, service_defaults):
+    """Keep the original 120 s trial distinct from the guarded 45 s service path."""
+    if service_defaults:
+        settings = settings.model_copy(
+            update={"chat_timeout": Settings.model_fields["chat_timeout"].default}
+        )
+    return settings, {
+        "timeout_s": settings.chat_timeout,
+        "candidate": "auto" if service_defaults else "adaptive",
+    }
+
+
+def trial_identity(report):
+    if "candidate" not in report and "timeout_s" not in report:
+        # Historical runs from 2993752 were pinned to these conditions.
+        return "adaptive", 120
+    key = report.get("candidate"), report.get("timeout_s")
+    if key not in (("adaptive", 120), ("auto", 45)):
+        raise ValueError("Unknown routing trial conditions")
+    return key
+
+
+async def endpoints(stack, settings, count, *, candidate="adaptive"):
     routes, providers, runtimes = {}, {}, {}
     for arm in ARMS:
         db = stack.enter_context(isolated_chroma())
@@ -113,7 +135,7 @@ async def endpoints(stack, settings, count):
                 "intent_strategy": "retrieval",
                 "evidence_policy": "verified",
                 "knowledge_fusion": "confidence",
-                "retrieval_routing": arm,
+                "retrieval_routing": candidate if arm == "adaptive" else "full",
                 "users": users,
                 "monitor_interval": 3600,
                 "enable_profiles": False,
@@ -133,6 +155,9 @@ async def endpoints(stack, settings, count):
         runtimes[arm] = app.state.runtime
         if runtimes[arm].kb.doc_count != 6:
             raise ValueError("Expected the six seed documents")
+        if candidate == "auto" and arm == "adaptive":
+            if not config.adaptive_retrieval or not runtimes[arm].kb.calibrated_corpus():
+                raise ValueError("Service candidate disabled or unknown corpus")
     return routes, providers, runtimes
 
 
@@ -194,13 +219,29 @@ def load_journal(path, signature, cases):
     return saved
 
 
-async def run(suite, folder):
+def pending_reply(path, identity, first):
+    """Recover an already billed first arm if a process stopped during the second arm."""
+    if not path.exists():
+        return None
+    saved = json.loads(path.read_bytes())
+    if set(saved) != {*identity, first} or any(saved[k] != v for k, v in identity.items()):
+        raise ValueError("Mismatched pending reply")
+    reply = saved[first]
+    if sha256(reply["review"].encode()).hexdigest() != reply["answer_sha256"]:
+        raise ValueError("Pending reply digest mismatch")
+    return reply
+
+
+async def run(suite, folder, *, service_defaults=False):
     cases = cases_for(suite)
     folder.mkdir(exist_ok=True, parents=True)
     journal = folder / f"{suite}.jsonl"
+    partial = folder / f"{suite}.pending.json"
     async with AsyncExitStack() as stack:
         tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="routing-live-"))
-        settings = settings_for_trial(Path(tmp), live=True)
+        settings, options = trial_options(
+            settings_for_trial(Path(tmp), live=True), service_defaults
+        )
         header = {
             "suite": suite,
             "dataset": SUITES[suite],
@@ -211,10 +252,16 @@ async def run(suite, folder):
             "evidence": "verified",
             "fusion": "confidence",
             "reuse": False,
+            **options,
         }
         signature = evidence.digest([header, settings.base_url])
         saved = load_journal(journal, signature, cases)
-        services = await endpoints(stack, settings, len(cases))
+        if partial.exists():
+            prior = json.loads(partial.read_bytes())
+            completed = saved.get(prior.get("id"))
+            if completed and prior == {k: completed.get(k) for k in prior}:
+                partial.unlink()
+        services = await endpoints(stack, settings, len(cases), candidate=options["candidate"])
         for i, case in enumerate(cases):
             if case["id"] in saved:
                 continue
@@ -225,11 +272,20 @@ async def run(suite, folder):
                 "abstain": case["abstain"],
                 "first": order[0],
             }
-            for arm in order:
-                row[arm] = await one(services, arm, i, case)
+            first, second = order
+            previous = pending_reply(partial, row, first)
+            if previous is None:
+                row[first] = await one(services, first, i, case)
+                staged = partial.with_suffix(".tmp")
+                staged.write_text(json.dumps(row, ensure_ascii=False), encoding="utf8")
+                staged.replace(partial)
+            else:
+                row[first] = previous
+            row[second] = await one(services, second, i, case)
             saved[case["id"]] = row
             with journal.open("a", encoding="utf8") as out:
                 out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            partial.unlink()
             completed = sum(row[a]["usage"]["completed"] for a in ARMS)
             requests = sum(row[a]["usage"]["requests"] for a in ARMS)
             print(suite, i + 1, "/", len(cases), completed, "/", requests, flush=True)
@@ -295,6 +351,9 @@ def main():
     group.add_argument("--live", action="store_true", help="Send frozen synthetic cases to Live")
     parser.add_argument("--run", default="", help="Unique run name under logs")
     parser.add_argument("--suite", choices=SUITES, action="append")
+    parser.add_argument(
+        "--service-defaults", action="store_true", help="Test auto with the service timeout"
+    )
     args = parser.parse_args()
     if args.calibrate:
         calibrate()
@@ -302,7 +361,7 @@ def main():
     if not args.live or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.run):
         parser.error("Use --live and a safe --run name")
     for suite in args.suite or SUITES:
-        asyncio.run(run(suite, ROOT / "logs" / args.run))
+        asyncio.run(run(suite, ROOT / "logs" / args.run, service_defaults=args.service_defaults))
 
 
 if __name__ == "__main__":

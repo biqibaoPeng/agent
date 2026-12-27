@@ -41,13 +41,20 @@ class Settings(BaseModel):
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
     evidence_policy: Literal["legacy", "verified"] = "verified"
-    retrieval_routing: Literal["full", "adaptive"] = "full"
+    retrieval_routing: Literal["full", "auto", "adaptive"] = "auto"
 
     @property
     def adaptive_retrieval(self) -> bool:
         """The shortcut depends on confidence-fusion scores and verified citations."""
         return (
-            self.retrieval_routing == "adaptive"
+            (
+                self.retrieval_routing == "adaptive"
+                or (
+                    self.retrieval_routing == "auto"
+                    and self.intent_strategy == "retrieval"
+                    and self.provider == "openai"
+                )
+            )
             and self.mode == "live"
             and self.knowledge_fusion == "confidence"
             and self.evidence_policy == "verified"

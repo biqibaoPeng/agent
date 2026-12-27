@@ -2,6 +2,8 @@
 
 本文按代码真实执行顺序学习 EchoMind，先覆盖启动入口、运行时组装、/chat 请求链路和 AgentOrchestrator。
 
+**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L210) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L61) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L451) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L232)。下文的片段只摘录与当前步骤有关的分支。
+
 ## 相关文件
 
 - [api/main.py](../api/main.py)
@@ -42,7 +44,7 @@ app = create_app()
 
 ## 2. Settings 配置加载
 
-文件是 core/settings.py，入口是 Settings.from_env。
+入口是 [`Settings.from_env`](../core/settings.py#L113)。先确认运行模式，再读模型和存储配置。
 
 ~~~python
 @classmethod
@@ -111,7 +113,7 @@ AsyncExitStack 按逆序释放资源
 
 ## 4. Runtime.open 组装模块
 
-入口在 api/service.py。Runtime.open 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
+入口在 [`Runtime.open`](../api/service.py#L279)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
 
 ~~~python
 runtime.skills = SkillManager(...)
@@ -119,7 +121,9 @@ runtime.kb = KnowledgeBase(...)
 runtime.memory = MemoryManager(...)
 runtime.tickets = TicketStore(...)
 runtime.tools = MCPToolManager(...)
-runtime.tools.register(knowledge_tool(runtime.kb))
+runtime.tools.register(
+    knowledge_tool(runtime.kb, require_calibration=settings.retrieval_routing == "auto")
+)
 orch = AgentOrchestrator(...)
 runtime.monitor = PerformanceMonitor(...)
 runtime.chat = ChatService(...)
@@ -170,7 +174,9 @@ runtime.tickets = await asyncio.to_thread(
 
 ~~~python
 runtime.tools = MCPToolManager(**config)
-runtime.tools.register(knowledge_tool(runtime.kb))
+runtime.tools.register(
+    knowledge_tool(runtime.kb, require_calibration=settings.retrieval_routing == "auto")
+)
 ~~~
 
 当前 MCPToolManager 是进程内工具治理层，负责参数校验、超时、缓存、熔断、调用指标和检索重排。当前仓库没有实现远程 MCP 网络传输。
@@ -302,18 +308,19 @@ ChatRequest 是面向 HTTP 的 Pydantic 模型。Agent Request 是面向内部�
 ## 7. ChatService.answer
 
 ~~~python
-async def answer(self, req: Request):
-    start = time.perf_counter()
-    async with asyncio.timeout(self.settings.chat_timeout):
-        async with self._locks[
-            hash((req.user_id, req.conv_id)) % len(self._locks)
-        ]:
-            response = await self._turn(req)
+async with asyncio.timeout(self.settings.chat_timeout) as timer:
+    # Up to three serial optional calls share one absolute deadline.
+    # Reserve the last third for the answer, verification and storage.
+    # Waiting for the conversation lock counts against both deadlines.
+    if self.settings.adaptive_retrieval:
+        req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
+    async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
+        response = await self._turn(req)
 ~~~
 
 这里有两个关键设计。
 
-第一是全局对话超时，默认 45 秒，超时后路由层返回 504。
+第一是整轮对话的总超时，默认 45 秒，超时后路由层返回 504。[自适应条件](../core/settings.py#L47)满足时，服务从同一个时钟计算可选步骤的截止时间。意图模型、改写和重排共用前 30 秒。比如前两步已用 24 秒，重排只剩不到 6 秒。不管之前花了多久，总时限都不会重置。
 
 第二是同会话串行化。`ChatService` 预先创建 128 个锁，通过用户和会话 ID 的哈希选择锁。同一实例内，同一会话的读写串行执行，等待锁的时间也计入超时。不同会话可能落在同一个锁上，多进程之间不会共享这些锁。
 
@@ -361,44 +368,64 @@ Agent 只能查询用户提供的工单号，不能直接访问数据库，也�
 
 ## 9. Pipeline.run
 
-Pipeline 先识别意图：
+先看 `adaptive` 和 `until`。[业务管道](../api/service.py#L64) 确认当前工作流和知识库可用后，将前一节算出的截止时间传给意图识别器。
 
 ~~~python
-recognition = await self.orch.recognizer.recognize(
-    req.message,
-    req.history,
+adaptive = (
+    self.adaptive_retrieval
+    and self.shipping_workflow is None
+    and self.tools.routing_ready("knowledge_search")
 )
-req.intent = recognition.intent
-req.urgency = recognition.urgency
+until = req.optional_retrieval_until if adaptive else None
+recognition = await self.orch.recognizer.recognize(
+    req.message, req.history, model_until=until
+)
+req.intent, req.urgency = recognition.intent, recognition.urgency
 req.confidence = recognition.confidence
 req.entities = recognition.entities
 req.provider_failed = recognition.provider_failed
 req.trace.append("intent")
+if until is not None and recognition.budget_expired:
+    req.trace.append("retrieval_budget_intent")
 ~~~
 
-问候、转人工、反馈、紧急请求和工单查询会跳过普通知识检索。普通问题进入工具层：
+问候、转人工、反馈、紧急请求和工单查询会跳过普通知识检索。普通问题先拼接必要的追问或物流上下文，再通过工具管理器查询知识。下面一段位于 `req.shipping_action is None` 分支内。
 
 ~~~python
+options = {}
+if until is not None:
+    options["optional_until"] = until
+if adaptive and req.provider_failed and not recognition.budget_expired:
+    # The same provider serves intent, rewrite and rerank. Keep the
+    # required knowledge lookup and answer, omit optional generation.
+    options["allow_generation"] = False
+    req.trace.append("retrieval_provider_fallback")
+elif adaptive and not previous and self.orch.can_probe_retrieval(req):
+    options["probe_original"] = True
 result = await self.tools.search_with_rewrite(
-    "knowledge_search",
-    query,
-    top_k=3,
+    "knowledge_search", query, top_k=3, **options
 )
+retrieval_failed = not result.success
 req.knowledge = result.data or []
-req.trace.append(
-    "knowledge_search"
-    if result.success
-    else "knowledge_unavailable"
-)
+if result.direct:
+    req.trace.append("retrieval_direct")
+if result.budget_stage:
+    req.trace.append("retrieval_budget_" + result.budget_stage)
+    retrieval_failed = True
+req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
+if result.reranked:
+    req.trace.append("rerank")
 ~~~
 
-最后进入编排器：
+遇到 `retrieval_direct` 时，原查询直接提供了检索候选，后续仍须生成回答和核验证据。遇到 `retrieval_provider_fallback` 时，意图服务已经失败，后续只查原问题并尝试最终回答。可选步骤耗尽时间则会出现 `retrieval_budget_*` 并标记降级。看[第三讲](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md)可以跟踪同一次查库返回的片段如何合并。
+
+后续进入编排器。
 
 ~~~python
 result = await self.orch.run(req)
 ~~~
 
-所以 Pipeline 负责前处理，Orchestrator 负责 Agent 决策。
+`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L123)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L234) 的结果。
 
 ## 10. AgentOrchestrator 数据结构
 
@@ -491,7 +518,7 @@ if (
     )
 ~~~
 
-这个分支不调用普通 Agent，也不依赖知识库。之后 ChatService 会创建工单。
+这个分支不调用普通 Agent，也不依赖知识库。之后 ChatService 通过 [`TicketStore.register`](../tools/tickets.py#L75) 在事务里登记或复用当前会话的活动工单。
 
 ### 11.2 工单查询
 
@@ -575,6 +602,8 @@ if (
 返回人工升级或不可用结果
 ~~~
 
+**面试时把三种结果分开讲。** 如果用户主动转人工或发出最高紧急度请求，业务层登记工单。如果专属 Agent 失败而通用 Agent 成功，仍可返回答案，`degraded=true`。如果所有回答尝试都失败，旧的 `full` 路径可能因 `reason="failed"` 自动建单。自适应启用且未绑定订单工作流时，当前服务会清除这类升级和未获采纳的来源，返回 `answer_unavailable`，并允许用户稍后重试。部分协作成功和模型给出的升级建议还要单独看 `run_parallel` 与 `declined_handoff`。可用 [503 故障测试](../tests/test_retrieval_deadline.py) 比较响应与 SQLite 中的实际行数。
+
 ## 13. BaseAgent、Demo 和 live
 
 GeneralAgent、TechnicalAgent 和 BillingAgent 都继承 BaseAgent。BaseAgent.handle 统一负责调用、空响应检查、延迟统计、异常捕获和升级判断。
@@ -596,7 +625,7 @@ resp = await self._client.messages.create(**params)
 
 ## 14. 受控工单工具
 
-live 模式下，模型只能看到一个只读的 ticket_status 工具。工具调用需要验证名称、参数集合、工单号格式和工单号是否出现在用户原始消息中。
+Live 模式下，提供唯一且完整的工单号、问题属于工单查询时，模型会获得只读的 ticket_status 工具。工具调用需要验证名称、参数集合、工单号格式和工单号是否出现在用户原始消息中。
 
 这可以防止模型编造工单号、访问其他用户工单或传入未授权参数。
 
@@ -629,7 +658,7 @@ return base_score * max(
 2. 生成 request_id
 3. ChatRequest 校验通过
 4. 读取会话记忆
-5. 识别技术意图
+5. 得到一个主意图，可能为 technical 或 billing
 6. 检索知识库
 7. 发现技术和账单两个领域
 8. 并行调用 TechnicalAgent 和 BillingAgent
@@ -648,11 +677,13 @@ return base_score * max(
 3. 不访问知识库
 4. 识别为 escalation 或 critical
 5. Orchestrator 直接返回 escalated=True
-6. ChatService 创建工单
+6. ChatService 登记或复用活动工单
 7. 返回工单号并写入记忆
 ~~~
 
 ## 17. 测试证据
+
+建议用同一组问题查看 [Live 控制记录](evidence/routing/controls.json)。用户明确转人工时两组都直接建单，不发送模型请求。用户第一次问退款审核时，可以直取。紧接着追问“那审核通过后呢？”时要从历史补全主题，再走完整检索。两组都由 `evidence_supported` 标记通过引用核验，追问的 `sources` 包含《退款政策》。
 
 tests/test_orchestrator.py 验证专属 Agent 失败后会降级到 GeneralAgent，也验证技术和账单复合问题会并行执行。
 

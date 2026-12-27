@@ -14,6 +14,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
 - 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
 - 混合检索支持 FTS5 + Chroma、可回退的 RRF、基于查询置信度的融合和公开数据集评测，详见 [RAG 优化报告](docs/RAG_HYBRID_OPTIMIZATION.md)
+- 在默认 45 秒时限和六篇内置资料上，完整检索和自适应检索均通过 48/48 道固定客服题，Live 模型请求 176 → 109，减少 38.07%。另 24 道问法复测均通过，调用 85 → 58。详见[检索路由报告](docs/RAG_ROUTING.md)、[45 秒逐题记录](docs/RAG_ROUTING_RELEASE.md)与[早期 120 秒实验](docs/RAG_ROUTING_CASES.md)
 - Live 单 Agent 文档问答会核对模型引用的原文。24 道资料不足题中，仍附无关来源的题数从 24 降到 1，修复赔偿条款的处理后同题复测为 0。公开集结果、成本和限制见[证据充分性报告](docs/RAG_EVIDENCE_SUFFICIENCY.md)
 - 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
 - [逐模块验收记录](docs/MODULE_OPTIMIZATION_PROGRESS.md)列出每一阶段的基线、通过条件和回退方式
@@ -30,7 +31,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 1. FastAPI 生成追踪编号并校验请求
 2. 获取会话锁，按优先规则判断是否为回答读取上下文
 3. 识别主意图与紧急度，决定是否检索知识库
-4. 调用知识检索，合并向量与 SQLite FTS5 关键词结果
+4. 选择原查询或完整检索路径，合并向量与 SQLite FTS5 关键词结果
 5. 路由到通用、技术或账单 Agent
 6. 如需升级先登记或复用活动工单，再写回包含最终回复的本轮问答
 7. 通过 Prometheus 和监控摘要记录状态
@@ -72,6 +73,17 @@ py -3.11 -m venv .venv-win
 应用默认 `ECHOMIND_EVIDENCE_POLICY=verified`。完成核验时，`sources` 只包含提供引文的候选，`knowledge_used` 表示是否有可展示来源。资料不足时两者分别为空列表和 false，`trace` 记录 `evidence_insufficient`。引文或结构不合法时额外标记降级。多 Agent 协作、订单动作、带专门处理建议的物流路径和 demo 保留原有行为。设为 `legacy` 并重启可回退至展示全部候选。
 
 [Live 意图对照报告](docs/INTENT_LIVE_BENCHMARK.md)汇总 1,022 条同题预测。运行 `python -m scripts.verify_live_intent` 可离线复核。另见[历史自适应实验](docs/INTENT_ADAPTIVE_OPTIMIZATION.md)和[历史动态标签实验](docs/INTENT_DYNAMIC_EVALUATION.md)，用 `python -m scripts.verify_intent_evidence` 复核历史结果。
+
+### 检索路径与回退
+
+默认 `ECHOMIND_RETRIEVAL_ROUTING=auto` 配合 Live OpenAI、Retrieval 意图识别、置信度融合和引用核验。在已校准的六篇文档上，满足条件的首次问答可跳过改写和重排。直取仍要生成回答、检查引用。导入新知识块后停止自动直取和共享时间预算，回答全部失败时阻止自动建单的保护仍然生效。显式转人工继续按权限处理。
+
+设为 `full` 并重启可恢复旧版完整检索和失败升级逻辑。`adaptive` 用于显式实验，会放宽语料等限制。更换语料后应先重做同题对照。下面两条命令离线核对固定存档、回放单题，不会发模型请求。
+
+~~~powershell
+python -m scripts.check_route_release
+python -m scripts.report_routing --folder docs/evidence/routing/release --case refund-01
+~~~
 
 ## Docker Compose
 

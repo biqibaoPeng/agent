@@ -179,12 +179,15 @@ async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
         assert KEY not in json.dumps(live)
 
 
+@pytest.mark.parametrize("routing", ["full", "auto"])
 async def test_factory_isolation_fallback_and_close(
-    tmp_path, monkeypatch, local_embeddings, caplog
+    tmp_path, monkeypatch, local_embeddings, caplog, routing
 ):
     with gateway() as stub:
         configure(monkeypatch, stub.url + "/")
+        monkeypatch.setenv("ECHOMIND_RETRIEVAL_ROUTING", routing)
         config = settings_for_run(tmp_path, True)
+        assert config.retrieval_routing == routing
         async with session(config) as (http, rt):
             client = rt.config["client"]
             assert isinstance(client, OpenAIResponsesClient)
@@ -215,7 +218,16 @@ async def test_factory_isolation_fallback_and_close(
             assert not fallback["ticket_id"] and "open" in fallback["response"]
             stub.fail = True
             failed = await ask("owner", "查一下物流")
-            assert failed["degraded"] and failed["ticket_id"]
+            assert failed["degraded"] and not failed["agents"]
+            with rt.tickets.connection() as db:
+                total = db.execute("SELECT count(*) FROM ticket").fetchone()[0]
+            if routing == "full":
+                assert failed["ticket_id"] and failed["escalated"] and total == 3
+                assert rt.tickets.get(failed["ticket_id"], "owner")["reason"] == "failed"
+            else:
+                assert not failed["ticket_id"] and not failed["escalated"] and total == 2
+                assert "answer_unavailable" in failed["trace"]
+                assert "create_ticket" not in failed["trace"] and not failed["sources"]
             assert "private upstream details" not in str(failed) + caplog.text
             assert KEY not in caplog.text
         assert client._http.is_closed

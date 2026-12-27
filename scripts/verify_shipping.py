@@ -27,6 +27,7 @@ from dotenv import dotenv_values
 from core.llm_utils import extract_text_content
 from core.openai_responses import OpenAIResponsesClient, ResponsesError
 from core.settings import ROOT, Settings
+from evaluation.tau_shipping_benchmark import experiment_digest
 
 DATASET = ROOT / "evaluation" / "datasets" / "shipping.json"
 TASKSETLY = ("https://tasksetly.com/v1", "gpt-6.1-sol")
@@ -78,6 +79,9 @@ def settings_for_run(folder: Path, live: bool, prompt_key=None) -> Settings:
         chat_timeout=120,
         evidence_policy=os.getenv(
             "ECHOMIND_EVIDENCE_POLICY", Settings.model_fields["evidence_policy"].default
+        ),
+        retrieval_routing=os.getenv(
+            "ECHOMIND_RETRIEVAL_ROUTING", Settings.model_fields["retrieval_routing"].default
         ),
         **provider,
     )
@@ -159,6 +163,7 @@ def isolation_changes(before, after):
 
 
 async def journey(http, settings, provider, record=no_events):
+    code = experiment_digest()
     dataset = json.loads(DATASET.read_text(encoding="utf-8"))
     live = settings.mode == "live"
     admin = {"Authorization": "Bearer " + settings.admin_key}
@@ -310,9 +315,13 @@ async def journey(http, settings, provider, record=no_events):
     )
     if live:
         check(provider.requests == provider.completed and provider.completed > 1, "provider error")
+    check(code == experiment_digest(), "application changed during evaluation")
     return {
+        "code": code,
+        "chat_timeout": settings.chat_timeout,
         "mode": settings.mode,
         "evidence_policy": settings.evidence_policy if live else "demo",
+        "retrieval_routing": settings.retrieval_routing if live else "demo",
         "model_requests": provider.requests if live else 0,
         "model_completed": provider.completed if live else 0,
         "usage": provider.usage if live else None,

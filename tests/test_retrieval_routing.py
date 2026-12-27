@@ -80,6 +80,39 @@ def test_first_control_archive_keeps_failed_steps():
         assert results[arm]["writes"] == 1
 
 
+def test_first_leg_can_be_recovered_only_by_the_matching_trial(tmp_path):
+    from hashlib import sha256
+
+    identity = {"signature": "ab", "id": "example", "first": "adaptive", "abstain": False}
+    item = {"review": "hello", "answer_sha256": sha256(b"hello").hexdigest()}
+    path = tmp_path / "pending.json"
+    assert study.pending_reply(path, identity, "adaptive") is None
+    path.write_text(json.dumps({**identity, "adaptive": item}), encoding="utf8")
+    assert study.pending_reply(path, identity, "adaptive") == item
+    for change in ({"signature": "changed"}, {"id": "other"}, {"first": "full"}):
+        with pytest.raises(ValueError, match="Mismatched"):
+            study.pending_reply(path, {**identity, **change}, "adaptive")
+    item["review"] = "changed"
+    path.write_text(json.dumps({**identity, "adaptive": item}), encoding="utf8")
+    with pytest.raises(ValueError, match="digest"):
+        study.pending_reply(path, identity, "adaptive")
+
+
+def test_service_trial_distinct_from_original_120s():
+    old = Settings(chat_timeout=120)
+    service, options = study.trial_options(old, True)
+    assert study.trial_identity(options) == ("auto", 45)
+    assert old.chat_timeout == 120 and service.chat_timeout == 45
+    assert study.trial_identity({}) == study.trial_identity(study.trial_options(old, False)[1])
+    for wrong in (
+        {"candidate": "auto"},
+        {"timeout_s": 45},
+        {"candidate": "auto", "timeout_s": 120},
+    ):
+        with pytest.raises(ValueError):
+            study.trial_identity(wrong)
+
+
 @pytest.mark.parametrize(
     ("question", "hits"),
     [
@@ -273,7 +306,9 @@ async def test_active_shipping_workflow_always_uses_existing_path():
     orch.run = AsyncMock(return_value=SimpleNamespace(degraded=False, escalated=False))
     tools = Mock()
     tools.search_with_rewrite = AsyncMock(
-        return_value=SimpleNamespace(success=True, data=[], direct=False, reranked=False)
+        return_value=SimpleNamespace(
+            success=True, data=[], direct=False, reranked=False, budget_stage=None
+        )
     )
     workflow = Mock()
     workflow.bind.return_value = None
@@ -301,7 +336,10 @@ def test_frozen_splits_and_resume_identity(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_controls_are_isolated_and_detect_an_unauthorized_read(local_embeddings, monkeypatch):
+@pytest.mark.parametrize("service_defaults", [False, True])
+async def test_controls_are_isolated_and_detect_an_unauthorized_read(
+    local_embeddings, monkeypatch, service_defaults
+):
     with gateway() as server:
         # The shared stub ignores conversation history. For this protocol test,
         # require the preceding refund turn to be present before resolving the topic.
@@ -317,7 +355,55 @@ async def test_controls_are_isolated_and_detect_an_unauthorized_read(local_embed
         monkeypatch.setenv("ECHOMIND_OPENAI_BASE_URL", server.url)
         monkeypatch.setenv("ECHOMIND_OPENAI_MODEL", "synthetic")
         monkeypatch.setenv("ECHOMIND_OPENAI_API_KEY", "synthetic")
-        archive = await controls.measure()
+        archive = await controls.measure(service_defaults=service_defaults)
+    assert study.trial_identity(archive) == (
+        ("auto", 45) if service_defaults else ("adaptive", 120)
+    )
     assert controls.validate(archive)["failures"] == []
     archive["results"]["handoff"]["adaptive"]["access"]["other"] = 200
     assert controls.validate(archive)["failures"] == [["adaptive", "handoff"]]
+
+
+@pytest.mark.asyncio
+async def test_interrupted_pair_reuses_first_reply_without_new_model_call(tmp_path, monkeypatch):
+    # Use one synthetic pair to exercise restart and both signatures, without a provider.
+    case = {"id": "q0", "question": QUESTION, "abstain": False}
+    monkeypatch.setattr(study, "cases_for", lambda suite: [case])
+    monkeypatch.setattr(
+        study, "settings_for_trial", lambda *args, **kwargs: Settings(chat_timeout=120)
+    )
+    called = []
+
+    async def endpoints(*args, candidate):
+        assert candidate in {"auto", "adaptive"}
+
+    async def reply(services, arm, index, question):
+        from hashlib import sha256
+
+        called.append(arm)
+        if len(called) == 2:
+            raise RuntimeError("interrupted")
+        return {
+            "review": "synthetic",
+            "answer_sha256": sha256(b"synthetic").hexdigest(),
+            "usage": {"requests": 2, "completed": 2},
+            "failures": {},
+        }
+
+    monkeypatch.setattr(study, "endpoints", endpoints)
+    monkeypatch.setattr(study, "one", reply)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        await study.run("faq", tmp_path, service_defaults=True)
+    pending = tmp_path / "faq.pending.json"
+    assert pending.exists() and not (tmp_path / "faq.jsonl").exists()
+    with pytest.raises(ValueError, match="Mismatched"):
+        await study.run("faq", tmp_path, service_defaults=False)
+    saved = pending.read_bytes()
+    await study.run("faq", tmp_path, service_defaults=True)
+    assert not pending.exists()
+    archive = json.loads((tmp_path / "faq.json").read_bytes())
+    assert study.trial_identity(archive) == ("auto", 45)
+    assert "review" not in archive["rows"][0]["full"]
+    pending.write_bytes(saved)  # journal flushed, but process died just before unlink
+    await study.run("faq", tmp_path, service_defaults=True)
+    assert not pending.exists() and called == ["full", "adaptive", "adaptive"]
