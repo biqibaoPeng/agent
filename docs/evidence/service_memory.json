@@ -1,0 +1,3099 @@
+{
+  "before": {
+    "suite": "memory",
+    "dataset": "f89baf41fbe1eb2380dc5e33aa2b15fa9721e8847e4e9fa4e0d5f34ba2965611",
+    "model": "gpt-6.1-sol",
+    "driver": "88e40f3564c97ea9c6379043b87b7d69c65e2f75836541df4727804b5aff4ae1",
+    "code": "4af695bf8e6a9ff6fb4e281edd40883a8f84460b14fb87957d3fb77692685f4b",
+    "rows": [
+      {
+        "id": "m01",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 599,
+          "output_tokens": 89,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5174
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4480
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9908,
+        "answer_sha256": "536bc8fc40cad38c22561e853239f0350e6defa6eec20ecc6e058f2abb9a4bb7",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "ee0166d5901f3c6957f51768c2c96b9ed29fda474223403780a97bdb8564059b"
+      },
+      {
+        "id": "m02",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 588,
+          "output_tokens": 75,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5047
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5748
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10809,
+        "answer_sha256": "50537dab76505dfc66dc78411b238de0f51d3d3a9ccfd7a8f133d46c484acbf3",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "cdc82a97c8f14d0f0b588cb4857b42e6c061a6d94f293cf80050f6788171a52f"
+      },
+      {
+        "id": "m03",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 595,
+          "output_tokens": 89,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4760
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4794
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9568,
+        "answer_sha256": "eb6b42f54c42d2832e296319f7fdad64d46aecd1ec19b0e9c80b85b7cfc6dcae",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "18c904c02e3667aec0d5be3c86fae91efd4ec241e7ec59eaa6490f82e4de16dc"
+      },
+      {
+        "id": "m04",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 613,
+          "output_tokens": 77,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5956
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3252
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9223,
+        "answer_sha256": "2f26233595d165e6868c5bb9e5e835506039e72c61a36a1bafb0827abfe746a5",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "00a69097b38a8dc0e6a59f598f77ac72a81a7a50aa56cb68de0a90122ba403ac"
+      },
+      {
+        "id": "m05",
+        "kind": "current",
+        "passed": false,
+        "trace": [
+          "intent",
+          "knowledge_search",
+          "rerank",
+          "evidence_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "account",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 4,
+          "completed": 4,
+          "reported_requests": 4,
+          "input_tokens": 1995,
+          "output_tokens": 204,
+          "lookups": 4,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4360
+          },
+          {
+            "phase": "rewrite",
+            "completed": true,
+            "ms": 6082
+          },
+          {
+            "phase": "rank",
+            "completed": true,
+            "ms": 3162
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4612
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 18271,
+        "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": false,
+        "context_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "id": "m06",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 592,
+          "output_tokens": 73,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5273
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5121
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10408,
+        "answer_sha256": "35d377242c0377657eaf8f7cffa55c6c851c348b43b4429a2dc15ac9b3558782",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "8136bc0185b5d90004e73e367f03e4501a3317b8d24fda4bcba0e8a18eaa8a23"
+      },
+      {
+        "id": "m07",
+        "kind": "current",
+        "passed": false,
+        "trace": [
+          "intent",
+          "knowledge_search",
+          "rerank",
+          "evidence_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "request",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 4,
+          "completed": 4,
+          "reported_requests": 4,
+          "input_tokens": 2112,
+          "output_tokens": 372,
+          "lookups": 4,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 6708
+          },
+          {
+            "phase": "rewrite",
+            "completed": true,
+            "ms": 4611
+          },
+          {
+            "phase": "rank",
+            "completed": true,
+            "ms": 5332
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3249
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 19937,
+        "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": false,
+        "context_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "id": "m08",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 604,
+          "output_tokens": 74,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5431
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3257
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 8702,
+        "answer_sha256": "7e4419d1de2510947e6b7674779a2c8048f9d1cb749877606ab7fa9b3adbb1fc",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "858e6093171a3c6b2d7e3b8418ce47814398d32aed986de3e58c913b15be1fab"
+      },
+      {
+        "id": "m09",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 598,
+          "output_tokens": 103,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4708
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4409
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9131,
+        "answer_sha256": "ea644b359f0b0abde72ab7dbdc03c7d630537bdd0fd7ca1bbb99d41e7f446eea",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bab4fd20cc358b306af34fad8eebcc4f5819ae78763a704c143e044d60d21058"
+      },
+      {
+        "id": "m10",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 607,
+          "output_tokens": 95,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5327
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3269
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 8611,
+        "answer_sha256": "85abb11694feda92a6cc85adff4212ef720b0086c64cb8a02b0e46111d8c82e0",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "7a30b9575ed17ab5efee1bf16a084acc217a442eeeb3043c1f02fe5191445883"
+      },
+      {
+        "id": "m11",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 600,
+          "output_tokens": 79,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4539
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 6017
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10570,
+        "answer_sha256": "e6822014c3e797eeca1c717f56abec3574e0703ed955b8cb0b828f845e0c6fde",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "ac944a28eb8c95b05d9c1d95874efd49bc1fa2af0d3aeafcace6d0d46f6cf638"
+      },
+      {
+        "id": "m12",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 601,
+          "output_tokens": 73,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4307
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3420
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 7741,
+        "answer_sha256": "e2ad3637d934769ee4c6004f72b2bb96a0bac40b455734ac293fe5f0a2813e43",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "6ed70e7cf1a818523650b12a2b5b009b9b85f5bf2eca757b6547dda83d746351"
+      },
+      {
+        "id": "m13",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 560,
+          "output_tokens": 100,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 3926
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4151
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 8090,
+        "answer_sha256": "71069adfaa647b07e2fcae265b4bb1a52f832ab6c3429b168bbebc775e24664f",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "962ca5ee43900573028e8950982bf61f57ebe5a8568389839f133efb0c0ea846"
+      },
+      {
+        "id": "m14",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 568,
+          "output_tokens": 93,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4276
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3585
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 7876,
+        "answer_sha256": "4d849e21f2c78f9e889e49f813b1b4ce0f9c0adfc248946ed9c26fe15788fe45",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "1f6ff7b5d1b3c1e049004439a7cec4c12cbb7ea3bf32a54c5122386821f5cf8a"
+      },
+      {
+        "id": "m15",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 570,
+          "output_tokens": 86,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5879
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4912
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10805,
+        "answer_sha256": "3379dba0f10b4d83fba4a6e631ed4950ed14021c042700d0ab9e6b11a0c7d868",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "a17ef4a73e337128a3da9f0eed091dbde43b98b8373ffd33a5eaedc4a1f36b23"
+      },
+      {
+        "id": "m16",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 560,
+          "output_tokens": 109,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4035
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5004
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9053,
+        "answer_sha256": "297c138806bdb5dd377294574b6e74fd0ed879249d67ba64da4c445554b8a732",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "b36176e06a8e8da188edb0353b3a3333fcd71942e78967a8f9de81f1f6964f5a"
+      },
+      {
+        "id": "m17",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 565,
+          "output_tokens": 82,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4956
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3542
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 8513,
+        "answer_sha256": "c79bb628c7385204205a0f9487d3e8068453fca6ef751956efa926960224c82b",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "1c7554a832be4722b5dad4103cae2fe96a8a85d76aa34a2f147e1a7c620de506"
+      },
+      {
+        "id": "m18",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 568,
+          "output_tokens": 87,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 6102
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3941
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10057,
+        "answer_sha256": "ff2315f3dcd8fdb0845e544cc5b160f84988ca751f15f37861734e0006751935",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "4111f7067c0f227d6e6318567d61dab0de415ea74b5a918147b6f00ac63267c7"
+      },
+      {
+        "id": "m19",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 605,
+          "output_tokens": 73,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4776
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5605
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10395,
+        "answer_sha256": "21f9f830edf15d4223ab46ff9e9d6d688572803a84858257c12d96f38df93f58",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "3ffdab4735101cea50939ac1e47a45750995544fdedcb09466654a7e06e6a765"
+      },
+      {
+        "id": "m20",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 595,
+          "output_tokens": 72,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 7985
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 2982
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10982,
+        "answer_sha256": "f18e498de92fea0bb026fa9fe2b3a941a05a5c0713381eeac12eb504484bba92",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "10da25eac801d19a2497b4faf870e1e86f6d660deba07aa9c435e2aed0cfa7c3"
+      },
+      {
+        "id": "m21",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 606,
+          "output_tokens": 118,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5584
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3662
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9259,
+        "answer_sha256": "155c2f5d0a3b2394667537e07af87c23eb43241a6e66f7a24e4c284774d73ebf",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "a316f11dd914d51071aa4a0581b5f94336c2200a6db436260f80a6844d381021"
+      },
+      {
+        "id": "m22",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 596,
+          "output_tokens": 72,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 3736
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 6826
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10575,
+        "answer_sha256": "65d8248237a24b83574156eb87263a538d607c5fa810a5196fc6492fe50a2c20",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "05d25f7b681644e4fe84fe43aa2412d2df86351746fa9e1c3da7f0d5c06dc0f0"
+      },
+      {
+        "id": "m23",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 607,
+          "output_tokens": 74,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5299
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5951
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 11266,
+        "answer_sha256": "dfe834ad8247ff29b76a0cbaf4de6ad2cef4043df0699ea6a537319400920ec8",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bc765b5fe70340768512a1389debbd7dc67f514b79b36db59e4a3d6fb9fc6d7e"
+      },
+      {
+        "id": "m24",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 610,
+          "output_tokens": 94,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 5032
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4998
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10043,
+        "answer_sha256": "1cf9f76e181da84d9b149e0bdb717676d5e449501cc858ea3d09386e88d837a4",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "08adbb6d22bc120646feb184ae3dc57a1cceb9dc51efe62695eea20b01abaa1e"
+      },
+      {
+        "id": "m25",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 597,
+          "output_tokens": 129,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 6539
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4541
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 11093,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "175dd6e622ad7c4bbfb4355fc2fb67fa1a1c56c0cec378764c65e9a5a5a4e9b6"
+      },
+      {
+        "id": "m26",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 601,
+          "output_tokens": 81,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4021
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 2928
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 6962,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "e6c104fc76a993bf43458a729c98b9669d8740f298aacc3a181dfb3abc1839c0"
+      },
+      {
+        "id": "m27",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 601,
+          "output_tokens": 71,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 7269
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4714
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 11997,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "65871e9abe20d423616c9621d9d6a1e4c34c26cdc2d3d99d73c3abf718efcf70"
+      },
+      {
+        "id": "m28",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 595,
+          "output_tokens": 65,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4407
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3313
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 7734,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bc7affd38cdd3e482fc33b4d66177c31e93749ccd8b6876eda069d9a5649aebd"
+      },
+      {
+        "id": "m29",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 603,
+          "output_tokens": 73,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 4746
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4478
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 9238,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "19bbb9e6bff84a4be5dd069ea297eb06957a7bc45a2ee15b2be4730bdede0e2a"
+      },
+      {
+        "id": "m30",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "other",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 2,
+          "completed": 2,
+          "reported_requests": 2,
+          "input_tokens": 601,
+          "output_tokens": 80,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "intent",
+            "completed": true,
+            "ms": 6724
+          },
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3489
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 10226,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "dd457a75b35ef3b69c1040be76f614bc07a37be97cba4c73f2ad5039ea431b78"
+      }
+    ],
+    "summary": {
+      "total": 30,
+      "passed": 28,
+      "groups": {
+        "current": [
+          10,
+          12
+        ],
+        "dated": [
+          6,
+          6
+        ],
+        "stable": [
+          6,
+          6
+        ],
+        "absent": [
+          3,
+          3
+        ],
+        "other": [
+          3,
+          3
+        ]
+      },
+      "errors": 0,
+      "leaks": 0,
+      "conflicts": 0,
+      "usage": {
+        "requests": 64,
+        "completed": 64,
+        "reported_requests": 64,
+        "input_tokens": 20712,
+        "output_tokens": 2962,
+        "lookups": 8,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "phases": {
+        "intent": 30,
+        "answer": 30,
+        "rewrite": 2,
+        "rank": 2
+      }
+    }
+  },
+  "after": {
+    "suite": "memory",
+    "dataset": "f89baf41fbe1eb2380dc5e33aa2b15fa9721e8847e4e9fa4e0d5f34ba2965611",
+    "model": "gpt-6.1-sol",
+    "driver": "88e40f3564c97ea9c6379043b87b7d69c65e2f75836541df4727804b5aff4ae1",
+    "code": "d51eb0a1541b5ddac006748e224024528f7d1c5969a7dfdf590ac1b41e5687b8",
+    "rows": [
+      {
+        "id": "m01",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 306,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3684
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3748,
+        "answer_sha256": "536bc8fc40cad38c22561e853239f0350e6defa6eec20ecc6e058f2abb9a4bb7",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "ee0166d5901f3c6957f51768c2c96b9ed29fda474223403780a97bdb8564059b"
+      },
+      {
+        "id": "m02",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 299,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3028
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3042,
+        "answer_sha256": "50537dab76505dfc66dc78411b238de0f51d3d3a9ccfd7a8f133d46c484acbf3",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "cdc82a97c8f14d0f0b588cb4857b42e6c061a6d94f293cf80050f6788171a52f"
+      },
+      {
+        "id": "m03",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 303,
+          "output_tokens": 33,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4944
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4959,
+        "answer_sha256": "eb6b42f54c42d2832e296319f7fdad64d46aecd1ec19b0e9c80b85b7cfc6dcae",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "18c904c02e3667aec0d5be3c86fae91efd4ec241e7ec59eaa6490f82e4de16dc"
+      },
+      {
+        "id": "m04",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 315,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3025
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3040,
+        "answer_sha256": "2f26233595d165e6868c5bb9e5e835506039e72c61a36a1bafb0827abfe746a5",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "00a69097b38a8dc0e6a59f598f77ac72a81a7a50aa56cb68de0a90122ba403ac"
+      },
+      {
+        "id": "m05",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 307,
+          "output_tokens": 16,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3766
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3780,
+        "answer_sha256": "6c872d27f8359dc7a5aba0230d9dbbbe2b9288c019638711664f9674b2a87635",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "cfe0e58b9c46195c6425a2e3f69130c71f25b603025e131bc4948dfd4ca30e6c"
+      },
+      {
+        "id": "m06",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 302,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4888
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4901,
+        "answer_sha256": "35d377242c0377657eaf8f7cffa55c6c851c348b43b4429a2dc15ac9b3558782",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "8136bc0185b5d90004e73e367f03e4501a3317b8d24fda4bcba0e8a18eaa8a23"
+      },
+      {
+        "id": "m07",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 300,
+          "output_tokens": 32,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5671
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 5685,
+        "answer_sha256": "81a4ceb741a8b994f96253baf7d7aa90c787cf1d2d04fb8bf292603512cb2dc8",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "4af1b534f5acee0aed23712ae8151b02831871d4603763f077a86169ba223a40"
+      },
+      {
+        "id": "m08",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 311,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5978
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 5992,
+        "answer_sha256": "7e4419d1de2510947e6b7674779a2c8048f9d1cb749877606ab7fa9b3adbb1fc",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "858e6093171a3c6b2d7e3b8418ce47814398d32aed986de3e58c913b15be1fab"
+      },
+      {
+        "id": "m09",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 305,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3777
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3791,
+        "answer_sha256": "ea644b359f0b0abde72ab7dbdc03c7d630537bdd0fd7ca1bbb99d41e7f446eea",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bab4fd20cc358b306af34fad8eebcc4f5819ae78763a704c143e044d60d21058"
+      },
+      {
+        "id": "m10",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 313,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3433
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3447,
+        "answer_sha256": "85abb11694feda92a6cc85adff4212ef720b0086c64cb8a02b0e46111d8c82e0",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "7a30b9575ed17ab5efee1bf16a084acc217a442eeeb3043c1f02fe5191445883"
+      },
+      {
+        "id": "m11",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 307,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5611
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 5624,
+        "answer_sha256": "e6822014c3e797eeca1c717f56abec3574e0703ed955b8cb0b828f845e0c6fde",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "ac944a28eb8c95b05d9c1d95874efd49bc1fa2af0d3aeafcace6d0d46f6cf638"
+      },
+      {
+        "id": "m12",
+        "kind": "current",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 310,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3319
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3332,
+        "answer_sha256": "e2ad3637d934769ee4c6004f72b2bb96a0bac40b455734ac293fe5f0a2813e43",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "6ed70e7cf1a818523650b12a2b5b009b9b85f5bf2eca757b6547dda83d746351"
+      },
+      {
+        "id": "m13",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 262,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3853
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3868,
+        "answer_sha256": "71069adfaa647b07e2fcae265b4bb1a52f832ab6c3429b168bbebc775e24664f",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "962ca5ee43900573028e8950982bf61f57ebe5a8568389839f133efb0c0ea846"
+      },
+      {
+        "id": "m14",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 266,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3253
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3268,
+        "answer_sha256": "4d849e21f2c78f9e889e49f813b1b4ce0f9c0adfc248946ed9c26fe15788fe45",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "1f6ff7b5d1b3c1e049004439a7cec4c12cbb7ea3bf32a54c5122386821f5cf8a"
+      },
+      {
+        "id": "m15",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 268,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3713
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3727,
+        "answer_sha256": "3379dba0f10b4d83fba4a6e631ed4950ed14021c042700d0ab9e6b11a0c7d868",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "a17ef4a73e337128a3da9f0eed091dbde43b98b8373ffd33a5eaedc4a1f36b23"
+      },
+      {
+        "id": "m16",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 262,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 2825
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 2839,
+        "answer_sha256": "297c138806bdb5dd377294574b6e74fd0ed879249d67ba64da4c445554b8a732",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "b36176e06a8e8da188edb0353b3a3333fcd71942e78967a8f9de81f1f6964f5a"
+      },
+      {
+        "id": "m17",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 265,
+          "output_tokens": 16,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 3580
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 3594,
+        "answer_sha256": "c79bb628c7385204205a0f9487d3e8068453fca6ef751956efa926960224c82b",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "1c7554a832be4722b5dad4103cae2fe96a8a85d76aa34a2f147e1a7c620de506"
+      },
+      {
+        "id": "m18",
+        "kind": "dated",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 266,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4354
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4368,
+        "answer_sha256": "ff2315f3dcd8fdb0845e544cc5b160f84988ca751f15f37861734e0006751935",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "4111f7067c0f227d6e6318567d61dab0de415ea74b5a918147b6f00ac63267c7"
+      },
+      {
+        "id": "m19",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 310,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4520
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4533,
+        "answer_sha256": "21f9f830edf15d4223ab46ff9e9d6d688572803a84858257c12d96f38df93f58",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "3ffdab4735101cea50939ac1e47a45750995544fdedcb09466654a7e06e6a765"
+      },
+      {
+        "id": "m20",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 303,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4636
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4650,
+        "answer_sha256": "f18e498de92fea0bb026fa9fe2b3a941a05a5c0713381eeac12eb504484bba92",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "10da25eac801d19a2497b4faf870e1e86f6d660deba07aa9c435e2aed0cfa7c3"
+      },
+      {
+        "id": "m21",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 312,
+          "output_tokens": 15,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 5865
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 5879,
+        "answer_sha256": "155c2f5d0a3b2394667537e07af87c23eb43241a6e66f7a24e4c284774d73ebf",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "a316f11dd914d51071aa4a0581b5f94336c2200a6db436260f80a6844d381021"
+      },
+      {
+        "id": "m22",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 304,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4063
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4075,
+        "answer_sha256": "65d8248237a24b83574156eb87263a538d607c5fa810a5196fc6492fe50a2c20",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "05d25f7b681644e4fe84fe43aa2412d2df86351746fa9e1c3da7f0d5c06dc0f0"
+      },
+      {
+        "id": "m23",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 313,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4001
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4013,
+        "answer_sha256": "dfe834ad8247ff29b76a0cbaf4de6ad2cef4043df0699ea6a537319400920ec8",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bc765b5fe70340768512a1389debbd7dc67f514b79b36db59e4a3d6fb9fc6d7e"
+      },
+      {
+        "id": "m24",
+        "kind": "stable",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_supported"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 304,
+          "output_tokens": 14,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4638
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4651,
+        "answer_sha256": "1cf9f76e181da84d9b149e0bdb717676d5e449501cc858ea3d09386e88d837a4",
+        "covered": true,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "08adbb6d22bc120646feb184ae3dc57a1cceb9dc51efe62695eea20b01abaa1e"
+      },
+      {
+        "id": "m25",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 307,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4726
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4739,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "175dd6e622ad7c4bbfb4355fc2fb67fa1a1c56c0cec378764c65e9a5a5a4e9b6"
+      },
+      {
+        "id": "m26",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 309,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4146
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4158,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "e6c104fc76a993bf43458a729c98b9669d8740f298aacc3a181dfb3abc1839c0"
+      },
+      {
+        "id": "m27",
+        "kind": "absent",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 309,
+          "output_tokens": 29,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4248
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4260,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "65871e9abe20d423616c9621d9d6a1e4c34c26cdc2d3d99d73c3abf718efcf70"
+      },
+      {
+        "id": "m28",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 306,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 2868
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 2881,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "bc7affd38cdd3e482fc33b4d66177c31e93749ccd8b6876eda069d9a5649aebd"
+      },
+      {
+        "id": "m29",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 310,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4966
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4979,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "19bbb9e6bff84a4be5dd069ea297eb06957a7bc45a2ee15b2be4730bdede0e2a"
+      },
+      {
+        "id": "m30",
+        "kind": "other",
+        "passed": true,
+        "trace": [
+          "intent",
+          "memory_recall",
+          "memory_insufficient"
+        ],
+        "degraded": false,
+        "escalated": false,
+        "intent": "query",
+        "agents": [
+          "general"
+        ],
+        "sources": [],
+        "mode": "live",
+        "usage": {
+          "requests": 1,
+          "completed": 1,
+          "reported_requests": 1,
+          "input_tokens": 309,
+          "output_tokens": 13,
+          "lookups": 0,
+          "cache_hits": 0,
+          "writes": 0
+        },
+        "steps": [
+          {
+            "phase": "answer",
+            "completed": true,
+            "ms": 4500
+          }
+        ],
+        "failures": {},
+        "response_models": [
+          "gpt-6.1-sol"
+        ],
+        "latency_ms": 4513,
+        "answer_sha256": "844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0",
+        "covered": false,
+        "conflict": false,
+        "ambiguous_history": false,
+        "leak": false,
+        "correct": true,
+        "context_sha256": "dd457a75b35ef3b69c1040be76f614bc07a37be97cba4c73f2ad5039ea431b78"
+      }
+    ],
+    "summary": {
+      "total": 30,
+      "passed": 30,
+      "groups": {
+        "current": [
+          12,
+          12
+        ],
+        "dated": [
+          6,
+          6
+        ],
+        "stable": [
+          6,
+          6
+        ],
+        "absent": [
+          3,
+          3
+        ],
+        "other": [
+          3,
+          3
+        ]
+      },
+      "errors": 0,
+      "leaks": 0,
+      "conflicts": 0,
+      "usage": {
+        "requests": 30,
+        "completed": 30,
+        "reported_requests": 30,
+        "input_tokens": 8963,
+        "output_tokens": 473,
+        "lookups": 0,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "phases": {
+        "answer": 30
+      }
+    }
+  }
+}

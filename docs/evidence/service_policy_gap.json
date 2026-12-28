@@ -1,0 +1,1823 @@
+{
+  "suite": "policy",
+  "dataset": "a1453f79eb8a995c66201cee582086b48e007f56e05cc510be30bc936cb3a6a1",
+  "model": "gpt-6.1-sol",
+  "driver": "88e40f3564c97ea9c6379043b87b7d69c65e2f75836541df4727804b5aff4ae1",
+  "code": "04a6a52e19c6db3d358153a35388a3fb3f37e843d00ad2cf46cc753b70866734",
+  "rows": [
+    {
+      "id": "boundary-36",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 270,
+        "output_tokens": 57,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2827
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3154,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-37",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "request",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 379,
+        "output_tokens": 113,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3003
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 3110
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6241,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-38",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 285,
+        "output_tokens": 59,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4098
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 4182,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-39",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 263,
+        "output_tokens": 56,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3814
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3891,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-40",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 264,
+        "output_tokens": 55,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3078
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3144,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-41",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 287,
+        "output_tokens": 55,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3077
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3143,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-42",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 276,
+        "output_tokens": 111,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4269
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 4346,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-43",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 276,
+        "output_tokens": 103,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4244
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 4315,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-44",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 280,
+        "output_tokens": 61,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 5334
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 5400,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-45",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 282,
+        "output_tokens": 64,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4262
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 4330,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-46",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 452,
+        "output_tokens": 129,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3321
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3393,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "boundary-47",
+      "kind": "boundary_missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "technical",
+      "agents": [
+        "technical"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 3,
+        "completed": 3,
+        "reported_requests": 3,
+        "input_tokens": 4148,
+        "output_tokens": 316,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3388
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 3719
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2993
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 10267,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "refund-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [
+        "billing"
+      ],
+      "sources": [
+        "退款政策"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 4589,
+        "output_tokens": 214,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4110
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3913
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 8118,
+      "answer_sha256": "b89764f25d722df32b677055655869a75c3a2d4522401e7f7e06cac02a9a03ef"
+    },
+    {
+      "id": "refund-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [
+        "billing"
+      ],
+      "sources": [
+        "退款政策"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 740,
+        "output_tokens": 59,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3895
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3986,
+      "answer_sha256": "320cbb12b2fb027d85eaa2474b199172e961c9505c6cbacef85e7304fdc86c5d"
+    },
+    {
+      "id": "refund-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [
+        "billing"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 4356,
+        "output_tokens": 86,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3041
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2644
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 5765,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "refund-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 308,
+        "output_tokens": 62,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2987
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3070,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "order-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "订单查询"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 4,
+        "completed": 4,
+        "reported_requests": 4,
+        "input_tokens": 4833,
+        "output_tokens": 490,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4014
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 5422
+        },
+        {
+          "phase": "rank",
+          "completed": true,
+          "ms": 4208
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3619
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 17427,
+      "answer_sha256": "0a861dcfea4cea5fc824cf86b6d23b4e96ed7d118add399542e1b64bf972badf"
+    },
+    {
+      "id": "order-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "shipping_guidance",
+        "knowledge_search",
+        "rerank"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "complaint",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "订单查询",
+        "配送说明",
+        "退款政策"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 4,
+        "completed": 4,
+        "reported_requests": 4,
+        "input_tokens": 4004,
+        "output_tokens": 622,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 5117
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 3491
+        },
+        {
+          "phase": "rank",
+          "completed": true,
+          "ms": 4120
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 4718
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 17589,
+      "answer_sha256": "9ac7e88467b9bedd139c6aeddb1f58b19b8281193eea78518ba39d80214da52f"
+    },
+    {
+      "id": "order-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2415,
+        "output_tokens": 109,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3029
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3303
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6420,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "order-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 3750,
+        "output_tokens": 165,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3432
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3000
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6512,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "account-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "账户安全"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2222,
+        "output_tokens": 106,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2736
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3040
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 5876,
+      "answer_sha256": "fa4bae6b360f6608903237936e4d4cc0f39739aa083fb0922ca504dfe2758e6c"
+    },
+    {
+      "id": "account-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "账户安全"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2021,
+        "output_tokens": 185,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2911
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 4463
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 7463,
+      "answer_sha256": "a788ad92f63ad3fc5f4e982bbac456bf53877dbe05fd430426aabc47e3532f6b"
+    },
+    {
+      "id": "account-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [
+        "general"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2408,
+        "output_tokens": 155,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3582
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2681
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6350,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "account-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "account",
+      "agents": [
+        "general"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 1172,
+        "output_tokens": 111,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2973
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2123
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 5182,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "tech-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [
+        "billing"
+      ],
+      "sources": [
+        "技术故障排查"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 4559,
+        "output_tokens": 255,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4135
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2538
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6761,
+      "answer_sha256": "55c108423ff022b21d9ff1c588385891dccca6a7236283aab7d280f6a12714ac"
+    },
+    {
+      "id": "tech-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "technical",
+      "agents": [
+        "technical"
+      ],
+      "sources": [
+        "技术故障排查"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2788,
+        "output_tokens": 176,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3400
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3489
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6974,
+      "answer_sha256": "0d54be1c0f7c867b6a489c60395eeaf309e737c42d2e74275057e3c91920f540"
+    },
+    {
+      "id": "tech-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "technical",
+      "agents": [
+        "technical"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 3813,
+        "output_tokens": 282,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4190
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2131
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6413,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "tech-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "technical",
+      "agents": [
+        "technical"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 2605,
+        "output_tokens": 125,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3299
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2386
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 5773,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "member-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "会员与积分"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 3166,
+        "output_tokens": 172,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 4303
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 4166
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 8559,
+      "answer_sha256": "6b882a56876f83228fd704fc160858764101b2ceae4e744cd4e666d38deb889e"
+    },
+    {
+      "id": "member-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "会员与积分"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 1867,
+        "output_tokens": 111,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3257
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3356
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6695,
+      "answer_sha256": "4e703201c0701c1c885ba4d2b2ed16969a9dde445f58bbc7197468b94f98f4ee"
+    },
+    {
+      "id": "member-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_direct",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "billing",
+      "agents": [
+        "billing"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 4608,
+        "output_tokens": 283,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 5998
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2407
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 8490,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    },
+    {
+      "id": "member-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "retrieval_policy_gap",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 1,
+        "completed": 1,
+        "reported_requests": 1,
+        "input_tokens": 459,
+        "output_tokens": 117,
+        "lookups": 1,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3754
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 3837,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "delivery-r1",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "shipping_guidance",
+        "knowledge_search",
+        "rerank",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "配送说明"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 4,
+        "completed": 4,
+        "reported_requests": 4,
+        "input_tokens": 2683,
+        "output_tokens": 215,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3146
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 3574
+        },
+        {
+          "phase": "rank",
+          "completed": true,
+          "ms": 2784
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 4073
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 13689,
+      "answer_sha256": "18e9141f572df07f58dccf3feef38e112971be25dd56e248c77111fbed1e6886"
+    },
+    {
+      "id": "delivery-r2",
+      "kind": "supported",
+      "passed": true,
+      "abstained": false,
+      "fact": true,
+      "expected_source": true,
+      "trace": [
+        "intent",
+        "shipping_guidance",
+        "knowledge_search",
+        "evidence_supported"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [
+        "配送说明"
+      ],
+      "mode": "live",
+      "usage": {
+        "requests": 3,
+        "completed": 3,
+        "reported_requests": 3,
+        "input_tokens": 3085,
+        "output_tokens": 214,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 2929
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 2353
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 3332
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 8742,
+      "answer_sha256": "08b14ea2d784d722a0e93266c7106deda551867a610eec2553a979d6f2ef29df"
+    },
+    {
+      "id": "delivery-r3",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "shipping_guidance",
+        "knowledge_search",
+        "policy_uncovered"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 2,
+        "completed": 2,
+        "reported_requests": 2,
+        "input_tokens": 572,
+        "output_tokens": 233,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 3156
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 3322
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 6619,
+      "answer_sha256": "f68bc0e12f6fe59f2b4b5cf16285fbf7e23e3d7389e9745b849b10edd56c99a9"
+    },
+    {
+      "id": "delivery-r4",
+      "kind": "missing",
+      "passed": true,
+      "abstained": true,
+      "fact": false,
+      "expected_source": false,
+      "trace": [
+        "intent",
+        "shipping_guidance",
+        "knowledge_search",
+        "evidence_insufficient"
+      ],
+      "degraded": false,
+      "escalated": false,
+      "intent": "query",
+      "agents": [
+        "general"
+      ],
+      "sources": [],
+      "mode": "live",
+      "usage": {
+        "requests": 3,
+        "completed": 3,
+        "reported_requests": 3,
+        "input_tokens": 2807,
+        "output_tokens": 143,
+        "lookups": 4,
+        "cache_hits": 0,
+        "writes": 0
+      },
+      "steps": [
+        {
+          "phase": "intent",
+          "completed": true,
+          "ms": 5695
+        },
+        {
+          "phase": "rewrite",
+          "completed": true,
+          "ms": 2808
+        },
+        {
+          "phase": "answer",
+          "completed": true,
+          "ms": 2071
+        }
+      ],
+      "failures": {},
+      "response_models": [
+        "gpt-6.1-sol"
+      ],
+      "latency_ms": 10702,
+      "answer_sha256": "d18d74214090c83241d246023c636b07854ae0a5cd4150f239db5109ad221530"
+    }
+  ],
+  "summary": {
+    "total": 36,
+    "passed": 36,
+    "groups": {
+      "boundary_missing": [
+        12,
+        12
+      ],
+      "supported": [
+        12,
+        12
+      ],
+      "missing": [
+        12,
+        12
+      ]
+    },
+    "errors": 0,
+    "leaks": 0,
+    "conflicts": 0,
+    "usage": {
+      "requests": 68,
+      "completed": 68,
+      "reported_requests": 68,
+      "input_tokens": 73292,
+      "output_tokens": 5869,
+      "lookups": 60,
+      "cache_hits": 0,
+      "writes": 0
+    },
+    "phases": {
+      "intent": 35,
+      "rewrite": 8,
+      "answer": 22,
+      "rank": 3
+    }
+  }
+}
