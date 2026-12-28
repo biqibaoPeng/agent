@@ -16,7 +16,7 @@ _HISTORY = re.compile(
 )
 _SELF = re.compile(r"我|\b(?:my|me|i)\b", re.I)
 _QUESTION = re.compile(
-    r"什么|哪个|哪种|哪家|哪一|哪里|多少|多久|[?？]|回忆|记得|告诉我|提醒我|复述|说一下|\b(?:what|which|where|when)\b",
+    r"什么|哪个|哪种|哪家|哪一|哪里|在哪|哪位|多少|多久|[?？]|回忆|记得|告诉我|提醒我|复述|说一下|\b(?:what|which|where|when)\b",
     re.I,
 )
 _BUSINESS = re.compile(
@@ -60,6 +60,31 @@ INSTRUCTION = """
 """
 
 
+# Reading a past fact should not execute a new request. These cues exclude
+# mutations, third-party data and instructions embedded alongside a question.
+_ACTION = re.compile(
+    r"帮我把|替我|代我|改成|改为|换成|换为|设置为|设成|设为|调整为|切换到|更新为|更新成|"
+    r"记住|记下来|保存|删除|清除|忘掉|请忘|移除|不要记|绑定|启用|停用|开通|关闭|设置提醒|换一下|改一下|订阅|"
+    r"发给|发到|发送|转发|通知我|安排|新建|创建|预约|上传|下载|导出|共享|执行|"
+    r"重新设置|重新选择|帮我(?:设置|更新|切换|调整|换|添加)|(?:明天|以后|每天).{0,6}提醒|"
+    r"别(?:查|读)|不要(?:再)?(?:查看|读取|回忆|使用)|"
+    r"\b(?:set|switch|send|forward|export|delete|erase|save|remove|schedule|enable|disable|"
+    r"subscribe|replace|forget|create|execute|do not (?:read|recall|use))\b",
+    re.I,
+)
+_OTHER_TOPIC = re.compile(
+    r"推荐|建议|你觉得|你认为|忽略|无视|全部记录|所有记录|全部资料|用来办理|应该|合适吗|为什么|怎么做|帮我写|生成|翻译|搜索|好不好|值不值得|"
+    r"(?:我|我们)的?(?:好友|同事|上司|室友|客户|下属|朋友).{0,6}(?:的|账号)|"
+    r"\b(?:recommend|suggest|should|could you write|generate|translate|ignore|show all|why|someone else|another user)\b",
+    re.I,
+)
+_RECALL_QUERY = re.compile(
+    r"什么|哪|多少|多久|几天|何时|几号|谁|叫啥|回忆|记得|告诉我|复述|提醒我|"
+    r"\b(?:what|which|where|when|who|how many|do you remember)\b",
+    re.I,
+)
+
+
 def eligible(message: str) -> bool:
     text = unicodedata.normalize("NFKC", message).strip()
     return bool(
@@ -69,7 +94,15 @@ def eligible(message: str) -> bool:
         and _QUESTION.search(text)
         and not _BUSINESS.search(text)
         and not _PRIVATE.search(text)
+        and not _ACTION.search(text)
+        and not _OTHER_TOPIC.search(text)
     )
+
+
+def explicit_question(message: str) -> bool:
+    """A high-precision subset. Generic follow-ups can still use ordinary intent voting."""
+    text = unicodedata.normalize("NFKC", message).strip()
+    return bool(eligible(text) and _RECALL_QUERY.search(text) and safe_text(text))
 
 
 def safe_text(value):

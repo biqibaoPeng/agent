@@ -14,6 +14,7 @@ from core.intent_boundaries import handoff_inquiry
 from core.intent_recognizer import (
     TICKET_ID,
     IntentCategory,
+    IntentResult,
     UrgencyLevel,
     declined_handoff,
     follow_up_context,
@@ -76,9 +77,28 @@ class Pipeline:
             and self.tools.routing_ready("knowledge_search")
         )
         until = req.optional_retrieval_until if adaptive else None
-        recognition = await self.orch.recognizer.recognize(
-            req.message, req.history, model_until=until
-        )
+        if (
+            req.recall_records is not None
+            and self.shipping_workflow is None
+            and not req.memory_degraded
+            and not req.provider_failed
+            and not req.shipping_degraded
+            and not req.entities.get("order_id")
+            and not req.user_id.startswith("guest:")
+            and personal_recall.explicit_question(req.message)
+            and self.orch.recognizer.priority_intent(req.message) is None
+            and not knowledge_requirements(req.message)
+            and not shipping_guide(req.message, req.history)
+        ):
+            # ChatService only sets recall_records for authenticated temporal memory
+            # with verified answers. Reuse the same quote verifier and failure handling.
+            recognition = IntentResult(
+                IntentCategory.QUERY, 1.0, UrgencyLevel.LOW, {}, "explicit owner recall", 0.0
+            )
+        else:
+            recognition = await self.orch.recognizer.recognize(
+                req.message, req.history, model_until=until
+            )
         req.intent, req.urgency = recognition.intent, recognition.urgency
         req.confidence = recognition.confidence
         req.entities = recognition.entities
