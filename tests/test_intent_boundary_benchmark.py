@@ -68,3 +68,26 @@ def test_count_repeat_text_only_for_the_same_context():
             IntentTestCase("FOO", "query", {"history": [{"role": "user", "content": "store"}]}),
         ]
     ) == [1]
+
+
+def test_live_archive_replays_with_the_original_gate_and_all_errors(tmp_path):
+    import json
+
+    from evaluation.intent_boundary_benchmark import ARCHIVE, read_report
+
+    data = read_report(ARCHIVE)
+    assert data["code"] == "05d8e05e203690e63e19d0b8f75a592bad58558a957089c30028c916120ee82d"
+    assert data["driver"] == "b5f3aa008046808dfbe62e775c2233ff8e2d63b7cd85c537c54a0dd4a685b7d2"
+    assert data["models"] == [data["model"]]
+    assert data["usage"]["requests"] == 1060 and data["usage"]["completed"] == 1059
+    primary = data["results"]["primary"]
+    assert primary["size"] == 1022 and data["results"]["deduplicated"]["size"] == 1017
+    assert primary["paired"]["accuracy_pp"] >= 2 and primary["paired"]["mcnemar_p"] < 0.05
+    assert primary["before"]["failed"] == primary["after"]["failed"] == 1
+    assert all(data["results"][k]["paired"]["accuracy_pp"] >= 0 for k in ["support_zh", "shipping"])
+    row = data["splits"]["shipping"]["rows"][0]
+    row[1] = "other" if row[1] != "other" else "query"
+    path = tmp_path / "altered.json"
+    path.write_text(json.dumps(data), encoding="utf8")
+    with pytest.raises(ValueError, match="differ"):
+        read_report(path)
