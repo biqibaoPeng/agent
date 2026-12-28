@@ -137,6 +137,41 @@ V1 漏掉的 24 篇目标文档中有 17 篇的标题可以直接从原文中找
 
 在修改索引生命周期前保留本次检索结果、Live 结果和首次计时。下一步只调整可选公共库的校验时机，原接口的可写库保护保留。用同一份新建索引，在相同的 80 道题上轮换查询原混合检索、逐次校验版和独占只读版。要求逐次校验与只读版的有序结果和片段内容全部相同，两个版本还要与冻结阅读输入逐条核对。相对逐次校验版，要求只读版中位和 p95 至少降低 30%，并且不接受跨库误用、关闭后可读或创建后修改内容。若请求内容完全相同，只复算旧回答，不重复付费。
 
+## 只读快照的性能复测
+
+[性能改造前的检查点](https://github.com/biqibaoPeng/agent/commit/0f5f6eb8fd6f127a962093ba4ccdf54f75d52f26)包含上述对照结果和复测门槛。原 `RelatedSources.search(kb, ...)` 允许外部传入一个知识库，因此仍需逐次核对整库。新增的 [public_snapshot](../mcp/public_snapshot.py) 仅接受已获授权的公开文章和可选的命题分组。它自行创建临时 Chroma 数据库，构建时按页读取正文与标题，校验每个块的身份、序号和归属。完成后只提供查询接口，候选块仍逐个核对内容，退出后拒绝新查询并释放本次临时库。若要更新文章，需要重建快照。这个方案依赖同进程的受信代码遵守私有状态边界，不提供多租户访问控制。
+
+示例不联网，使用项目测试向量。把下面的代码放在项目根目录运行，输出两篇文章的标题。更完整的用法和异常场景见[生命周期测试](../tests/test_public_snapshot.py)。
+
+```python
+from mcp.public_snapshot import public_snapshot
+
+articles = [
+    {"title": "Summer Road (film)", "text": "The director was Simon Sands."},
+    {"title": "Simon Sands", "text": "Simon Sands was born in Narvik."},
+    {"title": "Other director", "text": "The director lived in Sicily."},
+]
+with public_snapshot(articles, local=True) as view:
+    hits = view.search("Where was the director of Summer Road born?", 2)
+    print([hit["title"] for hit in hits])
+```
+
+[计时脚本](../scripts/probe_public_snapshot.py)使用默认 ONNX 向量引擎，在同一个新索引上轮换三种方法的六种先后顺序。对每个片段核查原始正文和块 ID，再把问题和证据按照 Live 阅读脚本序列化，每次比对与那次调用相同的输入哈希。
+
+| 完整查询方式 | p50 | p95 | 与原 Live 输入相同 | 前五取齐文档 | 取齐标注句 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原混合检索，重新建库 | 70.286 毫秒 | 109.187 毫秒 | 79/80 | 22 | 21 |
+| 关系检索，逐次校验 | 194.474 毫秒 | 282.268 毫秒 | 80/80 | 75 | 71 |
+| 关系检索，独占快照 | 72.047 毫秒 | 96.162 毫秒 | 80/80 | 75 | 71 |
+
+**快照验收通过**。相对逐次校验，中位耗时降低 62.95%，p95 降低 65.93%，80 对均更快。两种关系检索每道题的排序、片段和模型输入全部一致，使用原始回答复算，未新发阅读请求。新库创建约 412 秒，包含向量编码、关系构建和全量校验，未计入逐题耗时。当前只读视图通过锁协调退出与在途查询，同一视图的多个检索会串行执行。本次测的是单机顺序读取，不能外推并发吞吐量或线上接口延迟。
+
+**整库重建无法逐题完全复现**。校验脚本最初要求三路都与历史输入完全相同，实际在普通混合检索的第 `3c301722808419bf522a` 题失败。两份关系结果没有差异。该题问两个人谁活得更久，普通组第五块由 Guido Lauri 的首块变成另一篇文章。前四块仍包含该人物的一块后文，标题齐全，标注句缺失。没有用此前那一题的回答给变动后的普通组打分。冻结评测的 19/80 与 54/80 保持原始口径。无法单靠这次结果定位底层索引波动的具体原因。
+
+[归档](evidence/relations/snapshot.json)保留全部 240 次查询。复查时将两个判断分开，`passed` 表示两种关系入口的质量与速度满足预设条件，`exact_rebuild` 表示三个入口能否全部还原历史输入。离线运行 `python -m scripts.verify_public_snapshot` 会同时显示两项判断及发生差异的题号。加 `--strict-rebuild` 会因这道普通组差异返回非零，已实测。加 `--replay` 则从公开原文重建每个输入并校验。新建索引用 `python -m scripts.probe_public_snapshot --output logs/new-snapshot.json`。
+
+快照优化后的 41 项专项测试通过。Windows 及 Linux 全量测试各通过 666 项，覆盖率分别为 93.19% 和 93.51%。两端都复算了各批次的逐题数据。新增快照校验也已列入 CI。
+
 ## 复算和演示
 
 从项目根目录运行。第一组只读 Git 中的脱敏归档。无需联网、模型密钥、Redis 或另装作者的研究环境。
@@ -145,7 +180,8 @@ V1 漏掉的 24 篇目标文档中有 17 篇的标题可以直接从原文中找
 python -m scripts.verify_sirerag
 python -m scripts.verify_sirerag --details
 python -m scripts.verify_sirerag --case 98d94a62a849a0d3839f
-python -m pytest -q tests/test_related_sources.py tests/test_sirerag_archive.py
+python -m scripts.verify_public_snapshot
+python -m pytest -q tests/test_related_sources.py tests/test_sirerag_archive.py tests/test_public_snapshot.py
 ```
 
 如需独立重放，先准备固定版本的 5 个文件。可用前面的建库命令，也可只下载公开材料。下列第一条命令需要网络。其余只读本地文件，重排过程不需要重新调用向量模型。带 `--titles` 会显示公开问题和文章名称。
@@ -157,7 +193,7 @@ python -m scripts.verify_sirerag --case 98d94a62a849a0d3839f --titles
 python -m scripts.evaluate_sirerag --split test --output logs/new-ranking.json
 ```
 
-要重建 Chroma 或重跑真实模型，请在本次实验版本上操作，保留代码指纹校验。下列命令分开执行。第一条使用本地向量引擎，重新构建临时库并计时。第二条会向已配置的 Live 接口发出 160 次收费请求，选用全新运行名。中断后使用同名命令继续，只填尚未发生的调用。第三条只适合保留本轮本地原始断点及同一服务配置的环境，用作者评分脚本核对提交的 160 个结果，不会发起模型请求。
+要重建 Chroma 或重跑真实模型，请在[首次正式验收版本](https://github.com/biqibaoPeng/agent/commit/0f5f6eb8fd6f127a962093ba4ccdf54f75d52f26)上操作，保留代码指纹校验。下列命令分开执行。第一条使用本地向量引擎，重新构建临时库并计时。第二条会向已配置的 Live 接口发出 160 次收费请求，选用全新运行名。中断后使用同名命令继续，只填尚未发生的调用。第三条只适合保留本轮本地原始断点及同一服务配置的环境，用作者评分脚本核对提交的 160 个结果，不会发起模型请求。
 
 ```powershell
 python -m scripts.probe_sirerag --output logs/new-timing.json

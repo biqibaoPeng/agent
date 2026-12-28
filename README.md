@@ -97,7 +97,7 @@ python -m scripts.report_routing --folder docs/evidence/routing/release --case r
 
 ### 可选的跨文档检索实验
 
-运行 `python -m scripts.verify_sirerag` 即可在本地核对[2Wiki 公开评测](docs/RELATED_RETRIEVAL.md)。加 `--case 98d94a62a849a0d3839f` 可看一例同名误连。800 道留出题中，前五块取齐全部支持文档 275 → 760 题。实验只使用授权公共语料。客服默认仍查询 6 篇政策文档，订单与工单没有加入公共索引。
+运行 `python -m scripts.verify_sirerag` 即可在本地核对[2Wiki 公开评测](docs/RELATED_RETRIEVAL.md)。加 `--case 98d94a62a849a0d3839f` 可看一例同名误连。800 道留出题中，前五块取齐全部支持文档 275 → 760 题。实验只使用授权公共语料。客服默认仍查询 6 篇政策文档，订单与工单没有加入公共索引。用 `python -m scripts.verify_public_snapshot` 查看只读快照耗时和重建时的 1 道普通组差异。
 
 ## Docker Compose
 
