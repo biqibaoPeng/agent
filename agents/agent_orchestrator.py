@@ -39,6 +39,7 @@ from core.shipping import (
     ShippingGuide,
     claim_policy_question,
     delayed_refund_reply,
+    missing_delivery_policy,
     personal_shipping_request,
     refund_during_delay,
     unverified_address_claim,
@@ -521,7 +522,8 @@ class AgentOrchestrator:
                 request_id=req.request_id,
                 intent=req.intent,
                 agent_type=self._route(req.intent, req.urgency),
-                response=insufficient_reply(req.message, policy_gap=True),
+                response=missing_delivery_policy(req.message)
+                or insufficient_reply(req.message, policy_gap=True),
                 latency_ms=(time.perf_counter() - t0) * 1000,
             )
         collaboration = self._collaboration_targets(req)

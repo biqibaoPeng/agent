@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from core.evidence import Decision
-from core.lexicon import RETURN_POSTAGE, required_operations
+from core.lexicon import RETURN_POSTAGE, knowledge_requirements, required_operations
 
 # Codes may include "401". Only remove explicitly labelled identifiers for routing.
 TRACKING_NUMBER = re.compile(
@@ -181,6 +181,19 @@ def _address_followup(message: str, history: list[dict] | None) -> bool:
     ):
         return False
     return bool(ADDRESS_CHANGE.search(_previous_user(history)))
+
+
+def missing_delivery_policy(message: str) -> str | None:
+    """Keep the Skill's next step on a confirmed gap without inventing delivery terms."""
+    if not SHIPPING_TOPIC.search(message):
+        return None
+    if not any(group[0] == "海外" for group in knowledge_requirements(message)):
+        return None
+    return (
+        "现有资料中没有匹配的海外配送政策，无法确认能否寄到目的地。"
+        "下单前可先查看商品说明中的配送范围，或向官方客服提供商品名称和目的国家或地区，"
+        "核实是否可送达、运费和预计时效。无需提供完整收货地址。"
+    )
 
 
 def shipping_guide(message: str, history: list[dict] | None) -> ShippingGuide | None:
