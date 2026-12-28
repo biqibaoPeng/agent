@@ -42,6 +42,7 @@ jobs:
       - run: python -m scripts.check_memory_writes
       - run: python -m scripts.verify_memory
       - run: python -m scripts.verify_privacy
+      - run: python -m scripts.verify_sirerag
       - run: >-
           python -m scripts.verify_tau_evidence
           --first docs/evidence/tau_shipping_chat_live_first.json

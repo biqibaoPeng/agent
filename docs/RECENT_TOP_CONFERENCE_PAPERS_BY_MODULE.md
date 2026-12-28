@@ -61,7 +61,7 @@
 - 会议：ICLR 2025
 - 方法：同时建立相似信息和相关信息的索引结构。相似关系保证语义召回，相关关系通过实体和命题连接支持跨文档推理。
 - 对 EchoMind 的对应：当前混合检索把 Chroma 向量结果和 SQLite FTS5 结果融合，尚未显式表示订单、运单、状态和工单之间的关系。
-- 建议借鉴：只为物流领域的关键实体增加关系索引，不改动普通政策问答路径。重点评测多跳问题，例如“包裹延误后能否改址并创建工单”。
+- 实验进展见[2Wiki 关系检索对照](RELATED_RETRIEVAL.md)。复用作者实体分组和评分函数，另加原文名称连接。800 题中前五块取齐支持文档由 275 提高到 760。仅用原文已达到 752，加入命题分组的净增未达到统计显著。物流仍缺少适合连接的经授权业务记录，不能用公共知识库串联私人订单。
 - 代码和数据：[ICLR 2025 官方论文](https://proceedings.iclr.cc/paper_files/paper/2025/hash/f9668d223e713943634dce9c66e8f2c1-Abstract-Conference.html) · [官方代码和语料](https://github.com/SalesforceAIResearch/SiReRAG)
 
 ### Sufficient Context: A New Lens on Retrieval Augmented Generation Systems
@@ -170,12 +170,12 @@
 | P1 | RAGRouter | [作者实现的 WebQ 复现、客服 Live 成本对照和跨库检查](RAG_ROUTING.md) |
 | P1 | LongMemEval / MemoryAgentBench | [作者检索复现、项目对照与跨会话验证](MEMORY_EVALUATION.md) |
 | P1 | ASB / CI-Work | [角色调度、无关历史和敏感字段的成对评测](PRIVACY_EVALUATION.md) |
-| P2 | SiReRAG | 仅在订单、运单、工单存在跨文档关系时引入关系索引 |
+| P2 | SiReRAG | [公开语料的六组检索、Live 阅读和二次建库复查](RELATED_RETRIEVAL.md)，保留可选入口 |
 | P2 | LightMem | 优化记忆写入和上下文压缩的调用成本 |
 
 ## 结论
 
-2025–2026 的研究重点已经从单一模型准确率转向状态化任务完成、证据充分性、长期记忆更新、工具安全和隐私边界。EchoMind 当前最适合先做三条增量路线。第一条是继续保留动态意图标签和 QuDAR 的可回退实现。第二条是用 τ-bench 和 SCUBA 的里程碑思想改造物流评测。第三条是把 LongMemEval、MemoryAgentBench、ASB 和 CI-Work 的测试维度落到 Redis、工具管理器和审计日志上。
+现有结果中，意图识别继续使用 Retrieval，动态标签细化保留为实验对照。混合检索保留旧融合方式供回退。物流用工具状态和里程碑判定，记忆与隐私分别核对原文、身份、写入和模型可见字段。公开关系索引与客服默认链路分开验收，各项结论均按实际运行的试题和调用范围报告。
 
 所有论文方法都应保留旧策略、固定候选、逐条 trace 和回退开关。只有在同一批数据、同一模型和同一成本预算下完成 paired ablation，才能把论文方法的收益与业务规则、向量模型和工具链路的影响分开。
 

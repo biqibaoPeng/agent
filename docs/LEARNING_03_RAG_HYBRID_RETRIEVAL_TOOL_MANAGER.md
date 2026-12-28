@@ -1140,4 +1140,15 @@ $tests = @(
 
 </details>
 
+## 扩展实验 · 第一篇提到的人在哪里出生
+
+给同一套混合检索换一个公开语料库。第一篇介绍一部电影，写了导演的名字。问题问导演出生地。第二篇人物简介写了出生地，但问题里没有导演姓名。两路召回即使都把电影介绍排在第一位，也不一定排得到人物简介。
+
+1. 在 [KnowledgeBase.candidate_sets](../mcp/knowledge_base.py) 找到向量与 FTS5 的候选。原查询和融合权重保持不变。
+2. 在 [RelatedSources._anchors](../mcp/related_sources.py) 看它如何从问题选主语。在 `_neighbors` 中，沿电影简介中提到的人名或者作者提供的实体分组查找第二篇。原文名称和命题分组可以分别关闭。
+3. 在 `select` 中看五个片段的位置怎样分配，再对照 [outcomes](../scripts/evaluate_sirerag.py) 的 `all5` 和 `sentences`。前者只核对标题，后者逐句核对，跨块的句子必须把所需连续块全部拿到。
+4. 执行 `python -m scripts.verify_sirerag --case 98d94a62a849a0d3839f`。输出里的位置是从 0 开始的文章序号和块序号。这里第一条就找对了人，最后漏掉父亲的文章，原检索反倒找齐了。思考同名人物、普通名词和电影标题可能怎样争抢五个位置。
+
+[评测报告](RELATED_RETRIEVAL.md)对比六组检索结果，并使用真实 API 单独检验阅读效果。这个扩展需要明确指定一份固定公共语料。日常退款问答仍在本讲原流程中执行。
+
 **接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 250 行](../api/service.py#L250)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L460) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L226) 怎样把本轮问答写回工作记忆。
