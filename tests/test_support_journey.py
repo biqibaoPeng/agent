@@ -1,5 +1,7 @@
 """Acceptance boundaries of the single, continuous customer conversation."""
 
+import json
+
 import pytest
 
 from scripts import check_support_journey as journey
@@ -35,3 +37,20 @@ def test_regrade_detects_answer_or_history_changes():
     for k, value in (("answers", [journey.COLOR]), ("summary", ""), ("history", "")):
         with pytest.raises(ValueError):
             journey.local(data, {**review, k: value})
+
+
+def test_initial_live_run_retains_both_fallbacks_and_missing_usage():
+    path = journey.ARCHIVE.with_name("journey_before.json")
+    if not path.exists() and not (path.parent / "live.json").exists():
+        pytest.skip("Test image without the evidence directory")
+    data = json.loads(path.read_bytes())
+    assert (
+        journey.digest(data) == "a07c8d47b558e29a285fc14e3509dbe126bd1ab5ca84878258b8f85782c6ccbe"
+    )
+    result = journey.score(data)
+    assert not result["passed"]
+    assert result["failures"] == ["open", "resolved", "usage"]
+    assert result["completed"] == result["reported_requests"] == 34 and result["requests"] == 36
+    for r in data["rows"][-2:]:
+        assert r["http"] == 200 and r["matched"] and not r["healthy"]
+        assert r["calls"] == 1 and "ticket_lookup_fallback" in r["trace"]
