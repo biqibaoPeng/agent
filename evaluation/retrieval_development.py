@@ -14,7 +14,7 @@ from scripts.retrieval_corpus import read_queries
 PRIORS = (0.15, 0.25, 0.35, 0.5, 0.65, 0.75)
 TERMS = ("all", "content")
 DEVELOPMENT_SHA = "086157e6f1ff075ee54c94d7ef1ab79237191100ba1995319dbb1b2744c7800d"
-ARCHIVE = Path(__file__).resolve().parents[1] / "docs/evidence/rag/fiqa_development.json"
+ARCHIVE = Path(__file__).resolve().parents[1] / "docs/evidence/rag/v2/fiqa_development.json"
 
 
 def development():

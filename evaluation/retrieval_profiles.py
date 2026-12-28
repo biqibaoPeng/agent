@@ -25,7 +25,7 @@ def exact_mcnemar(wins, losses):
     return min(1.0, 2 * sum(comb(n, i) for i in range(min(wins, losses) + 1)) / (2**n))
 
 
-ARCHIVE = Path(__file__).resolve().parents[1] / "docs/evidence/rag"
+ARCHIVE = Path(__file__).resolve().parents[1] / "docs/evidence/rag/v2"
 PROFILES = {"ecom": "balanced", "fiqa": "semantic"}
 ARMS = ("before", "sparse", "dense", "intermediate", "after")
 
@@ -43,7 +43,7 @@ def verify(data, check_splits=False):
     name = data["dataset"]
     if name not in PROFILES or data["fusion"] != PROFILES[name]:
         raise ValueError("Unknown comparison")
-    ref = json.loads((ARCHIVE / (name + "_minilm.json")).read_bytes())
+    ref = json.loads((ARCHIVE.parent / (name + "_minilm.json")).read_bytes())
     base.verify(ref, check_splits=check_splits)
     rows = data["rows"]
     if data["digest"] != ref["queries_sha256"] or len(rows) != ref["count"] or data["k"] != 10:
@@ -130,7 +130,7 @@ def measure(name, bge_dir):
     rows = []
     timings = {"before": [], "after": []}
     questions = base.questions(name)
-    ref = json.loads((ARCHIVE / (name + "_minilm.json")).read_bytes())
+    ref = json.loads((ARCHIVE.parent / (name + "_minilm.json")).read_bytes())
     base.verify(ref, check_splits=True)
     start = time.perf_counter()
     with ExitStack() as stack:

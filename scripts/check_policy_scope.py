@@ -14,7 +14,7 @@ from scripts.audit_route_transfer import limit_embedding_threads
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "evaluation/datasets/knowledge_scope_pairs.json"
-ARCHIVE = ROOT / "docs/evidence/rag/scope.json"
+ARCHIVE = ROOT / "docs/evidence/rag/v2/scope.json"
 
 
 def suites():
