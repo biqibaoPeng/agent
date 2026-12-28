@@ -10,6 +10,7 @@ from anthropic import AsyncAnthropic
 from agents.agent_orchestrator import AgentOrchestrator, AgentType, OrchestratorResult, Request
 from core import personal_recall, privacy
 from core.handoff import ticket_receipt
+from core.intent_boundaries import handoff_inquiry
 from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
 from core.lexicon import required_operations, supports_operation
 from core.openai_responses import OpenAIResponsesClient
@@ -155,7 +156,11 @@ class Pipeline:
         elif (
             result.escalated
             and result.reason not in {"urgent", "requested"}
-            and declined_handoff(req.message)
+            and (
+                declined_handoff(req.message)
+                or handoff_inquiry(req.message)
+                or result.reason == "agent"
+            )
         ):
             result.escalated = False
             result.reason = ""

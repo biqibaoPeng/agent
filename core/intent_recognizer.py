@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
+from core.intent_boundaries import commerce_intent, handoff_inquiry
 from core.intent_examples import (
     Example,
     ExampleIndex,
@@ -150,7 +151,7 @@ def _cosine(a: List[float], b: List[float]) -> float:
 # Ticket numbers should not participate in keyword routing (some contain '401').
 TICKET_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 _NEGATED = re.compile(
-    r"(?:不需要|不想|不用|无需|别|不要|不必|不|取消|暂缓)\s*(?:再|帮我|给我|联系|接通|找|转接)?"
+    r"(?:不需要|不想|不用|无需|别|不要|不必|不|取消|暂缓)\s*(?:(?:再|帮我|给我|替我|直接|联系|接通|接|找|转接)\s*){0,3}"
     r"(?:转(?:接)?(?:人工|真人)(?:客服)?|找人工|找经理|(?:人工|真人)客服|创建工单|提交工单|紧急|立刻)"
     r"|\bnot\s+(?:urgent|an emergency)\b",
     re.IGNORECASE,
@@ -164,8 +165,8 @@ _HUMAN = (
 )
 _HANDOFF_REQUEST = re.compile(
     rf"(?:^|[,.!?]\s*)(?:(?:hi|hey|hello|please)\s+)*"
-    rf"(?:(?:i (?:want|need|would like) to |i['’]d like to |can i |could i |let me )?"
-    rf"(?:speak|talk|chat) (?:to|with) |(?:(?:could|can) you )?(?:transfer|connect) me (?:to|with) "
+    rf"(?:(?:i (?:want|need|would like) to |i['’]d like to |need to |can i |could i |let me )?"
+    rf"(?:speak|talk|chat) (?:to|with) |(?:(?:could|can) you )?(?:(?:transfer|connect) me (?:to|with)|put me through to) "
     rf"|i (?:want|need|would like) |i['’]d like ){_HUMAN}\b"
     r"|^(?:human agent|live agent|supervisor)(?: please)?[.!?]*$",
     re.IGNORECASE,
@@ -314,6 +315,8 @@ class IntentRecognizer:
 
     def priority_intent(self, message: str) -> IntentCategory | None:
         """Decide which requests can be handled without reading historical context."""
+        if handoff_inquiry(message) and not declined_handoff(message):
+            return IntentCategory.QUERY
         if "工单" in message and (
             TICKET_ID.search(message)
             or any(term in message for term in ("查", "进度", "状态", "进展", "结单"))
@@ -384,6 +387,17 @@ class IntentRecognizer:
                     emb = await self._embedding_recognize(message)
                 provider_failed = self.client is not None and bool(llm.get("failed"))
                 intent, fused_confidence = self._vote_with_confidence(llm, emb, pat)
+            if (
+                self.intent_strategy == "retrieval"
+                and not previous
+                and refined is None
+                and not declined_handoff(message)
+            ):
+                resolved = commerce_intent(message, intent.value)
+                if resolved != intent.value:
+                    intent = IntentCategory(resolved)
+                    # Do not borrow the model's certainty for a different intent.
+                    fused_confidence = min(fused_confidence or 0.65, 0.80)
             # Similarity to a handoff template or earlier requests is not consent.
             if intent == IntentCategory.ESCALATION:
                 intent, fused_confidence = pat["intent"], pat["confidence"]
@@ -652,6 +666,8 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
         """策略 3：关键词模式匹配（同步，零延迟兜底）。"""
         msg = _NEGATED.sub("", TICKET_ID.sub("", TRACKING_NUMBER.sub("单号", message.lower())))
 
+        if handoff_inquiry(msg):
+            return {"intent": IntentCategory.QUERY, "confidence": 0.94}
         if _HANDOFF_REQUEST.search(msg.strip()) and not declined_handoff(message):
             return {"intent": IntentCategory.ESCALATION, "confidence": 1.0}
         if not re.search(r"[\u4e00-\u9fff]", msg):
@@ -792,11 +808,11 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
         if re.search(r"^(?:早|早上好|晚安|有人吗|在吗|在线吗)[！，。！？? ]*$", msg):
             return {"intent": IntentCategory.GREETING, "confidence": 0.95}
         shipping = SHIPPING_TOPIC.search(msg)
-        # "需要几天" asks about time, while "需要改地址" asks for an action.
-        needs_action = "需要" in msg and not (
-            shipping and re.search(r"需要(?:多久|几|多少|多长)", msg)
-        )
+        # Duration is a question even when no shipping noun is repeated.
+        needs_action = "需要" in msg and not re.search(r"需要(?:多久|几天|多少天|多长时间)", msg)
         for category, keywords in patterns.items():
+            if category == IntentCategory.ESCALATION and declined_handoff(message):
+                continue
             if category == IntentCategory.COMPLAINT and SIGNATURE_DISPUTE.search(msg):
                 return {"intent": category, "confidence": 0.85}
             if category == IntentCategory.REQUEST and (ADDRESS_CHANGE.search(msg) or needs_action):

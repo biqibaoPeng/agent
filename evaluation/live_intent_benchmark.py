@@ -29,6 +29,7 @@ SPLITS = (*DATASETS, HOLDOUT)
 COMPARISONS = (("static", "adaptive"), ("static", "retrieval"), ("retrieval", "dynamic"))
 INPUTS = (
     "core/intent_recognizer.py",
+    "core/intent_boundaries.py",
     "core/intent_examples.py",
     "core/openai_responses.py",
     "core/shipping.py",
