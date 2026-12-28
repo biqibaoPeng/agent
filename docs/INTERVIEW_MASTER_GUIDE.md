@@ -163,7 +163,7 @@ AgentOrchestrator 先根据主意图和领域关键词收集目标 Agent，再�
 
 ### 如何防止工具越权
 
-常规服务允许模型请求的工具只有只读的 `ticket_status`。物流工具只在[隔离评测](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)中装配，绑定动作由后端校验。
+复制回执中的固定指令时，[后端直接读取当前用户的工单](SUPPORT_JOURNEY.md)。用户用自然语言询问进度时，常规服务允许模型请求的工具只有只读的 `ticket_status`。物流工具只在[隔离评测](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)中装配，绑定动作由后端校验。
 
 - 工具名必须匹配白名单
 - 参数必须通过 JSON Schema
@@ -513,7 +513,7 @@ python -m scripts.report_routing --folder docs/evidence/routing/attempt1 --case 
 
 ### 如何处理 Agent 失败
 
-专业 Agent 失败时降级到 GeneralAgent。只有普通问答会受检索或模型故障影响，显式转人工和工单查询保持后端可用。
+普通单路请求的专业 Agent 失败时可降级到 GeneralAgent。显式转人工和回执查单指令不依赖模型。自然语言工单查询在工具失败时可尝试本地读取，仍受请求时限约束。
 
 ### MCP 是否必须真正网络化
 
@@ -531,7 +531,7 @@ python -m scripts.report_routing --folder docs/evidence/routing/attempt1 --case 
 2. 普通退款问题，展示 intent、confidence、agent_type、sources 和 trace
 3. 复合问题，展示 agents 包含多个领域
 4. “紧急转人工”，展示工单号和 create_ticket trace
-5. 查询工单，展示只读 ticket_status 路径
+5. 复制回执中的查单指令，再用自然语言询问进度，解释两者的 `ticket_status` 与模型请求次数
 6. 并发转人工，展示只创建一张活动工单
 7. 查看 /monitor 和 /metrics
 8. 展示检索评测指标

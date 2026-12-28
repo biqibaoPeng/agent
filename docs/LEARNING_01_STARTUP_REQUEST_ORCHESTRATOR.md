@@ -621,9 +621,13 @@ resp = await self._client.messages.create(**params)
 
 ## 14. 受控工单工具
 
-Live 模式下，提供唯一且完整的工单号、问题属于工单查询时，模型会获得只读的 ticket_status 工具。工具调用需要验证名称、参数集合、工单号格式和工单号是否出现在用户原始消息中。
+先看[回执生成器](../core/handoff.py#L6)和 [AgentOrchestrator._ticket_query](../agents/agent_orchestrator.py#L544)。同一个查询意图有三条分支。
 
-这可以防止模型编造工单号、访问其他用户工单或传入未授权参数。
+1. 对整行 `查询工单 <编号>`，后端直接执行 [ChatService 绑定的读取函数](../api/service.py#L264)，用真实用户身份和唯一编号查 SQLite。成功时追踪为 `intent → ticket_status`，`agents` 为空，模型调用为零。
+2. 对“请问工单〈编号〉的进度如何”这类自然语言，Live 模式仍会把只读的 [ticket_status 工具](../agents/agent_orchestrator.py#L254)交给模型。函数参数只准使用本轮给出的那个编号。后端再次检查工具名、字段集合和编号。工具失败时尝试查库，标记 `ticket_lookup_fallback` 与降级。
+3. 编号缺失或一次出现多个编号时，请用户补充一个完整编号，不读任何工单。
+
+两条读取路径都受服务端身份约束。另一位用户和未知的工单号得到相同的“未找到”。对照[连续客服对话](SUPPORT_JOURNEY.md)时，别只看 HTTP 200，注意是否降级、有无成功执行的 Agent 和模型调用次数。
 
 ## 15. Agent 统计和动态路由
 

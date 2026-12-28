@@ -50,7 +50,7 @@ Content-Type: application/json
 3. [IntentRecognizer.recognize](../core/intent_recognizer.py#L331) 仍产生一个主意图。退款命中账单规则，所以本例为 `billing`。demo 靠本地策略，live 会结合模型及本地信号。具体规则在 [_pattern_recognize](../core/intent_recognizer.py#L651)。
 4. [Pipeline.run](../api/service.py#L63) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
 5. 工具管理器仍走 [改写、并行召回、去重和重排](../mcp/tool_manager.py#L368)。本例在 demo 返回的来源依次是《退款政策》《订单查询》。`sources` 展示候选依据，仅凭来源无法判断回答是否完整。
-6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L654) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L569) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
+6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L660) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L575) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
 7. [ChatService 写回结果](../api/service.py#L272) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
 
 两段回复分别解决了什么问题？
@@ -145,7 +145,7 @@ Content-Type: application/json
 
 协议依据见 [OpenAI 函数调用指南](https://developers.openai.com/api/docs/guides/function-calling)、[推理模型的上下文处理](https://developers.openai.com/api/docs/guides/reasoning) 和 [Responses 流式事件](https://developers.openai.com/api/docs/guides/streaming-responses)。本次确认了指定网关返回的文本和两次工单工具调用，兼容范围限定为本次用到的字段和模型。
 
-[工单查询](../agents/agent_orchestrator.py#L544) 仍受用户身份约束。服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
+[工单查询](../agents/agent_orchestrator.py#L544)仍受用户身份约束。上述调用记录对应当时版本。[后续的连续对话复测](SUPPORT_JOURNEY.md)发现固定查单指令也可能等到模型出错才回退。现在整行复制回执指令会按登录用户直接查库。带编号的自然语言问题仍走只读工具流程，服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
 
 ### 3.2 怎样区分模拟结果和真实效果
 
@@ -155,7 +155,7 @@ Content-Type: application/json
 | live 模拟 | [本机 HTTP 网关](../tests/responses_gateway.py) 接收真正的 Responses 请求并按协议返回预设文本与工具调用。另一次容器实测使用 Redis、Chroma 服务与 ONNX 嵌入 | 客户端编码、服务端解析、路由、工具权限和评测流程。预设模型与评委不能给出真实质量结论 |
 | 外部 live | [目标预设](../scripts/verify_shipping.py#L33) 为 `https://tasksetly.com/v1` 和 `gpt-6.1-sol` | 首次交互预检返回 HTTP 401。新一次完整实验耗时 425.47 秒，模型完成 120 次调用，报告输入 80,428、输出 11,037 个 token。没有结算金额 |
 
-在带真实存储的模拟运行中，`/ready` 返回 `mode=live`、`redis=connected`、`chroma=server`。105 次请求由 1 次预检、33 次分类、24 次改写、4 次重排、26 次生成、2 次发起工单查询、2 次回传结果和 13 次评审组成。总数包含 `/chat` 和独立 `/eval/run` 两次执行。重排取决于候选数量，实际网关的请求量和费用可能不同。Windows 交互式入口又完成了一次 105 次请求的模拟验证，终端未回显合成密钥。
+改动前，在带真实存储的模拟运行中，`/ready` 返回 `mode=live`、`redis=connected`、`chroma=server`。105 次请求由 1 次预检、33 次分类、24 次改写、4 次重排、26 次生成、2 次发起工单查询、2 次回传结果和 13 次评审组成。总数包含 `/chat` 和独立 `/eval/run` 两次执行。重排取决于候选数量，实际网关的请求量和费用可能不同。Windows 交互式入口又完成了一次 105 次请求的模拟验证，终端未回显合成密钥。
 
 [专项测试](../tests/test_openai_responses.py#L108) 还验证了两名用户同时查单时不会串用工具结果、分类及生成故障、无效参数、取消、拒答、HTTP 401 和不跟随 307 跳转。普通用户无法读取别人的工单，管理员按版本推进 `open → in_progress → resolved`。模拟分数不写入项目质量基线。
 

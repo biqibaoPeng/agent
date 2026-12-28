@@ -281,7 +281,7 @@ _decode 中的 reversed(raws)     → [问1, 答1, 问2, 答2]
 
 ### 5.1 短历史服务于识别与检索
 
-在 [`_attach_history`](../api/service.py#L224) 放断点。先问“请问怎么退款”，再问“那多久能到账？”。[`scoped_history`](../core/privacy.py#L82) 发现第二问缺少主题，且上一问只含允许的短语，因此保留那句话。若上一问附带姓名、编号或个人备注，分支会提取限定的业务词。另起话题问“会员积分有效期多久”，Live 一般会传空历史。即便历史被过滤，[`has_prior_context`](../agents/agent_orchestrator.py#L640) 仍阻止走仅限首问的检索捷径。
+在 [`_attach_history`](../api/service.py#L224) 放断点。先问“请问怎么退款”，再问“那多久能到账？”。[`scoped_history`](../core/privacy.py#L82) 发现第二问缺少主题，且上一问只含允许的短语，因此保留那句话。若上一问附带姓名、编号或个人备注，分支会提取限定的业务词。另起话题问“会员积分有效期多久”，Live 一般会传空历史。即便历史被过滤，[`has_prior_context`](../agents/agent_orchestrator.py#L646) 仍阻止走仅限首问的检索捷径。
 
 [`Pipeline.run`](../api/service.py#L63) 把 `req.message` 和 `req.history` 送给识别器。继续跟到这三处。
 
@@ -1225,7 +1225,7 @@ $tests = @(
 | 并发串行、访客会话、容量淘汰 | [同会话并发](../tests/test_memory_fallback.py#L64) · [访客与容量](../tests/test_memory_fallback.py#L88) |
 | 冷启动与远端历史合并、丢失回执 | [冷启动](../tests/test_memory_fallback.py#L104) · [回执丢失](../tests/test_memory_fallback.py#L123) |
 | 存活和就绪、超时、回答与监控 | [探针](../tests/test_api_models.py#L32) · [超时](../tests/test_api_models.py#L221) · [退款追问](../tests/test_api_models.py#L102) |
-| 令牌身份、生成请求中的历史、优先转人工 | [身份和工具](../tests/test_provider.py#L150) · [模拟模型与画像](../tests/test_provider.py#L191) · [长会话转人工](../tests/test_provider.py#L320) |
+| 令牌身份、生成请求中的历史、优先转人工 | [身份和工具](../tests/test_provider.py#L150) · [模拟模型与画像](../tests/test_provider.py#L193) · [长会话转人工](../tests/test_provider.py#L322) |
 | 相同追问更换历史、避免继承升级意图 | [分类缓存](../tests/test_intent_recognizer.py#L13) · [主题与升级](../tests/test_intent_recognizer.py#L61) · [无关追问](../tests/test_intent_recognizer.py#L66) |
 | 评测隔离 | [demo 评测只读](../tests/test_api_models.py#L243) |
 | 写回冲突与引用校验 | [交错、冲突和回执](../tests/test_memory_writes.py) · [时间选择、归属、拒答和工具限制](../tests/test_memory_ranking.py) |

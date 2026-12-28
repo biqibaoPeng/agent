@@ -135,7 +135,7 @@ self.cache_misses += 1
 
 优先规则命中后，分类分数直接取 `1.0`。优先查询强制使用 `LOW`，所以“查询转人工的紧急工单”虽然有“紧急”和“转人工”，仍会进入 [`_ticket_query`](../agents/agent_orchestrator.py#L544)。查不到合适的编号时会请用户补充，查询分支不创建新工单。
 
-**这里跳过的是意图模型和知识检索。** live 下的工单查询仍可能通过 [`ticket_status` 工具](../agents/agent_orchestrator.py#L254)让模型组织回答。工具调用失败时，后端会尝试直接查状态。明确转人工则可以直接进入建单流程。两条路径最后都可以写本轮记忆。
+优先分类跳过意图模型和知识检索。[回执里的固定指令](../core/handoff.py#L6)直接用当前用户身份查库。Live 下带完整编号的自然语言查询仍可能通过 [`ticket_status` 工具](../agents/agent_orchestrator.py#L254)让模型组织回答。工具调用失败时，后端会尝试直接查状态。明确转人工则可以直接进入建单流程。两条路径最后都可以写本轮记忆。
 
 ### 4.1 三个看似相近的词，后果不同
 
@@ -167,7 +167,7 @@ for category, keywords in patterns.items():
 
 顺序是 `escalation → technical → billing → account → complaint → request → feedback → query`。都没命中才检查完整问候语，问候命中为 `0.95`，否则是 `other / 0.0`。
 
-拿“登录报错且重复扣款”做一次单步调试。扫描到技术类时，“报错”命中，函数立即返回 `technical`。账单词仍保留在用户原话中。[`_collaboration_targets`](../agents/agent_orchestrator.py#L654) 后面还会检查原话，所以最终两个 Agent 都能参与。这里要分清 **一个主意图** 与 **多个参与回答的 Agent**。
+拿“登录报错且重复扣款”做一次单步调试。扫描到技术类时，“报错”命中，函数立即返回 `technical`。账单词仍保留在用户原话中。[`_collaboration_targets`](../agents/agent_orchestrator.py#L660) 后面还会检查原话，所以最终两个 Agent 都能参与。这里要分清 **一个主意图** 与 **多个参与回答的 Agent**。
 
 ### 5.2 追问用两次上文，作用各不相同
 
@@ -235,7 +235,7 @@ resp = await self.client.messages.create(
 )
 ~~~
 
-代码提取文本块后尝试解析 JSON，并校验枚举和字段。下方示例对照 [模拟供应商测试](../tests/test_provider.py#L296)。
+代码提取文本块后尝试解析 JSON，并校验枚举和字段。下方示例对照 [模拟供应商测试](../tests/test_provider.py#L298)。
 
 ~~~json
 {
@@ -251,7 +251,7 @@ resp = await self.client.messages.create(
 
 这里的“一次调用”限于**意图分类和实体抽取**。同一条 live 对话还可能发生查询改写、重排和生成回答等模型调用。
 
-用 `ECHOMIND_INTENT_STRATEGY` 切换策略。跟进 [`_classify_with_examples`](../core/intent_recognizer.py#L438)，先[检索相似示例](../core/intent_recognizer.py#L559)，再选出加入提示词的样本。`dynamic` 在存在歧义时才额外尝试[动态标签细化](../core/intent_recognizer.py#L570)。临时名称在投票前映射回稳定的业务标签。细化失败仍保留已选示例，临时故障结果不写缓存。无模型的 demo 跳过这些调用。可对照[意图实测](INTENT_LIVE_BENCHMARK.md)、[分类调用测试](../tests/test_provider.py#L139)和[动态策略对照](../tests/test_provider.py#L250)。
+用 `ECHOMIND_INTENT_STRATEGY` 切换策略。跟进 [`_classify_with_examples`](../core/intent_recognizer.py#L438)，先[检索相似示例](../core/intent_recognizer.py#L559)，再选出加入提示词的样本。`dynamic` 在存在歧义时才额外尝试[动态标签细化](../core/intent_recognizer.py#L570)。临时名称在投票前映射回稳定的业务标签。细化失败仍保留已选示例，临时故障结果不写缓存。无模型的 demo 跳过这些调用。可对照[意图实测](INTENT_LIVE_BENCHMARK.md)、[分类调用测试](../tests/test_provider.py#L139)和[动态策略对照](../tests/test_provider.py#L252)。
 
 ### 5.4 字符向量如何工作
 
@@ -489,9 +489,9 @@ asyncio.run(main())
 | [缓存和分数](../tests/test_intent_recognizer.py#L13) | 相同输入命中，改变历史后重新分类，分数在合法区间 |
 | [追问、否定与工单号](../tests/test_intent_recognizer.py#L61) | 延续退款话题、切到配送、拒绝人工、工单编号含 401 |
 | [异常输出不入缓存](../tests/test_resilience.py#L130) | 无效模型分数回退到规则，缓存保持为空 |
-| [分类和实体提取](../tests/test_provider.py#L296) | 默认策略只调用一次模型，过滤不合法实体 |
-| [拒绝人工时生成失败](../tests/test_provider.py#L303) | 系统标记降级，没有误建工单 |
-| [长会话优先升级](../tests/test_provider.py#L320) | 多次紧急转人工复用工单，跳过模型和普通历史读取 |
+| [分类和实体提取](../tests/test_provider.py#L298) | 默认策略只调用一次模型，过滤不合法实体 |
+| [拒绝人工时生成失败](../tests/test_provider.py#L305) | 系统标记降级，没有误建工单 |
+| [长会话优先升级](../tests/test_provider.py#L322) | 多次紧急转人工复用工单，跳过模型和普通历史读取 |
 | [HTTP 退款追问和复合问题](../tests/test_api_models.py#L102) | 确认知识来源、Agent、响应与指标 |
 | [工单状态与隔离](../tests/test_api_models.py#L165) | 并发建单复用活动工单，查询不会额外建单 |
 

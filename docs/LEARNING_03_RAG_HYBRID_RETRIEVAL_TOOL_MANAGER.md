@@ -208,7 +208,7 @@ rows[key] = (chunk, {"title": title, "chunk_index": i, "total_chunks": len(chunk
 
 ### 3.1 原查询怎样变成子查询
 
-先看 [`can_probe_retrieval`](../agents/agent_orchestrator.py#L625)，再跟进 [`search_with_rewrite`](../mcp/tool_manager.py#L368)。在 Live 模式下，已校准的知识库可以先用用户原话查一次。低置信度、历史追问、多 Agent、个人物流、工单、紧急请求等不会走这条捷径。本讲的“那多久能到账？”带有历史，仍走原来的追问路径。
+先看 [`can_probe_retrieval`](../agents/agent_orchestrator.py#L631)，再跟进 [`search_with_rewrite`](../mcp/tool_manager.py#L368)。在 Live 模式下，已校准的知识库可以先用用户原话查一次。低置信度、历史追问、多 Agent、个人物流、工单、紧急请求等不会走这条捷径。本讲的“那多久能到账？”带有历史，仍走原来的追问路径。
 
 原查询已有结果时，[支持度函数](../core/retrieval_routing.py#L23) 先检查关键词、操作约束和前两名的相对差距。第二名达到第一名分数的 80% 就放弃直取。通过检查后，用 `min(第一名分数, 1) × (1 + 相对差距) / 2` 计算支持度。完整流程的参考分为 1，允许差距 0.35。假设首两项得分为 0.9 和 0.3，其他条件均满足，则支持度为 0.75，超过 0.65，可以省下改写和重排。这个阈值来自当前样例库的校准，不能直接套给其他知识库。详见[对照实验和跨库检查](RAG_ROUTING.md)。
 
@@ -451,7 +451,7 @@ for item in r.data:
 
 这里有两个经常被忽略的细节。
 
-- `accept_result(query, item)` 使用进入工具管理器时的原查询，也就是历史补全后的查询。假设“怎么注销账户”被模型改写成“账户安全”，子查询可能搜到密码文档。外层仍要求候选支持原问题中的注销操作。对照 [改写不能丢掉操作约束的测试](../tests/test_provider.py#L313)。
+- `accept_result(query, item)` 使用进入工具管理器时的原查询，也就是历史补全后的查询。假设“怎么注销账户”被模型改写成“账户安全”，子查询可能搜到密码文档。外层仍要求候选支持原问题中的注销操作。对照 [改写不能丢掉操作约束的测试](../tests/test_provider.py#L315)。
 - 去重优先用片段 ID。缺少 ID 时才用“标题加正文”这个二元组。相同块多次出现只保留更高的 `score`。前一节在单个子查询内部融合向量和词项证据。这里合并多个子查询时采用最高分，不累加命中次数。
 
 ### 6.2 何时真的会有 rerank
@@ -1085,8 +1085,8 @@ $tests = @(
 | 同键合并、等待者取消、旧查询迟到 | [并发合并](../tests/test_tool_manager.py#L64)、[缓存失效竞态](../tests/test_tool_manager.py#L92) |
 | 模型输出重复索引，降级文案会不会污染证据 | [重排与去重](../tests/test_resilience.py#L35)、[备用结果过滤](../tests/test_resilience.py#L58) |
 | 半开时只允许一个请求，探测取消能否恢复 | [单探测](../tests/test_tool_manager.py#L53)、[探测取消](../tests/test_resilience.py#L73) |
-| 模型改写能否绕过原操作要求 | [原始意图约束](../tests/test_provider.py#L313) |
-| 退款追问和知识是否进入生成阶段 | [demo 请求](../tests/test_api_models.py#L102)、[模拟模型请求](../tests/test_provider.py#L191) |
+| 模型改写能否绕过原操作要求 | [原始意图约束](../tests/test_provider.py#L315) |
+| 退款追问和知识是否进入生成阶段 | [demo 请求](../tests/test_api_models.py#L102)、[模拟模型请求](../tests/test_provider.py#L193) |
 
 专项测试验证具体行为。第 9 节的 340 条评测需要另外运行，数据集规模断言本身不会检查全部 340 条的排序。模拟模型使用确定性返回，不证明真实供应商的回答质量。
 

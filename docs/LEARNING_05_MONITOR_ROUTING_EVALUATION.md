@@ -375,7 +375,7 @@ def _routing_penalty(success_rate: float, avg_ms: float) -> float:
 
 ### 3.3 回到 Orchestrator 的 `_best_agent`
 
-[`_best_agent`](../agents/agent_orchestrator.py#L678) 只做同类型池内的最大值选择。
+[`_best_agent`](../agents/agent_orchestrator.py#L684) 只做同类型池内的最大值选择。
 
 ~~~python
 def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
@@ -385,7 +385,7 @@ def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
     return max(agents, key=lambda a: a.stats.routing_score())
 ~~~
 
-[`_route`](../agents/agent_orchestrator.py#L605) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L688) 还可以降级到 `GeneralAgent`。
+[`_route`](../agents/agent_orchestrator.py#L611) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L694) 还可以降级到 `GeneralAgent`。
 
 ### 3.4 写回惩罚的时机
 
@@ -398,7 +398,7 @@ if updater:
 self._generate_routing_suggestions(agent_stats)
 ~~~
 
-[`update_routing_penalties`](../agents/agent_orchestrator.py#L729) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
+[`update_routing_penalties`](../agents/agent_orchestrator.py#L735) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
 
 因此一次失败请求不会立刻改变下一条请求的选择。流程是：
 
@@ -1208,8 +1208,8 @@ assert orch._best_agent(AgentType.TECHNICAL) is good
 | [`PerformanceMonitor._loop`](../monitor/performance_monitor.py#L228) | `_active`、`_interval` | 后台采集如何持续和停止 |
 | [`_collect`](../monitor/performance_monitor.py#L243) | `agent_stats`、`tool_stats` | Monitor 读取哪些累计状态 |
 | [`_routing_penalty`](../monitor/performance_monitor.py#L302) | `sr`、`ms`、返回值 | 成功率和延迟如何转成惩罚 |
-| [`update_routing_penalties`](../agents/agent_orchestrator.py#L729) | `monitor_penalty` | 惩罚怎样回写 Agent |
-| [`_best_agent`](../agents/agent_orchestrator.py#L678) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
+| [`update_routing_penalties`](../agents/agent_orchestrator.py#L735) | `monitor_penalty` | 惩罚怎样回写 Agent |
+| [`_best_agent`](../agents/agent_orchestrator.py#L684) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
 | [`/eval/run`](../api/main.py#L267) | `cases`、`dialogs`、`eval_lock` | 评测集和并发限制 |
 | [`EndToEndEvaluator.run`](../evaluation/evaluator.py#L281) | `intent_metrics`、`avg_scores` | 评测结果如何汇总 |
 | [`_detect_regressions`](../evaluation/evaluator.py#L476) | `prev`、`current`、`delta` | 为什么某指标被判退化 |

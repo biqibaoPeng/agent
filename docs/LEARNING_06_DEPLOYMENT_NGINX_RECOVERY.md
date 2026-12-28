@@ -301,9 +301,9 @@ check(chat(questions[1])["degraded"], "未标记 Redis 降级")
 
 ### 5.5 优先路径为什么能转人工和查单
 
-[ChatService._turn](../api/service.py#L244) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.create 写入工单。
+[ChatService._turn](../api/service.py#L244) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.register 写入工单。
 
-TicketStore 用 active_conversation 唯一索引和 BEGIN IMMEDIATE 保护并发建单。相同用户和会话的两次转人工返回同一工单号。查单请求携带工单号时走 ticket_status，读取 SQLite，不依赖 Chroma。
+TicketStore 用 active_conversation 唯一索引和 BEGIN IMMEDIATE 保护并发建单。相同用户和会话的两次转人工返回同一工单号。复制回执中的固定查单指令时走 `ticket_status`，按用户查 SQLite，不依赖 Chroma 或模型。自然语言查询仍可经由只读工具。
 
 本次实测 Chroma 停止期间连续两次转人工，两个响应的 ticket_id 相同。随后查询得到 open，返回没有再次创建工单。它是“业务优先级高于非关键依赖”的具体证据。
 
@@ -400,7 +400,7 @@ $env:ECHOMIND_MODE = 'demo'
 3. test_security_headers_host_policy_and_body_limit 验证安全头和 413。
 4. test_redis_recovery_and_order 用 FakeRedis 断连，验证本地快照、恢复后的顺序和持久性。
 
-再读 [test_priority_handoff_avoids_model_and_retrieval_even_on_long_sessions](../tests/test_provider.py#L320)。它把 memory.get_context 替换成必然失败的函数，连续发起转人工请求仍只能创建一张工单。这是优先路径的单元级证据。
+再读 [test_priority_handoff_avoids_model_and_retrieval_even_on_long_sessions](../tests/test_provider.py#L322)。它把 memory.get_context 替换成必然失败的函数，连续发起转人工请求仍只能创建一张工单。这是优先路径的单元级证据。
 
 ### 7.2 启动独立 Compose 演示栈
 
