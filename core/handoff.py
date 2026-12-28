@@ -4,6 +4,11 @@ from core.shipping import SHIPPING_TOPIC
 from tools.tickets import TicketRegistration
 
 
+def ticket_command(ticket_id: str) -> str:
+    """Exact instruction shared by the receipt and its authenticated reader."""
+    return f"查询工单 {ticket_id}"
+
+
 def ticket_receipt(answer: str, subject: str, ticket: TicketRegistration) -> str:
     states = {"open": "待人工受理", "in_progress": "人工处理中"}
     if not ticket.ticket_id or ticket.status not in states:
@@ -14,7 +19,7 @@ def ticket_receipt(answer: str, subject: str, ticket: TicketRegistration) -> str
         ("抱歉让您为包裹的事费心了。" if shipping else "") + answer,
         f"{action}，当前状态为{states[ticket.status]}。目前还没有接通实时坐席。",
         "请保留工单号。用当前账号复制并发送下面这一行，就能查看处理进度：",
-        f"查询工单 {ticket.ticket_id}",
+        ticket_command(ticket.ticket_id),
     ]
     if shipping:
         lines.append(

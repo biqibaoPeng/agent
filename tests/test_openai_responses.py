@@ -156,27 +156,39 @@ async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
             "账单服务专家" in system and "物流配送支持规范" not in system and "退款政策" in prompt
             for system, prompt in prompts
         )
-        starts = [r for r in requests if r.get("tools")]
-        assert len(starts) == 2
-        for r in starts:
-            (tool,) = r["tools"]
-            (bound_id,) = tool["parameters"]["properties"]["ticket_id"]["enum"]
-            assert len(bound_id) == 32 and bound_id in r["input"][0]["content"]
-            assert (
-                tool["type"] == "function"
-                and tool["strict"]
-                and tool["parameters"]["required"] == ["ticket_id"]
-            )
-            assert r["tool_choice"] == {"type": "function", "name": "ticket_status"}
-            assert not r["parallel_tool_calls"] and r["include"] == ["reasoning.encrypted_content"]
-        finishes = [r for r in requests if r["input"][-1].get("type") == "function_call_output"]
-        assert [r["input"][-1]["output"] for r in finishes] == ["open", "resolved"]
-        for r in finishes:
-            assert "tools" not in r and "tool_choice" not in r
-            _, reasoning, call, result = r["input"]
-            assert reasoning["encrypted_content"] == "stub-" + call["call_id"]
-            assert call["call_id"] == result["call_id"]
+        # Both status reads use the receipt verbatim. No ticket identifier
+        # needs to leave the application on this path.
+        assert not any(r.get("tools") for r in requests)
+        assert not any(r["input"][-1].get("type") == "function_call_output" for r in requests)
+        assert all(
+            event["trace"] == ["intent", "ticket_status"] and not event["degraded"]
+            for stage, event in events
+            if stage == "ticket"
+        )
         assert KEY not in json.dumps(live)
+
+
+def assert_ticket_exchanges(requests, expected):
+    starts = [r for r in requests if r.get("tools")]
+    assert len(starts) == len(expected)
+    for r in starts:
+        (tool,) = r["tools"]
+        (bound_id,) = tool["parameters"]["properties"]["ticket_id"]["enum"]
+        assert len(bound_id) == 32 and bound_id in r["input"][0]["content"]
+        assert (
+            tool["type"] == "function"
+            and tool["strict"]
+            and tool["parameters"]["required"] == ["ticket_id"]
+        )
+        assert r["tool_choice"] == {"type": "function", "name": "ticket_status"}
+        assert not r["parallel_tool_calls"] and r["include"] == ["reasoning.encrypted_content"]
+    finishes = [r for r in requests if r["input"][-1].get("type") == "function_call_output"]
+    assert [r["input"][-1]["output"] for r in finishes] == expected
+    for r in finishes:
+        assert "tools" not in r and "tool_choice" not in r
+        _, reasoning, call, result = r["input"]
+        assert reasoning["encrypted_content"] == "stub-" + call["call_id"]
+        assert call["call_id"] == result["call_id"]
 
 
 @pytest.mark.parametrize("routing", ["full", "auto"])
@@ -201,7 +213,12 @@ async def test_factory_isolation_fallback_and_close(
                 ask("owner", "物流转人工"), ask("other", "请转人工")
             )
             assert ticket["ticket_id"] != second["ticket_id"] and stub.calls == []
-            calls = ["查询工单 " + x["ticket_id"] for x in (ticket, second)]
+            commands = ["查询工单 " + x["ticket_id"] for x in (ticket, second)]
+            own, foreign = await asyncio.gather(*(ask("owner", msg) for msg in commands))
+            assert "open" in own["response"] and "未找到" in foreign["response"]
+            assert not stub.calls
+            assert all(not r["degraded"] and not r["agents"] for r in (own, foreign))
+            calls = [f"请问工单 {x['ticket_id']} 的进度如何？" for x in (ticket, second)]
             own, foreign = await asyncio.gather(*(ask("owner", msg) for msg in calls))
             assert "open" in own["response"] and "未找到" in foreign["response"]
             exchanges = [b["input"] for _, _, b in stub.calls if len(b["input"]) > 1]
@@ -216,6 +233,16 @@ async def test_factory_isolation_fallback_and_close(
             fallback = await ask("owner", calls[0])
             assert fallback["degraded"] and "ticket_lookup_fallback" in fallback["trace"]
             assert not fallback["ticket_id"] and "open" in fallback["response"]
+            stub.bad_tool = False
+            # A free-form question still exercises the complete Responses tool protocol.
+            start = len(stub.calls)
+            assert "open" in (await ask("owner", calls[0]))["response"]
+            rt.tickets.change(ticket["ticket_id"], 1, "in_progress")
+            rt.tickets.change(ticket["ticket_id"], 2, "resolved")
+            assert "resolved" in (await ask("owner", calls[0]))["response"]
+            assert_ticket_exchanges(
+                [body for _, _, body in stub.calls[start:]], ["open", "resolved"]
+            )
             stub.fail = True
             failed = await ask("owner", "查一下物流")
             assert failed["degraded"] and not failed["agents"]

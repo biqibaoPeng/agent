@@ -367,6 +367,11 @@ def test_fresh_regrade_requires_current_checkout_and_all_raw_reviews(
 
     _, before, _, after, _ = published
     saved = verify.entry("live_after")
+    # Simulate a subsequent checkout with the same prompt and fixtures.
+    saved["code"] = "a" * 64
+    monkeypatch.setattr(verify.benchmark_lightmem, "experiment_digest", lambda: "a" * 64)
+    with pytest.raises(ValueError, match="Different Live"):
+        verify.check_live(saved, before, after, version="release")
     meta = {k: v for k, v in saved.items() if k != "rows"}
     monkeypatch.setattr(
         verify_shipping, "settings_for_run", lambda *args: SimpleNamespace(model=saved["model"])

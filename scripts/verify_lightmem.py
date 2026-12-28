@@ -295,6 +295,10 @@ def check_live(data, before, after, *, locked=True, version="initial"):
         "interrupted": (STORAGE, EXTRA["live_interrupted"]),
         "release": (RELEASE, EXTRA["live_after"]),
     }[version]
+    if version == "release" and not locked:
+        # A fresh full run must belong to the current checkout. Archived
+        # evidence above stays bound to its original application and checksum.
+        code = benchmark_lightmem.experiment_digest()
     require(
         {k: v for k, v in data.items() if k != "rows"}
         == dict(

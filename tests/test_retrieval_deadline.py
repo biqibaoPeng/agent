@@ -99,6 +99,12 @@ async def test_503_answers_do_not_authorize_tickets_in_adaptive_service(
             lookup = await ask("查询工单 " + ticket)
             foreign = await ask("查询工单 " + ticket, key="v")
             assert "open" in lookup["response"] and "未找到" in foreign["response"]
+            assert len(stub.calls) == before and not lookup["degraded"] and not foreign["degraded"]
+            assert all(r["trace"] == ["intent", "ticket_status"] for r in (lookup, foreign))
+            question = f"请问工单 {ticket} 的进度如何？"
+            lookup = await ask(question)
+            foreign = await ask(question, key="v")
+            assert "open" in lookup["response"] and "未找到" in foreign["response"]
             assert all("ticket_lookup_fallback" in r["trace"] for r in (lookup, foreign))
             assert count() == 1
             urgent = await ask("紧急，账号被盗", "urgent")

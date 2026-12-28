@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
-from core import personal_recall
+from core import handoff, personal_recall
 from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
@@ -548,14 +548,20 @@ class AgentOrchestrator:
         degraded = False
         agents = []
         if len(ids) == 1 and req.ticket_lookup:
-            reply = await self._execute(req, AgentType.GENERAL)
-            if reply.success:
-                agents.append(reply.agent_type.value)
-                content = reply.content
-            else:
-                degraded = True
+            # The command printed on a committed receipt already names the one
+            # allowed read. Both paths use the same owner-bound lookup.
+            if req.message.strip() == handoff.ticket_command(ids[0]):
                 content = "工单状态为 " + await req.ticket_lookup(ids[0])
-                req.trace.append("ticket_lookup_fallback")
+                req.trace.append("ticket_status")
+            else:
+                reply = await self._execute(req, AgentType.GENERAL)
+                if reply.success:
+                    agents.append(reply.agent_type.value)
+                    content = reply.content
+                else:
+                    degraded = True
+                    content = "工单状态为 " + await req.ticket_lookup(ids[0])
+                    req.trace.append("ticket_lookup_fallback")
         return OrchestratorResult(
             request_id=req.request_id,
             response=content,

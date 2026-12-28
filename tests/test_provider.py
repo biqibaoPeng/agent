@@ -163,24 +163,26 @@ async def test_permissions_and_model_tool_round_trip(live):
     assert (await http.get("/tickets/" + ticket_id, headers=token(OTHER))).status_code == 404
     assert (await http.get("/tickets/" + ticket_id, headers=token(OWNER))).status_code == 200
     provider.ticket_id = ticket_id
+    query = f"请问工单 {ticket_id} 的进度如何？"
     for key, expected in [(OWNER, "open"), (OTHER, "未找到")]:
-        r = await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(key))
+        direct = await http.post(
+            "/chat", json={"message": "查询工单 " + ticket_id}, headers=token(key)
+        )
+        assert direct.json()["response"] == "工单状态为 " + expected and not provider.calls
+    for key, expected in [(OWNER, "open"), (OTHER, "未找到")]:
+        r = await http.post("/chat", json={"message": query}, headers=token(key))
         assert r.json()["response"] == "查询结果 " + expected
         assert r.json()["trace"] == ["intent", "ticket_status"]
         schema = provider.calls[-2]["tools"][0]["input_schema"]
         assert schema["properties"]["ticket_id"] == {"type": "string", "enum": [ticket_id]}
         assert "tools" not in provider.calls[-1]
     provider.ticket_id = ("0" if ticket_id[0] != "0" else "1") + ticket_id[1:]
-    invalid = (
-        await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(OWNER))
-    ).json()
+    invalid = (await http.post("/chat", json={"message": query}, headers=token(OWNER))).json()
     assert invalid["degraded"] and "open" in invalid["response"]
     assert invalid["trace"] == ["intent", "ticket_argument_rejected", "ticket_lookup_fallback"]
     provider.ticket_id = ticket_id
     provider.wrong_tool = True
-    failed = (
-        await http.post("/chat", json={"message": "查询工单 " + ticket_id}, headers=token(OWNER))
-    ).json()
+    failed = (await http.post("/chat", json={"message": query}, headers=token(OWNER))).json()
     assert failed["degraded"] and not failed["escalated"]
     assert failed["ticket_id"] is None and "open" in failed["response"]
     assert "ticket_lookup_fallback" in failed["trace"]
