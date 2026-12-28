@@ -12,7 +12,7 @@
 | P1 | 证据充分性 | [Sufficient Context 和 AbstentionBench](RAG_EVIDENCE_SUFFICIENCY.md) | 正式对照、发版复测和物流回归全部通过 |
 | P1 | 检索与 Agent 路由 | [RAGRouter 复现和服务对照](RAG_ROUTING.md) | 第三版通过，48/48 持平，模型请求 176 → 109，24 道复测也通过 |
 | P1 | 多层记忆 | [LongMemEval、MemoryAgentBench 与 Live 对照](MEMORY_EVALUATION.md) | 第五版通过，18 道更新和日期题从 0 到 17，双进程 Redis 缺失 32 → 0 轮 |
-| P1 | 工具权限与隐私 | ASB、CI-Work | 验证越权拦截、敏感信息泄露和正常任务通过率 |
+| P1 | 工具权限与隐私 | [ASB 与 CI-Work 评测方案](PRIVACY_EVALUATION.md) | 冻结 24 道业务题、6 道追问、122 组信息流与 51 个正常任务的工具权限检查 |
 | P2 | 关系索引、记忆成本 | SiReRAG、LightMem | 有真实跨文档或长会话需求后再评估 |
 
 ## 本次物流模块的通过条件
