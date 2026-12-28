@@ -10,9 +10,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List
+from uuid import uuid4
 
 import redis.asyncio as redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError, WatchError
+from redis.exceptions import TimeoutError as RedisTimeout
 
 from core.llm_utils import extract_text_content
 from core.privacy import redact
@@ -35,6 +38,8 @@ class Message:
     content: str
     timestamp: datetime = field(default_factory=datetime.now)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    # Stable across storage retries. Independent HTTP requests get new IDs.
+    message_id: str = field(default_factory=lambda: uuid4().hex, repr=False)
 
 
 @dataclass
@@ -155,6 +160,7 @@ class MemoryManager:
                 content=msg.content,
                 ts=msg.timestamp.isoformat(),
                 metadata=msg.metadata,
+                mid=msg.message_id,
             )
         )
 
@@ -172,6 +178,8 @@ class MemoryManager:
                         d["content"],
                         datetime.fromisoformat(d["ts"]),
                         d.get("metadata", {}),
+                        # A fresh ID on every read would invalidate legacy prefixes.
+                        message_id=d["mid"] if isinstance(d.get("mid"), str) else "",
                     )
                 )
             except (ValueError, KeyError, TypeError):
@@ -237,13 +245,17 @@ class MemoryManager:
             allow_compaction=compact,
         )
 
-    @classmethod
-    def _unacknowledged(cls, messages, pending):
-        # A timeout after EXEC may leave a locally pending turn on the server.
+    @staticmethod
+    def _unacknowledged(messages, pending):
+        # A batch is appended atomically, in order. The last visible ID also
+        # acknowledges its prefix, even when compaction removed the older rows.
         if not pending:
             return []
-        known = {cls._encode(m) for m in messages}
-        return [m for m in pending if cls._encode(m) not in known]
+        known = {m.message_id for m in messages if m.message_id}
+        for i in range(len(pending) - 1, -1, -1):
+            if pending[i].message_id in known:
+                return pending[i + 1 :]
+        return pending
 
     async def _append(self, user_id, conv_id, incoming, *, context=None, allow_compaction=True):
         key = self._wm_key(user_id, conv_id)
@@ -286,7 +298,9 @@ class MemoryManager:
         summary_key = key + ":summary"
         prepared = []
         text = ""
-        for _ in range(self.WRITE_ATTEMPTS):
+        uncertain_episode = None
+        # One final read is allowed to confirm a lost reply, never an extra write.
+        for attempt in range(self.WRITE_ATTEMPTS + 1):
             try:
                 async with self._redis.pipeline(transaction=True) as pipe:
                     await pipe.watch(key, summary_key)
@@ -296,7 +310,10 @@ class MemoryManager:
                     # Re-read before retrying, including this exact in-flight turn.
                     additions = self._unacknowledged(stored, pending + incoming)
                     if not additions:
-                        return stored, summary, None
+                        # Our final ID is durable. Finish an interrupted post-commit archive.
+                        return stored, summary, uncertain_episode
+                    if attempt == self.WRITE_ATTEMPTS:
+                        break
                     messages = stored + additions
                     compact = allow_compaction and len(messages) >= self.COMPRESS_AT
                     if compact and (
@@ -321,7 +338,13 @@ class MemoryManager:
                         pipe.lpush(key, *(self._encode(m) for m in additions))
                         pipe.ltrim(key, 0, self.WORKING_MAX - 1)
                         pipe.expire(key, self.TTL)
-                        await pipe.execute()
+                        uncertain_episode = episode
+                        try:
+                            await pipe.execute()
+                        except (RedisConnectionError, RedisTimeout, OSError):
+                            # EXEC may have landed. Reconcile via the next WATCH
+                            # instead of blindly replaying a compacted batch.
+                            continue
                         return messages, summary, episode
                 # Release WATCH and the connection during model work. Recheck
                 # the prefix before trimming; a concurrent append may be retained.
@@ -361,9 +384,10 @@ class MemoryManager:
 
     async def _archive(self, user, conv, last, summary):
         try:
-            key = hashlib.sha256(
-                json.dumps([user, conv, last.timestamp.isoformat()]).encode()
-            ).hexdigest()
+            identity = [user, conv, last.timestamp.isoformat()]
+            if last.message_id:
+                identity.append(last.message_id)
+            key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
             await asyncio.to_thread(
                 self._episodic.upsert,
                 ids=[key],
