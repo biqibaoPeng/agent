@@ -199,6 +199,13 @@ def save(path, report):
         stream.write(',\n  "rows": [\n    ' + ",\n    ".join(entries) + "\n  ]\n}\n")
 
 
+def session_time(stamp):
+    """Use the source clock, not array position. Sessions can be shuffled within a day."""
+    day, _, clock = stamp.split()
+    moment = datetime.strptime(f"{day} {clock}", "%Y/%m/%d %H:%M")
+    return moment.date().isoformat(), moment.toordinal() * 1440 + moment.hour * 60 + moment.minute
+
+
 def corpora(paths):
     """Keep question labels separate from the ordered texts supplied to the index."""
     import pyarrow.parquet as pq
@@ -209,8 +216,8 @@ def corpora(paths):
             zip(e["haystack_sessions"], e["haystack_dates"], strict=True)
         ):
             turns = [t for t in session if t["role"] == "user"]
-            day = datetime.strptime(stamp.split()[0], "%Y/%m/%d").date().isoformat()
-            docs.append((" ".join(t["content"] for t in turns)[:800], day, j))
+            day, minute = session_time(stamp)
+            docs.append((" ".join(t["content"] for t in turns)[:800], day, minute))
             if any(t.get("has_answer") for t in turns):
                 correct.append(j)
         query = {

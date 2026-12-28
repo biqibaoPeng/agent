@@ -248,3 +248,22 @@ def test_same_day_order_is_relative_keeps_semantic_positions_and_never_invents_t
         "[窗口截至 2026-06-11，日内序号1] 旧",
     ]
     assert MemoryManager._display_windows([episodes[0], episodes[0]]) == [episodes[0].display()] * 2
+
+
+@pytest.mark.parametrize(
+    "lead", ["- 用户：", "- 客户: ", "* **用户**：", "• 用户：", "1. 用户：", "用户：", "user: "]
+)
+def test_speaker_labels_cannot_merge_independent_latest_fields(lead):
+    facts = [
+        Episode(lead + "常用笔记主题颜色是银杏黄。", 1, "2026-11-12"),
+        Episode(lead + "常用笔记主题颜色是湖水蓝。", 2, "2026-11-12"),
+        Episode(lead + "书签图案是风帆。", 3, "2026-11-12"),
+    ]
+    assert select("我目前常用的笔记主题颜色是什么？", facts) == [1, 2]
+    assert select("我的最新书签图案是什么？", facts) == [2, 1]
+    assert select("我最开始的笔记主题颜色是什么？", facts) == [0, 1, 2]
+
+
+def test_ambiguous_nested_labels_do_not_claim_an_attribute():
+    facts = [Episode("- 资料：用户的背景色是白色。", 1), Episode("- 资料：用户的书签是花朵。", 2)]
+    assert select("我目前的背景色是什么？", facts) == [0, 1]

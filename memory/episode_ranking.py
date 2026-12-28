@@ -62,13 +62,21 @@ def explicit_day(query):
 def _field(text):
     """Identify a single repeated field, never collapse free-form multi-fact summaries."""
     line = unicodedata.normalize("NFKC", text).casefold().strip(" .。！!\n")
+    # Strip list markup before a speaker prefix. Otherwise every "- 用户：..."
+    # record collapses into the same field regardless of the actual subject.
+    line = re.sub(r"^(?:[-*•]|\d+[.)、])\s*", "", line).replace("**", "")
+    line = re.sub(r"^(?:the user|user|客户|用户|本人|你|我)\s*:\s*", "", line)
+    line = re.sub(r"^(?:用户(?:说|表示)?|我的)\s*", "", line)
     if not line or len(line) > 200 or re.search(r"[\n。?!？;；，,]|\.\s", line):
         return ""
-    line = re.sub(r"^(?:user:|用户(?:说|表示)?[:：]?|我的)\s*", "", line)
     match = _SEPARATOR.search(line)
     if match:
         name = line[: match.start()].strip()
-        return name if len(name) >= 2 and line[match.end() :].strip() else ""
+        value = line[match.end() :].strip()
+        if match[0] in (":", "=") and _SEPARATOR.search(value):
+            # An unidentified label introducing another statement is not a field.
+            return ""
+        return name if len(name) >= 2 and value else ""
     tokens = list(_EN_PREDICATE.finditer(line))
     if not tokens:
         return ""

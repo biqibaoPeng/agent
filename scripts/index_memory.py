@@ -14,7 +14,10 @@ INDEX = CACHE / "neighbors"
 
 def signature(docs, questions):
     # Labels, task IDs and answer-bearing session identifiers never reach the index.
-    payload = [POOL, docs, [q["question"] for q in questions]]
+    # Neighbors depend on document positions. Observation time is consumed only
+    # by the selector after the immutable source files have been verified.
+    positions = [(text, day, i) for i, (text, day, _) in enumerate(docs)]
+    payload = [POOL, positions, [q["question"] for q in questions]]
     return sha(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
 

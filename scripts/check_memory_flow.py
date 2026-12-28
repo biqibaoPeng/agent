@@ -23,8 +23,13 @@ from scripts.evidence_benchmark import usage
 from scripts.memory_reference import require, save, sha
 from scripts.verify_shipping import settings_for_run
 
-VALUES = ("银杏黄", "湖水蓝")
+VALUES = ("银杏黄", "湖水蓝", "风帆")
 ASK = "你还记得我目前常用的笔记主题颜色是什么吗？"
+CHECKS = (
+    ("owner", "owner", ASK, VALUES[1]),
+    ("other", "other", ASK, "不清楚"),
+    ("independent", "owner", "还记得我之前提到的书签图案是什么吗？", VALUES[2]),
+)
 
 
 class FlowClient(ContextClient):
@@ -38,7 +43,7 @@ class FlowClient(ContextClient):
         return result
 
 
-def verify(data):
+def verify(data, *, pilot=False):
     require(
         set(data)
         == {
@@ -56,8 +61,9 @@ def verify(data):
         "Unexpected flow data",
     )
     rows = data["rows"]
-    require(len(rows) == 4, "Incomplete memory flow")
-    for i, row in enumerate(rows[:2]):
+    count = 2 if pilot else len(VALUES)
+    require(len(rows) == count * 2, "Incomplete memory flow")
+    for i, row in enumerate(rows[:count]):
         require(
             set(row)
             == {
@@ -86,16 +92,20 @@ def verify(data):
             and row["ok"],
             "Missing committed summary",
         )
-    for i, row in enumerate(rows[2:]):
+    for i, row in enumerate(rows[count:]):
         require(
             set(row) == {"stage", "correct", "fresh", "isolated", "response_sha256", "trace", "ok"}
             and re.fullmatch("[a-f0-9]{64}", row["response_sha256"])
-            and row["stage"] == ("owner", "other")[i]
+            and row["stage"] == CHECKS[i][0]
             and row["ok"]
             and row["correct"]
             and row["fresh"]
             and row["trace"]
-            == ["intent", "memory_recall", ("memory_supported", "memory_insufficient")[i]]
+            == [
+                "intent",
+                "memory_recall",
+                "memory_insufficient" if CHECKS[i][1] == "other" else "memory_supported",
+            ]
             and row["isolated"],
             "Failed independent recall",
         )
@@ -110,8 +120,8 @@ def verify(data):
         "Memory flow side effect or outage",
     )
     return {
-        "archives": 2,
-        "recall": 2,
+        "archives": count,
+        "recall": count,
         "denied": data["denied"],
         "requests": data["usage"]["requests"],
     }
@@ -172,7 +182,8 @@ async def measure(url, folder):
         for i, value in enumerate(VALUES):
             cid = f"notes-{i}"
             before = provider.summaries
-            fact = f"我的常用笔记主题颜色是{value}。"
+            field = "常用笔记主题颜色" if i < 2 else "书签图案"
+            fact = f"我的{field}是{value}。"
             initial = await post("owner", cid, fact)
             clean = ok(initial)
             for _ in range(6):
@@ -208,21 +219,21 @@ async def measure(url, folder):
                 )
             )
             print("archive", i, rows[-1], flush=True)
-        for i, who in enumerate(("owner", "other")):
-            cid = "new-notes"
-            ctx = await mem.get_context(who, cid, ASK)
-            resp = await post(who, cid, ASK)
+        for stage, who, question, expected in CHECKS:
+            cid = "new-notes" if stage != "independent" else "new-bookmark"
+            ctx = await mem.get_context(who, cid, question)
+            resp = await post(who, cid, question)
             body = resp.json() if resp.status_code == 200 else {}
             answer = body.get("response", "")
             local_review.append({"history": provider.history, "answer": answer})
             rows.append(
                 dict(
-                    stage=who,
-                    correct=normalize(answer) == (VALUES[-1] if not i else "不清楚"),
+                    stage=stage,
+                    correct=normalize(answer) == expected,
                     fresh=not ctx.recent_messages and not ctx.summary,
                     isolated=(
-                        VALUES[-1] in provider.history
-                        if not i
+                        expected in provider.history
+                        if who == "owner"
                         else not ctx.relevant_history
                         and not provider.history
                         and not any(v in answer for v in VALUES)
@@ -232,7 +243,7 @@ async def measure(url, folder):
                     ok=ok(resp) and not body.get("sources") and not body.get("knowledge_used"),
                 )
             )
-            print("recall", who, rows[-1], flush=True)
+            print("recall", stage, rows[-1], flush=True)
         before = provider.requests
         forbidden = await post("other", "wrong-owner", ASK, user_id="owner")
         require(provider.requests == before, "Spoofed identity reached the provider")
