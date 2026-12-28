@@ -32,7 +32,7 @@ from core import handoff, personal_recall
 from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
-from core.llm_utils import ModelClient, extract_text_content
+from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.shipping import (
     RETURN_RULE_TASK,
     TRACKING_NUMBER,
@@ -709,10 +709,16 @@ class AgentOrchestrator:
 
         # 专属 Agent 失败时降级到 GeneralAgent
         if fallback_allowed and not response.success and agent.agent_type != AgentType.GENERAL:
-            logger.warning(f"{agent_type.value} 失败，降级到 GeneralAgent")
             fallback = self._best_agent(AgentType.GENERAL)
             if fallback:
-                response = await fallback.handle(req)
+                # Both agents share a provider. A second generation must leave
+                # time to return the failure and persist the conversation.
+                retry = await before_deadline(req.optional_retrieval_until, fallback.handle, req)
+                if retry is not None:
+                    logger.warning("%s 失败，降级到 GeneralAgent", agent_type.value)
+                    return retry
+                req.trace.append("fallback_budget_exhausted")
+                logger.warning("备用回答预算已耗尽")
 
         return response
 

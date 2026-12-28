@@ -63,6 +63,26 @@ def observation(turns):
     return f"user: {note}" if note else None
 
 
+# A receipt ends the turn, so match the attribute and its value together.
+# Unrecognized descriptions, requests and incidents keep the normal route.
+_SETTING = re.compile(
+    r"我的(?:常用|惯用)[\u4e00-\u9fff]{0,6}(?:"
+    r"(?:颜色|配色|底色|主题)[是为][浅深淡明暗亮暖冷墨]?[红黄橙绿青蓝紫黑白灰粉棕褐杏米金银暖冷明暗]色|"
+    r"视图[是为](?:日|周|月|年|列表|日历|看板)视图|"
+    r"布局[是为](?:单列|双列|三列|横排|竖排)|"
+    r"字体[是为](?:宋体|黑体|楷体|仿宋|微软雅黑)|"
+    r"语言[是为](?:(?:简体|繁体)?中文|英文|法文|德文|日文|韩文)|"
+    r"格式[是为](?:pdf|docx?|xlsx?|csv|json|txt|markdown|png|jpe?g)"
+    r")[。.]?",
+    re.I,
+)
+
+
+def is_preference_statement(message: str) -> bool:
+    """Only explicit habitual preferences qualify for an immediate acknowledgement."""
+    return bool(_SETTING.fullmatch(message)) and observation([("user", message)]) is not None
+
+
 def prepare(turns, *, adaptive, limit=800):
     """Return a local summary or the exact input to one model call, plus the old fallback."""
     lines = [f"{role}: {body[:500]}" for role, body in turns]

@@ -7,7 +7,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 from anthropic import AsyncAnthropic
 
-from agents.agent_orchestrator import AgentOrchestrator, Request
+from agents.agent_orchestrator import AgentOrchestrator, AgentType, OrchestratorResult, Request
 from core import personal_recall, privacy
 from core.handoff import ticket_receipt
 from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
@@ -19,7 +19,7 @@ from evaluation.evaluator import EndToEndEvaluator
 from mcp.knowledge_base import KnowledgeBase
 from mcp.tool_manager import MCPToolManager, Tool
 from memory.conversation_memory import MemoryManager
-from memory.summary_budget import SummaryBudget
+from memory.summary_budget import SummaryBudget, is_preference_statement
 from monitor.performance_monitor import PerformanceMonitor
 from tools.tickets import TicketStore
 
@@ -197,8 +197,8 @@ class ChatService:
         reason = ""
         try:
             async with asyncio.timeout(self.settings.chat_timeout) as timer:
-                # Up to three serial optional calls share one absolute deadline.
-                # Reserve the last third for the answer, verification and storage.
+                # Optional retrieval and a specialist retry share an absolute deadline.
+                # Reserve the last third for required answering and storage.
                 # Waiting for the conversation lock counts against both deadlines.
                 if self.settings.adaptive_retrieval:
                     req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
@@ -248,6 +248,7 @@ class ChatService:
         # A status lookup receives only the supplied id, not previous conversation data.
         priority = self.pipeline.orch.recognizer.priority_intent(req.message)
         ctx = None
+        preference = False
         if priority is None:
             ctx = await self.memory.get_context(user, conv, query=req.message)
             self._attach_history(req, ctx)
@@ -257,9 +258,11 @@ class ChatService:
                 and self.settings.memory_retrieval == "temporal"
                 and self.settings.evidence_policy == "verified"
                 and not user.startswith("guest:")
-                and personal_recall.eligible(req.message)
             ):
-                req.recall_records = personal_recall.records(ctx)
+                if personal_recall.eligible(req.message):
+                    req.recall_records = personal_recall.records(ctx)
+                elif self.pipeline.shipping_workflow is None:
+                    preference = is_preference_statement(req.message)
 
         async def lookup(ticket_id):
             try:
@@ -269,7 +272,13 @@ class ChatService:
                 return "未找到"
 
         req.ticket_lookup = lookup
-        result = await self.pipeline.run(req)
+        if preference:
+            # Acknowledge receipt only. The ordinary write below can still fail.
+            req.intent, req.confidence, req.urgency = IntentCategory.OTHER, 1.0, UrgencyLevel.LOW
+            req.trace.extend(["intent", "preference_acknowledged"])
+            result = OrchestratorResult(req.request_id, "收到。", AgentType.GENERAL, req.intent)
+        else:
+            result = await self.pipeline.run(req)
         ticket_id = None
         if result.escalated:
             ticket = await asyncio.to_thread(
