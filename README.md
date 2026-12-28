@@ -14,6 +14,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
 - 评测同时覆盖意图准确率、对话关键词回归、LLM 评审和检索排序
 - 混合检索支持 FTS5 + Chroma、可回退的 RRF、基于查询置信度的融合和公开数据集评测，详见 [RAG 优化报告](docs/RAG_HYBRID_OPTIMIZATION.md)
+- 在 18 道合成更新与日期题上，时间重选和原文核验使 Live 严格回答从 0/18 提到 17/18。真实 Redis 双实例交错完整写回从 4/16 提到 16/16。[记忆报告](docs/MEMORY_EVALUATION.md)另列 1,300 道公开检索题和未观察到答案提升的多跳诊断。
 - 在默认 45 秒时限和六篇内置资料上，完整检索和自适应检索均通过 48/48 道固定客服题，Live 模型请求 176 → 109，减少 38.07%。另 24 道问法复测均通过，调用 85 → 58。详见[检索路由报告](docs/RAG_ROUTING.md)、[45 秒逐题记录](docs/RAG_ROUTING_RELEASE.md)与[早期 120 秒实验](docs/RAG_ROUTING_CASES.md)
 - Live 单 Agent 文档问答会核对模型引用的原文。24 道资料不足题中，仍附无关来源的题数从 24 降到 1，修复赔偿条款的处理后同题复测为 0。公开集结果、成本和限制见[证据充分性报告](docs/RAG_EVIDENCE_SUFFICIENCY.md)
 - 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
@@ -85,6 +86,12 @@ python -m scripts.check_route_release
 python -m scripts.report_routing --folder docs/evidence/routing/release --case refund-01
 ~~~
 
+### 会话记忆与写回
+
+默认 `ECHOMIND_MEMORY_RETRIEVAL=temporal`。同一用户的情景记忆先取至多 24 条候选，结合主题和归档时间选至多 3 条。已认证的 Live 用户询问自己的低风险历史时，服务可以只读核对原文短语。业务规则和工单仍走原流程。切换为 `semantic` 并重启可恢复语义前三条及原回答逻辑，Redis 写回保护继续生效。
+
+`python -m scripts.verify_memory` 离线核对[记忆评测](docs/MEMORY_EVALUATION.md)。`python -m scripts.check_memory_writes` 用模拟 Redis 跑 16 组交错，安装 Docker 后加 `--redis` 可用本机临时实例重测。只读核对不会访问 Live 模型。
+
 ## Docker Compose
 
 必须显式选择配置文件，避免把宿主机配置意外带入演示栈
@@ -150,7 +157,7 @@ python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
 .\.venv-win\Scripts\python.exe -X utf8 -m scripts.verify_shipping --live --tasksetly
 ~~~
 
-[最新物流复测](docs/RAG_EVIDENCE_SUFFICIENCY.md#物流追问的反例)完成 119/119 次请求，意图正确 10/10，结合政策原文和工单回读的独立评审通过 13/13。线上聊天另按固定关键词命中 10/13。[早期真实模型报告](docs/SHIPPING_LIVE_VALIDATION.md)保留了 120 次调用、意图 9/10、评审 8/13 的失败结果。两版评审可见的资料不同，报告另列相同评分条件下的结果。
+[记忆版物流复测](docs/MEMORY_EVALUATION.md#第五版回归和验收)完成 118/118 次请求，意图 10/10，独立评审 13/13，原始对话关键词 12/13。报告也保留前两次上游错误和一次中断。[证据模块物流复测](docs/RAG_EVIDENCE_SUFFICIENCY.md#物流追问的反例)完成 119/119 次请求，意图正确 10/10，结合政策原文和工单回读的独立评审通过 13/13。线上聊天另按固定关键词命中 10/13。[早期真实模型报告](docs/SHIPPING_LIVE_VALIDATION.md)保留了 120 次调用、意图 9/10、评审 8/13 的失败结果。两版评审可见的资料不同，报告另列相同评分条件下的结果。
 
 应用层会限制请求体大小并返回安全响应头。Nginx 入口额外提供请求限流、连接数限制和上传大小限制。公网部署仍需在 TLS 终止层配置 HTTPS、HSTS 和 WAF。
 
@@ -175,6 +182,7 @@ python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
 - 从 [api/service.py](api/service.py) 进入请求编排
 - 从 [agents/agent_orchestrator.py](agents/agent_orchestrator.py) 进入 Agent 路由
 - 从 [memory/conversation_memory.py](memory/conversation_memory.py) 和 [tools/tickets.py](tools/tickets.py) 进入一致性设计
+- 从 [memory/episode_ranking.py](memory/episode_ranking.py) 和 [core/personal_recall.py](core/personal_recall.py) 跟踪跨会话筛选及引用检查
 - 从 [mcp/knowledge_base.py](mcp/knowledge_base.py) 和 [evaluation/retrieval.py](evaluation/retrieval.py) 进入 RAG 评测
 
 ## 安全和维护提醒

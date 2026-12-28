@@ -101,7 +101,7 @@
 - 会议：ICLR 2025
 - 方法：从信息抽取、多会话推理、时间推理、知识更新和 abstention 五个维度评测长期交互记忆，并将记忆系统拆成 indexing、retrieval 和 reading 三阶段。
 - 对 EchoMind 的对应：`memory/conversation_memory.py` 管理 Redis 工作记忆、历史压缩、用户画像和 Chroma 情景记忆。
-- 建议借鉴：把现有记忆测试扩展为五类用例，保留实际检索到的历史片段，分别测量跨会话回忆、时间覆盖、事实更新和证据不足时拒答。
+- [实验记录](MEMORY_EVALUATION.md)使用作者 BM25 索引和评分函数复算 LongMemEval-S 全部 500 题，项目再用相同的用户历史对比语义前三和时间重选。另在中文业务集分别检查证据覆盖、答案与拒答。
 - 代码和数据：[ICLR 2025 官方论文](https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html) · [官方仓库](https://github.com/xiaowu0162/longmemeval)
 
 ### LightMem: Lightweight and Efficient Memory-Augmented Generation
@@ -116,8 +116,7 @@
 
 - 会议：ICLR 2026
 - 方法：以增量多轮交互评测准确检索、test-time learning、长程理解和选择性遗忘四项能力。
-- 对 EchoMind 的对应：Redis 断连恢复、历史压缩和画像更新已有专项测试，仍缺少事实冲突和选择性遗忘的系统指标。
-- 建议借鉴：把“旧地址”和“新地址”设计为冲突更新用例，要求系统使用最新有效事实，同时保留旧记忆作为可审计历史。
+- [项目对照](MEMORY_EVALUATION.md)接入作者的冲突更新集和评分函数，对四种历史长度、单跳及多跳共 800 问检查答案覆盖，再让 Live 模型阅读固定小样本。这个指标只反映能否选出更新后的证据。旧归档仍保留，用户要求删除数据需要单独的处理机制。
 - 代码和数据：[ICLR 2026 官方论文](https://proceedings.iclr.cc/paper_files/paper/2026/hash/fd1eff9dd295df50a41f2521942fa31d-Abstract.html) · [官方仓库](https://github.com/HUST-AI-HYZ/MemoryAgentBench) · [数据集](https://huggingface.co/datasets/ai-hyz/MemoryAgentBench)
 
 ## 5. 工具状态、策略遵循和物流客服
@@ -169,7 +168,7 @@
 | P0 | τ-bench | [物流状态、工具顺序、工单持久化与 pass^k 对照](TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md) |
 | P1 | Sufficient Context、AbstentionBench | [核实回答来源并对比中文客服与公开拒答评测](RAG_EVIDENCE_SUFFICIENCY.md) |
 | P1 | RAGRouter | [作者实现的 WebQ 复现、客服 Live 成本对照和跨库检查](RAG_ROUTING.md) |
-| P1 | LongMemEval / MemoryAgentBench | 覆盖跨会话、时间更新、冲突事实和选择性遗忘 |
+| P1 | LongMemEval / MemoryAgentBench | [作者检索复现、项目对照与跨会话验证](MEMORY_EVALUATION.md) |
 | P1 | ASB / CI-Work | 增加 prompt injection、工具越权和敏感字段泄露测试 |
 | P2 | SiReRAG | 仅在订单、运单、工单存在跨文档关系时引入关系索引 |
 | P2 | LightMem | 优化记忆写入和上下文压缩的调用成本 |

@@ -85,7 +85,7 @@ POST /chat
 1. `api/main.py` 的 `lifespan()`：组件如何初始化。
 2. `ChatRequest`、`ChatResponse`：API 契约。
 3. `chat()`：主链路。
-4. [`api/service.py` 中的 `Pipeline.run()`](api/service.py#L57) 决定是否检索以及如何补全追问。
+4. [`api/service.py` 中的 `Pipeline.run()`](api/service.py#L62) 决定是否检索以及如何补全追问。
 5. 文件中所有 `@app.get`、`@app.post`：系统外部能力清单。
 
 ## 课程 1：FastAPI 生命周期就是“装配中心”
@@ -250,7 +250,7 @@ _execute(TECHNICAL)
 
 ## 课程 3：RAG 的目标不是“让模型知道更多”，而是让回答有业务依据
 
-知识文档导入后先切块，再写入 Chroma 和本进程的 SQLite FTS5 索引。demo 使用 `knowledge_base_ngram_v1` 集合，live 使用 `knowledge_base` 集合。空库启动时会载入 [六篇内置文档](mcp/knowledge_base.py#L245)。
+知识文档导入后先切块，再写入 Chroma 和本进程的 SQLite FTS5 索引。demo 使用 `knowledge_base_ngram_v1` 集合，live 使用 `knowledge_base` 集合。空库启动时会载入 [六篇内置文档](mcp/knowledge_base.py#L319)。
 
 ```text
 原始查询
@@ -338,18 +338,18 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/chat' `
 
 ## 必读代码
 
-1. [`chat`](api/main.py#L157) 解析身份与会话编号，[`ChatService.answer`](api/service.py#L127) 等待会话锁。
-2. [`_turn`](api/service.py#L151) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L360)。
-3. [`_snapshot`](memory/conversation_memory.py#L186)、[`_search_episodic`](memory/conversation_memory.py#L305) 与 [`_get_profile`](memory/conversation_memory.py#L317) 读取记忆。
-4. [`to_prompt_text`](memory/conversation_memory.py#L52) 格式化记忆，结合 [`Pipeline.run`](api/service.py#L57) 区分 `req.history`、`req.context` 和 `req.knowledge`。
-5. [`add_turn`](memory/conversation_memory.py#L222) 写入问答，[`_compress`](memory/conversation_memory.py#L272) 在满足条件时直接归档旧消息摘要，[`update_profile`](memory/conversation_memory.py#L329) 按需后台运行。
+1. [`chat`](api/main.py#L151) 解析身份与会话编号，[`ChatService.answer`](api/service.py#L193) 等待会话锁。
+2. [`_turn`](api/service.py#L222) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L459)。
+3. [`_snapshot`](memory/conversation_memory.py#L192)、[`_search_episodic`](memory/conversation_memory.py#L375) 与 [`_get_profile`](memory/conversation_memory.py#L416) 读取记忆。
+4. [`to_prompt_text`](memory/conversation_memory.py#L53) 格式化记忆，结合 [`Pipeline.run`](api/service.py#L62) 区分 `req.history`、`req.context` 和 `req.knowledge`。
+5. [`add_turn`](memory/conversation_memory.py#L225) 写入问答，[`_commit_redis`](memory/conversation_memory.py#L278) 在摘要生成后核对原文前缀，写回成功后由 [`_archive`](memory/conversation_memory.py#L354) 保存本批摘要，[`update_profile`](memory/conversation_memory.py#L428) 按需后台运行。
 
 ## 课程 4 · 三层记忆的读写范围
 
 | 层次 | 存储与内容 | 读取范围 |
 |---|---|---|
 | 工作记忆 | Redis 列表与摘要键，未配置时使用进程内存储 | 用户和会话同时匹配 |
-| 情景记忆 | Chroma 的 `episodic` 集合保存每批旧消息的摘要 | 按用户过滤，按当前问题最多召回 3 段，可跨会话 |
+| 情景记忆 | Chroma 的 `episodic` 集合保存每批旧消息的摘要 | 按用户过滤，默认从至多 24 个候选中选取最多 3 段，可跨会话 |
 | 用户画像 | Chroma 的 `user_profile` 集合保存明确偏好，默认关闭 | 按用户 ID 取值，live 满足调度条件时自动更新 |
 
 demo 的 Chroma 集合名带 `_ngram_v1` 后缀。普通会话每轮写两条，首次达到 16 条时归档前 10 条，保留最近 6 条原文。demo 取截断文本，live 可调用模型总结。工作记忆保存滚动摘要，Chroma 单独保存本批摘要。优先请求禁用压缩，Redis 读取失败时也会先走本地暂存。
@@ -361,6 +361,7 @@ demo 的 Chroma 集合名带 `_ngram_v1` 后缀。普通会话每轮写两条，
 3. [实验 E](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-e) 固定八轮问答，比较压缩前后格式化记忆的长度，解释为何短对话可能更长。
 4. [实验 F](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-f) 模拟 Redis 中断，区分恢复后第一次读与下一次成功写入。
 5. [实验 H](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-h) 和 [实验 I](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-i) 对比单实例串行与两份旧快照交错提交。
+6. 运行 `python -m scripts.verify_memory --case m07`，结合[记忆报告](docs/MEMORY_EVALUATION.md)解释为什么检索到正确值后还会拒答。再用 `python -m scripts.check_memory_writes` 核对 16 组交错提交。
 
 运行离线实验不需要 Docker。若第 1 天已经启动独立演示栈，可以查看依赖状态。
 

@@ -46,12 +46,12 @@ Content-Type: application/json
 ~~~
 
 1. [FastAPI 的 chat 路由](../api/main.py#L151) 校验请求和用户身份。在 live 服务中，用户令牌决定身份，客户端不能用 `user_id` 切换到另一个用户。
-2. [ChatService._turn](../api/service.py#L210) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
+2. [ChatService._turn](../api/service.py#L222) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
 3. [IntentRecognizer.recognize](../core/intent_recognizer.py#L331) 仍产生一个主意图。退款命中账单规则，所以本例为 `billing`。demo 靠本地策略，live 会结合模型及本地信号。具体规则在 [_pattern_recognize](../core/intent_recognizer.py#L651)。
-4. [Pipeline.run](../api/service.py#L61) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
+4. [Pipeline.run](../api/service.py#L62) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
 5. 工具管理器仍走 [改写、并行召回、去重和重排](../mcp/tool_manager.py#L351)。本例在 demo 返回的来源依次是《退款政策》《订单查询》。`sources` 展示候选依据，仅凭来源无法判断回答是否完整。
-6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L619) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L535) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
-7. [ChatService 写回结果](../api/service.py#L232) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
+6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L652) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L568) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
+7. [ChatService 写回结果](../api/service.py#L252) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
 
 两段回复分别解决了什么问题？
 
@@ -66,10 +66,10 @@ Content-Type: application/json
 
 | 职责 | 代码位置 | 改动和验证 |
 |---|---|---|
-| 业务处理规范 | [SkillManager.prompt_for](../core/skill_loader.py#L131) 与 [系统提示组装](../agents/agent_orchestrator.py#L304) | live 根据当前问题和物流主题匹配规则。账单 Agent 不接收物流 Skill。改址追问也可命中 |
+| 业务处理规范 | [SkillManager.prompt_for](../core/skill_loader.py#L131) 与 [系统提示组装](../agents/agent_orchestrator.py#L320) | live 根据当前问题和物流主题匹配规则。账单 Agent 不接收物流 Skill。改址追问也可命中 |
 | 事实和条件 | [知识库默认文档](../mcp/knowledge_base.py#L315) | 沿用《订单查询》《配送说明》《退款政策》。无需新建集合、改写旧数据或重建索引 |
 | 本地确定性回复 | [ShippingGuide.demo_reply](../core/shipping.py#L167) | 只从这次召回的句子中选取时间、价格和适用条件。若没有对应依据，只保留下一步建议或说明缺少资料 |
-| 业务边界 | [Agent 执行](../agents/agent_orchestrator.py#L152) | 命中物流引导时，模型建议人工核实不会单独触发建单。明确转人工、紧急请求、模型执行失败仍保留各自处理路径 |
+| 业务边界 | [Agent 执行](../agents/agent_orchestrator.py#L154) | 命中物流引导时，模型建议人工核实不会单独触发建单。明确转人工、紧急请求、模型执行失败仍保留各自处理路径 |
 
 第一次仅加 Skill 时，原先写好的 11 项专项测试仍有 5 项失败。原因是 demo 不调用生成模型，识别、检索补充和协作路由也发生在模型生成之前。随后补上这些路径，原 11 项全部通过。最后把更多边界纳入测试，物流专项共 36 项。
 
@@ -131,9 +131,9 @@ Content-Type: application/json
 
 ### 3.1 从启动到工具回传
 
-[Settings.from_env](../core/settings.py#L113) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
+[Settings.from_env](../core/settings.py#L114) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
 
-[Runtime.open](../api/service.py#L279) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
+[Runtime.open](../api/service.py#L299) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
 
 | EchoMind 调用 | [Responses 适配器](../core/openai_responses.py#L193) 的处理 |
 |---|---|
@@ -145,7 +145,7 @@ Content-Type: application/json
 
 协议依据见 [OpenAI 函数调用指南](https://developers.openai.com/api/docs/guides/function-calling)、[推理模型的上下文处理](https://developers.openai.com/api/docs/guides/reasoning) 和 [Responses 流式事件](https://developers.openai.com/api/docs/guides/streaming-responses)。本次确认了指定网关返回的文本和两次工单工具调用，兼容范围限定为本次用到的字段和模型。
 
-[工单查询](../agents/agent_orchestrator.py#L510) 仍受用户身份约束。服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
+[工单查询](../agents/agent_orchestrator.py#L543) 仍受用户身份约束。服务端只向模型返回工单状态或“未找到”。如果模型返回错误工具或提供商不可用，后端直接查询本人有权查看的工单，标记 `ticket_lookup_fallback` 与 `degraded=true`。查询失败不会新建一张工单。
 
 ### 3.2 怎样区分模拟结果和真实效果
 

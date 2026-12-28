@@ -105,7 +105,9 @@ def select(query: str, episodes: list[Episode]) -> list[int]:
     for i, key in enumerate(fields):
         if key and (key not in newest or episodes[i].order > episodes[newest[key]].order):
             newest[key] = i
-    if current:
+    # A time word alone is not evidence of a revision. Only reconsider topic
+    # order if the candidate pool actually has a repeated attribute.
+    if current and len(newest) < sum(bool(key) for key in fields):
         tokens = terms(query)
         # For a time-sensitive question prefer explicit topic overlap to a newer
         # unrelated entry. Within such a group prefer the latest observation.

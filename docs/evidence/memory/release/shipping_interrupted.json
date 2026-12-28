@@ -1,0 +1,102 @@
+{
+  "code": "492621fae29ce814ed80850793528f9d638983e33699af85ab03fc8cdaa37a83",
+  "complete": false,
+  "started_batches": 4,
+  "completed_batches": 3,
+  "total_batches": 11,
+  "chat": [
+    [
+      "9721fcee857d5441ff053652841b53f14d4a8a476b55b3fe77cb038df8f6cf13",
+      true,
+      false,
+      4
+    ],
+    [
+      "f08de2dc8bfd4c4e168680eb075913c7f744c1d6f98a75cf9f7f1f031195292a",
+      true,
+      false,
+      4
+    ],
+    [
+      "b8e7824321c2f101afea302e4159e6b617f98a9323348843d12e347cdac5ade6",
+      true,
+      false,
+      4
+    ],
+    [
+      "2f9459cf9cbd8c3c1729e80477cfbc83c93200db17c7a46c954cba67d461a158",
+      true,
+      false,
+      4
+    ],
+    [
+      "19681f5a3c2e2e5e9882fc7ffbf30eb442201b84ac311e9089982818b446033a",
+      true,
+      false,
+      4
+    ],
+    [
+      "d2a380a990669beb6496e9d6e566ff2b80074d7e9021d4ec54a61ffbcde89b30",
+      true,
+      false,
+      4
+    ],
+    [
+      "aee58a2087267861b5547a924a70b798828f4a2144caac761d989afb128c21ee",
+      true,
+      false,
+      3
+    ],
+    [
+      "29129159862bad725bf9ad154fecb824dea25bc94f1faa67a27610c16a385abd",
+      true,
+      false,
+      4
+    ],
+    [
+      "ee882211780d62c849d139ab625628fe0aa972c7e096a7d2eea07eaaa46f9266",
+      true,
+      false,
+      4
+    ],
+    [
+      "977ffe8fece4ae0a6136d617fb160dcbb35d9d2d74172407daca35a7a9f5ac1e",
+      true,
+      false,
+      4
+    ],
+    [
+      "5939cd546f7440d265c88e85a07ed8a4663c9c671cc7be13416dad884368a727",
+      true,
+      false,
+      4
+    ],
+    [
+      "0ec693b3e214ac00e5454a751c24f342a5a3f36da338eddb688f199464d30404",
+      false,
+      false,
+      3
+    ],
+    [
+      "0e619e14132e14b3ba5473348eb6c72045f67c3ffa3950ea5a792fca55f2c835",
+      true,
+      false,
+      0
+    ]
+  ],
+  "finished_batch_counts": [
+    [
+      1,
+      1
+    ],
+    [
+      2,
+      2
+    ],
+    [
+      2,
+      2
+    ]
+  ],
+  "last_event": "evaluation"
+}

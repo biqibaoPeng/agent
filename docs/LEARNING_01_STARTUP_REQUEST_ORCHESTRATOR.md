@@ -2,7 +2,7 @@
 
 本文按代码真实执行顺序学习 EchoMind，先覆盖启动入口、运行时组装、/chat 请求链路和 AgentOrchestrator。
 
-**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L210) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L61) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L451) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L232)。下文的片段只摘录与当前步骤有关的分支。
+**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L222) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L62) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L467) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L252)。下文的片段只摘录与当前步骤有关的分支。
 
 ## 相关文件
 
@@ -44,7 +44,7 @@ app = create_app()
 
 ## 2. Settings 配置加载
 
-入口是 [`Settings.from_env`](../core/settings.py#L113)。先确认运行模式，再读模型和存储配置。
+入口是 [`Settings.from_env`](../core/settings.py#L114)。先确认运行模式，再读模型和存储配置。
 
 ~~~python
 @classmethod
@@ -113,7 +113,7 @@ AsyncExitStack 按逆序释放资源
 
 ## 4. Runtime.open 组装模块
 
-入口在 [`Runtime.open`](../api/service.py#L279)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
+入口在 [`Runtime.open`](../api/service.py#L299)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
 
 ~~~python
 runtime.skills = SkillManager(...)
@@ -320,7 +320,7 @@ async with asyncio.timeout(self.settings.chat_timeout) as timer:
 
 这里有两个关键设计。
 
-第一是整轮对话的总超时，默认 45 秒，超时后路由层返回 504。[自适应条件](../core/settings.py#L47)满足时，服务从同一个时钟计算可选步骤的截止时间。意图模型、改写和重排共用前 30 秒。比如前两步已用 24 秒，重排只剩不到 6 秒。不管之前花了多久，总时限都不会重置。
+第一是整轮对话的总超时，默认 45 秒，超时后路由层返回 504。[自适应条件](../core/settings.py#L48)满足时，服务从同一个时钟计算可选步骤的截止时间。意图模型、改写和重排共用前 30 秒。比如前两步已用 24 秒，重排只剩不到 6 秒。不管之前花了多久，总时限都不会重置。
 
 第二是同会话串行化。`ChatService` 预先创建 128 个锁，通过用户和会话 ID 的哈希选择锁。同一实例内，同一会话的读写串行执行，等待锁的时间也计入超时。不同会话可能落在同一个锁上，多进程之间不会共享这些锁。
 
@@ -368,7 +368,7 @@ Agent 只能查询用户提供的工单号，不能直接访问数据库，也�
 
 ## 9. Pipeline.run
 
-先看 `adaptive` 和 `until`。[业务管道](../api/service.py#L64) 确认当前工作流和知识库可用后，将前一节算出的截止时间传给意图识别器。
+先看 `adaptive` 和 `until`。[业务管道](../api/service.py#L65) 确认当前工作流和知识库可用后，将前一节算出的截止时间传给意图识别器。
 
 ~~~python
 adaptive = (
@@ -425,7 +425,7 @@ if result.reranked:
 result = await self.orch.run(req)
 ~~~
 
-`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L123)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L234) 的结果。
+`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L135)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L254) 的结果。
 
 ## 10. AgentOrchestrator 数据结构
 

@@ -13,6 +13,7 @@ from core.settings import ROOT
 from scripts import audit_memory_order as order
 from scripts import benchmark_memory as chat
 from scripts import check_memory_flow as flow
+from scripts import check_memory_workers as workers
 from scripts import check_memory_writes as writes
 from scripts import check_route_release as controls
 from scripts.memory_reference import DATA, LME, MAB, REVISIONS, require, sha
@@ -586,27 +587,17 @@ def prior_builds(folder, pilot, release):
     }
 
 
-def verify(folder):
-    baseline = read(folder / "redis_before.json")
-    pilot_write = read(folder / "redis_pilot.json")
-    require(all(r["redis"] == "docker" for r in (baseline, pilot_write)), "Expected actual Redis")
-    before = writes.score(baseline)
-    require(writes.score(pilot_write)["passed"] == 16, "Redis pilot incomplete")
+def verify_run(folder, pilot, reference, previous_driver):
     after = read(folder / "redis_after.json")
     require(after["redis"] == "docker", "Expected actual Redis")
     final = writes.score(after)
     require(
-        before == {"passed": 4, "total": 16, "missing_turns": 42} and final["passed"] == 16,
+        final == {"passed": 16, "total": 16, "missing_turns": 0},
         "Concurrent write regression",
     )
-    reference = read(folder / "bm25.json")
-    source = author_metrics(reference)
     public = read(folder / "public.json")
     external = public_metrics(public, reference)
     require(external["passed"], "Public regression")
-    pilot = read(folder / "chat_first.json")
-    initial = chat_metrics(pilot)
-    require(tuple(pilot["arms"]) == ARMS and not initial["passed"], "Changed first trial")
     release = read(folder / "chat.json")
     result = chat_metrics(release)
     require(tuple(release["arms"]) == ALL_ARMS and result["passed"], "Failed chat gate")
@@ -628,7 +619,7 @@ def verify(folder):
     )
     require(pilot["code"] != release["code"] and pilot["model"] == release["model"], "Wrong pilot")
     require(
-        guard["driver"] == read(folder / "controls_attempt2.json")["driver"],
+        guard["driver"] == previous_driver,
         "Changed control driver",
     )
     fingerprint(guard["driver"])
@@ -643,15 +634,144 @@ def verify(folder):
         "flow": flow.verify(smoke),
         "shipping": shipping,
         "controls": checks,
-        "before": before,
         "after": final,
-        "author": source,
         "public": external,
-        "first": initial,
-        **prior_builds(folder, pilot, release),
         "order": order.verify(read(folder / "order.json"), pilot, release),
         "release": result,
         "reader": reader_metrics(reader, public),
+    }
+
+
+def compare_public(previous, current):
+    for key in ("encoder", "references", "neighbors_sha256"):
+        require(previous[key] == current[key], "Changed public comparison")
+    require(previous["ranking"] != current["ranking"], "Expected a distinct selector")
+    changed = Counter()
+    for i, (a, b) in enumerate(zip(previous["rows"], current["rows"], strict=True)):
+        require(
+            all(a[k] == b[k] for k in ("key", "type", "n", "status", "semantic", "pool_prefix")),
+            "Changed semantic control",
+        )
+        # LongMemEval has full labels. The conflict set only scores positions
+        # returned by either arm, so compare every position visible in both runs.
+        differences = set(a["hits"]) ^ set(b["hits"])
+        if i >= 500:
+            differences &= set(a["semantic"]) | (set(a["temporal"]) & set(b["temporal"]))
+        require(not differences, "Changed public labels")
+        if a["temporal"] != b["temporal"]:
+            changed[a["type"]] += 1
+    return changed
+
+
+def verify(folder):
+    baseline = read(folder / "redis_before.json")
+    pilot_write = read(folder / "redis_pilot.json")
+    require(all(r["redis"] == "docker" for r in (baseline, pilot_write)), "Expected actual Redis")
+    before = writes.score(baseline)
+    require(writes.score(pilot_write)["passed"] == 16, "Redis pilot incomplete")
+    reference = read(folder / "bm25.json")
+    source = author_metrics(reference)
+    pilot = read(folder / "chat_first.json")
+    initial = chat_metrics(pilot)
+    require(tuple(pilot["arms"]) == ARMS and not initial["passed"], "Changed first trial")
+    require(before == {"passed": 4, "total": 16, "missing_turns": 42}, "Changed baseline")
+    path = folder / "release"
+    previous_driver = read(folder / "controls_attempt2.json")["driver"]
+    fourth = verify_run(folder, pilot, reference, previous_driver)
+    final = verify_run(path, pilot, reference, previous_driver)
+    early = read(path / "workers.json")
+    old = read(path / "workers_before.json")
+    new = read(path / "workers_after.json")
+    fingerprint(new["driver"])
+    require(
+        old["code"] == baseline["code"]
+        and early["code"] == new["code"] == final["code"]
+        and new["driver"] == old["driver"],
+        "Mismatched worker runs",
+    )
+    processes = {
+        name: workers.score(obj)
+        for name, obj in (("pilot", early), ("before", old), ("after", new))
+    }
+    require(
+        processes["before"]["missing"] == 32
+        and processes["pilot"]["missing"] == processes["after"]["missing"] == 0,
+        "Missing concurrent writer evidence",
+    )
+    partial = read(path / "shipping_interrupted.json")
+    require(
+        set(partial)
+        == {
+            "code",
+            "complete",
+            "started_batches",
+            "completed_batches",
+            "total_batches",
+            "chat",
+            "finished_batch_counts",
+            "last_event",
+        }
+        and partial["code"] == final["code"]
+        and partial["complete"] is False
+        and partial["last_event"] == "evaluation"
+        and (partial["completed_batches"], partial["started_batches"], partial["total_batches"])
+        == (3, 4, 11)
+        and partial["finished_batch_counts"] == [[1, 1], [2, 2], [2, 2]]
+        and len(partial["chat"]) == 13,
+        "An unfinished run cannot count as a completed evaluation",
+    )
+    for row, (_, question) in zip(partial["chat"], controls.shipping.dataset(), strict=True):
+        digest, matched, degraded, requests = row
+        require(
+            digest == controls.shipping.sha(question)
+            and type(matched) is bool
+            and type(degraded) is bool
+            and type(requests) is int
+            and requests >= 0,
+            "Unexpected partial record",
+        )
+    fallback = read(path / "shipping_second.json")
+    fallback_shipping = controls.check_shipping(fallback)
+    require(
+        fallback["code"] == final["code"]
+        and fallback["model"] == final["model"]
+        and not fallback_shipping["ok"]
+        and fallback_shipping["completed"] < fallback_shipping["requests"]
+        and fallback_shipping["passed_checks"] == 14
+        and not fallback["overview"]["evaluation_failed"],
+        "Missing second shipping fallback",
+    )
+    interrupted = read(path / "shipping_first.json")
+    failed_shipping = controls.check_shipping(interrupted)
+    require(
+        interrupted["code"] == final["code"]
+        and interrupted["model"] == final["model"]
+        and not failed_shipping["ok"]
+        and failed_shipping["completed"] < failed_shipping["requests"]
+        and any(row["judge"]["judge_failed"] for row in interrupted["turns"]),
+        "Original shipping disruption missing",
+    )
+    require(
+        fourth["code"] != final["code"] and fourth["model"] == final["model"], "Mixed memory runs"
+    )
+    for name in ("chat", "flow", "reader", "controls"):
+        require(
+            read(folder / f"{name}.json")["driver"] == read(path / f"{name}.json")["driver"],
+            "Driver changed",
+        )
+    changed = compare_public(read(folder / "public.json"), read(path / "public.json"))
+    return {
+        "before": before,
+        "author": source,
+        "first": initial,
+        **prior_builds(folder, pilot, read(path / "chat.json")),
+        "fourth": fourth,
+        "shipping_first": failed_shipping,
+        "shipping_second": fallback_shipping,
+        "interrupted_batches": partial["completed_batches"],
+        "processes": processes,
+        "ranking_changes_by_type": dict(changed),
+        **final,
     }
 
 
@@ -677,7 +797,8 @@ def main():
             for k, f in (
                 ("first", "chat_first.json"),
                 ("second", "chat_attempt2.json"),
-                ("release", "chat.json"),
+                ("fourth", "chat.json"),
+                ("release", "release/chat.json"),
             )
         }
     else:

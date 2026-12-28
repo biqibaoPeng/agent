@@ -1,0 +1,27 @@
+{
+  "code": "492621fae29ce814ed80850793528f9d638983e33699af85ab03fc8cdaa37a83",
+  "driver": "eb5a91bc2747a4bdf6b281cff2b815c6c98c85140bc297dbd2843d49202d8071",
+  "model": "gpt-6.1-sol",
+  "observed": [
+    "gpt-6.1-sol"
+  ],
+  "timeout_s": 45,
+  "redis": "docker",
+  "usage": {
+    "requests": 21,
+    "completed": 21,
+    "reported_requests": 21,
+    "input_tokens": 5317,
+    "output_tokens": 748
+  },
+  "writes": 0,
+  "denied": 403,
+  "rows": [
+    {"stage":"archive-0","turns":8,"before":14,"recent":6,"summary_calls":1,"summary_contains_value":true,"archive_matches":true,"redis_matches":true,"dated":true,"summary_sha256":"766eac2e935a74990b56999df5425ba3586ee2371afcf668fb2ccf0131cf11a2","ok":true},
+    {"stage":"archive-1","turns":8,"before":14,"recent":6,"summary_calls":1,"summary_contains_value":true,"archive_matches":true,"redis_matches":true,"dated":true,"summary_sha256":"f4ef653084fe288411c28dc13837981eb67e7608d2c2bf288afba543a7c336b0","ok":true},
+    {"stage":"archive-2","turns":8,"before":14,"recent":6,"summary_calls":1,"summary_contains_value":true,"archive_matches":true,"redis_matches":true,"dated":true,"summary_sha256":"698533037c8ff19440d7aa9b65e703b94ddd3c59100c8ec95d37ff1bdf06cc84","ok":true},
+    {"stage":"owner","correct":true,"fresh":true,"isolated":true,"response_sha256":"688c7fa150b453a29da34be7a6e217c018d2cb62521033021f232821d0a380aa","trace":["intent","memory_recall","memory_supported"],"ok":true},
+    {"stage":"other","correct":true,"fresh":true,"isolated":true,"response_sha256":"844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0","trace":["intent","memory_recall","memory_insufficient"],"ok":true},
+    {"stage":"independent","correct":true,"fresh":true,"isolated":true,"response_sha256":"3bf02363629e98714e155b17c0d653f34f06c104be87eb3ee3111301c721cf54","trace":["intent","memory_recall","memory_supported"],"ok":true}
+  ]
+}

@@ -267,3 +267,20 @@ def test_speaker_labels_cannot_merge_independent_latest_fields(lead):
 def test_ambiguous_nested_labels_do_not_claim_an_attribute():
     facts = [Episode("- 资料：用户的背景色是白色。", 1), Episode("- 资料：用户的书签是花朵。", 2)]
     assert select("我目前的背景色是什么？", facts) == [0, 1]
+
+
+def test_current_word_without_a_revision_does_not_promote_incidental_overlap():
+    episodes = [
+        Episode("I spent the day choosing a waterproof bag. A friend recommended canvas.", 1),
+        Episode("I am interested in going hiking and visiting friends.", 2),
+        Episode("The weather in my city is warm.", 3),
+        Episode("My current reading list is short.", 4),
+    ]
+    assert select("What bag am I currently taking to my reading group?", episodes) == [0, 1, 2]
+    # Once there is a revision, the latest observation can replace an older value.
+    revisions = [
+        Episode("我的桌面主题是山谷。", 100),
+        Episode("我的书签颜色是靛蓝。", 110),
+        Episode("我的桌面主题是海滩。", 130),
+    ]
+    assert select("我目前的桌面主题是哪个？", revisions) == [2, 1]
