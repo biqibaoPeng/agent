@@ -83,6 +83,10 @@ def summarize(rows):
 
 
 def verify(report):
+    return check_selection(report, sample())
+
+
+def check_selection(report, selected):
     require(
         report["source"] == REVISIONS[MAB]
         and report["prompt"] == sha(memory_reader.INSTRUCTIONS)
@@ -93,7 +97,7 @@ def verify(report):
     fingerprint(report["driver"])
     rows = report["rows"]
     require(len(rows) == 95, "Incomplete reader run")
-    for i, (row, case) in enumerate(zip(rows, sample(), strict=True)):
+    for i, (row, case) in enumerate(zip(rows, selected, strict=True)):
         require(
             set(row) == {"key", "first", *ARMS}
             and row["key"] == case["key"]
