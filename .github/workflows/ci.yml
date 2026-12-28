@@ -44,6 +44,7 @@ jobs:
       - run: python -m scripts.verify_privacy
       - run: python -m scripts.verify_sirerag
       - run: python -m scripts.verify_public_snapshot
+      - run: python -m scripts.verify_lightmem
       - run: >-
           python -m scripts.verify_tau_evidence
           --first docs/evidence/tau_shipping_chat_live_first.json
