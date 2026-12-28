@@ -82,3 +82,100 @@ def test_second_journey_fixed_ticket_reads_but_did_not_reach_compaction():
     for r in data["rows"][-2:]:
         assert r["http"] == 200 and r["matched"] and r["healthy"]
         assert r["calls"] == 0 and "ticket_status" in r["trace"]
+
+
+@pytest.fixture
+def complete_journey():
+    if not journey.ARCHIVE.exists() and not (journey.ARCHIVE.parent / "live.json").exists():
+        pytest.skip("Test image without the evidence directory")
+    data = json.loads(journey.ARCHIVE.read_bytes())
+    assert (
+        journey.digest(data) == "f6b234c5b83b89b18f2c8fc6ffcea3d0844eb6755e440e8b62b8389281b28530"
+    )
+    return data
+
+
+def test_live_journey_requires_the_recorded_backend_and_all_fourteen_turns(complete_journey):
+    data = complete_journey
+    assert data["code"] == "8b71f7469c7ed74a365c92f5fd14180ef7391c9423e5140f13de5c791c6f896b"
+    assert data["driver"] == "213a98f4023df10a3a3fc94e94f114e338e4715c076a5fc5daccb90eb7deb04a"
+    result = journey.score(data)
+    assert result["passed"] and result["turns"] == 14
+    assert result["completed"] == result["reported_requests"] == result["requests"] == 31
+    first = data["rows"][0]
+    assert first["trace"] == ["intent", "preference_acknowledged"]
+    assert first["calls"] == 0 and first["response_sha256"] == journey.sha("收到。")
+    for row in data["rows"][-2:]:
+        assert not row["agents"] and row["calls"] == 0 and "ticket_status" in row["trace"]
+
+
+@pytest.mark.parametrize(
+    "index,field,value",
+    [
+        (1, "http", 504),
+        (2, "healthy", False),
+        (3, "matched", False),
+        (4, "hidden", False),
+        (5, "sources", []),
+        (6, "trace", []),
+        (7, "summaries", 0),
+        (7, "agents", ["general"]),
+        (7, "trace", ["knowledge_search"]),
+        (8, "sources", ["退款政策"]),
+        (8, "trace", ["memory_recall"]),
+        (9, "trace", ["memory_recall", "memory_supported"]),
+        (10, "trace", []),
+        (11, "calls", 1),
+        (12, "calls", 1),
+        (13, "trace", []),
+    ],
+)
+def test_correct_words_alone_do_not_pass_the_journey(complete_journey, index, field, value):
+    row = complete_journey["rows"][index]
+    row[field] = value
+    assert row["name"] in journey.score(complete_journey)["failures"]
+
+
+@pytest.mark.parametrize(
+    "section,field,value",
+    [
+        ("memory", "fourteen_before", False),
+        ("memory", "one_summary", False),
+        ("memory", "recent", False),
+        ("memory", "stored", False),
+        ("memory", "visible", False),
+        ("memory", "isolated", False),
+        ("memory", "fresh", False),
+        ("memory", "ttl", False),
+        ("ticket", "one", False),
+        ("ticket", "receipt", False),
+        ("ticket", "other", 200),
+        ("ticket", "stale", 200),
+        ("ticket", "states", ["resolved"]),
+        ("usage", "completed", 0),
+        ("usage", "reported_requests", 0),
+    ],
+)
+def test_incomplete_state_cannot_pass_even_when_all_replies_match(
+    complete_journey, section, field, value
+):
+    complete_journey[section][field] = value
+    assert section in journey.score(complete_journey)["failures"]
+
+
+def test_mismatched_identity_and_missing_model_are_detected(complete_journey):
+    complete_journey["spoof"] = 200
+    complete_journey["observed"] = []
+    assert journey.score(complete_journey)["failures"] == ["spoof", "usage"]
+
+
+@pytest.mark.parametrize("change", ["order", "scenario", "timeout", "redis", "strategy"])
+def test_the_protocol_cannot_be_relaxed(complete_journey, change):
+    if change == "order":
+        complete_journey["rows"].reverse()
+    elif change == "timeout":
+        complete_journey["timeout_s"] = 90
+    else:
+        complete_journey[change] = "changed"
+    with pytest.raises(ValueError):
+        journey.score(complete_journey)
