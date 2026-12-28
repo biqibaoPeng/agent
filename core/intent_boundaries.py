@@ -11,17 +11,18 @@ import unicodedata
 # Restrict the question cues to the service clause. "转人工，我想问退款要几天"
 # is a request to transfer followed by a question about something else.
 _SERVICE = re.compile(
-    r"人工|真人|工单|找经理|\b(?:agent|supervisor|representative|manager|human|"
+    r"人工|真人|工单|经理|\b(?:agent|supervisor|representative|manager|human|"
     r"customer (?:care|service|support)|live chat|call cent(?:er|re))s?\b",
     re.I,
 )
 _INFORMATION = re.compile(
     r"如何|怎么(?:样|才能|可以)?(?:转|找|联|接|申请|创|提)|哪些步骤|"
     r"步骤|流程|操作方法|入口|什么条件|需要准备|是否需要|是不是必须|"
-    r"(?:上班|下班|工作时间|服务时间|营业时间|几点|在线时间|联系方式|电话|邮箱|收费|免费|排队|等待多久|多久回复|怎么收费)|"
-    r"(?:转人工|创建工单|提交工单)(?:后|前|之前|之后|了|过|的话)|"
+    r"(?:上班|下班|工作时间|服务时间|营业时间|几点|在线时间|什么时候在线|联系方式|收费|免费|排队|等待多久|多久回复|怎么收费)|"
+    r"(?:转接?(?:到)?(?:人工|真人)(?:客服|服务)?|(?:创建|提交|申请)工单)"
+    r"(?:后|前|之前|之后|了|过|的话|是不是|是|代表|意味|要等|要多久|需要|可以|能否|会|能不能|申请|能查|能做)|"
     r"\b(?:how (?:can|do|would) i|how (?:long|much|to)|when|hours?|opening|schedule|"
-    r"contact (?:details?|info(?:rmation)?)|number|e-?mail|fees?|availability)\b",
+    r"contact (?:details?|info(?:rmation)?)|fees?|availability)\b",
     re.I,
 )
 _CLAUSE = re.compile(r"[。！？!?；;，,\n]+")
@@ -33,14 +34,81 @@ _DIRECT = re.compile(
 )
 
 
+# Positive user commands are deliberately narrower than a mention of "人工客服".
+# A past event or a conditional question does not authorize a new write.
+_CN_TARGET = r"(?:(?:人工|真人)(?:客服|服务|坐席)?(?!智能|秀|剧|工艺|费|成本|审核|操作|翻译)|经理)"
+_CONDITIONAL = re.compile(
+    r"假如|如果|假设|要是|万一|假使|一旦|到时候|的话|等到|明天再|"
+    r"\b(?:if|unless|in case|only when)\b",
+    re.I,
+)
+_CN_COMMAND = re.compile(
+    r"(?:^|[，。！？、：；,.!?:;\n]|\s|(?=帮我|给我|替我|麻烦|请转))"
+    r"(?:(?:物流|配送|快递|订单|退款|售后|账单|技术|账号|账户|支付|充值)(?:问题|业务)?)?"
+    r"(?:你好|您好|请问|可以|能否|能不能|可否|请|麻烦|拜托|现在|申请|有人|帮忙|马上|立刻|赶快|尽快|赶紧|"
+    r"我(?:要|想要?|需要|希望|决定|要求)|帮我|给我|为我|替我|让|你们?|直接|再|能够?|快|\s){0,9}"
+    rf"(?:(?:转接?(?:到)?|对接|接通|接入|联系|找|接|切换到|呼叫)(?:一下|一个|个|一位|你们的)?{_CN_TARGET}"
+    rf"|(?:和|与|跟){_CN_TARGET}(?:联系|沟通|交流|对话|通话)"
+    r"|(?:提交|创建|登记|开)(?:一个|一张)?(?:人工)?工单"
+    r"|(?:人工|真人)(?:客服|坐席)?(?:处理|接听|跟进|接手|回复)"
+    r"|(?:人工(?:客服|坐席|服务)?|真人客服)(?=$|[。！？,.!?，\s]))"
+)
+_UNCERTAIN = re.compile(
+    r"是不是|是否必须|转人工未成功|转人工失败了|"
+    r"\b(?:after hours|later|tomorrow|yesterday|earlier)\b",
+    re.I,
+)
+_SERVICE_CONTACT = re.compile(
+    r"(?:人工|真人|工单)(?:客服|服务|坐席)?(?:的)?(?:邮箱|电话|号码|在线吗|有吗|在吗|在不在|还在吗)|"
+    r"\b(?:agent|representative|human|supervisor|manager|customer (?:care|support|service))"
+    r"(?:'s|’s)?\s+(?:e-?mail|phone|number|address)|"
+    r"(?:电话|邮箱|号码)(?:是多少|在哪里|怎么找)|\b(?:phone|e-?mail) (?:number|address)\b",
+    re.I,
+)
+_CONNECT_QUALIFIED = re.compile(
+    r"(?:真人|人工)(?:客服|坐席)?在吗[，,。？? ]+(?:请|帮我|给我|直接)*(?:接通|转接)(?:一下)?[。？?!！ ]*$"
+)
+
+
+def explicit_handoff_cn(message: str) -> bool:
+    if not _SERVICE.search(message) or _CONDITIONAL.search(message):
+        return False
+    if _CONNECT_QUALIFIED.search(message):
+        return True
+    return any(
+        not re.search(
+            r"刚才|之前|昨天|上次|据说|以前|已经|怎么还|(?:人工|真人)(?:客服|坐席)?(?:说|告诉|回复了)",
+            c,
+        )
+        and _CN_COMMAND.search(c)
+        and not _UNCERTAIN.search(c)
+        and not _INFORMATION.search(c)
+        and not _SERVICE_CONTACT.search(c)
+        for c in _CLAUSE.split(message)
+    )
+
+
 def handoff_inquiry(message: str) -> bool:
     """A policy, availability or contact question is not authorization to create a ticket."""
     if not _SERVICE.search(message):
         return False
-    clauses = [c for c in _CLAUSE.split(message) if _SERVICE.search(c)]
-    return any(_INFORMATION.search(c) for c in clauses) and not any(
-        _DIRECT.search(c) and not _INFORMATION.search(c) for c in clauses
-    )
+    # The condition can precede a comma and the action can follow it.
+    if _CONDITIONAL.search(message):
+        return True
+    if _CONNECT_QUALIFIED.search(message):
+        return False
+    mentions = [c for c in _CLAUSE.split(message) if _SERVICE.search(c)]
+    info = False
+    for clause in mentions:
+        if (
+            _INFORMATION.search(clause)
+            or _SERVICE_CONTACT.search(clause)
+            or _UNCERTAIN.search(clause)
+        ):
+            info = True
+        elif _DIRECT.search(clause) or _CN_COMMAND.search(clause):
+            return False
+    return info
 
 
 # More specific operations take precedence over generic words like "available",

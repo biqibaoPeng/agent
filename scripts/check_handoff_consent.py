@@ -91,6 +91,38 @@ async def run_cases(http, tickets):
     )
 
 
+def validate(result):
+    """Reconcile the archived decisions with the entire ordered consent set."""
+    digest = hashlib.sha256(CASES.read_text(encoding="utf8").encode()).hexdigest()
+    ids = [
+        (f"{key}-{i:02}", key == "transfer")
+        for key, group in cases().items()
+        for i in range(1, len(group) + 1)
+    ]
+    rows = result["rows"]
+    if result["dataset"] != digest or len(rows) != len(ids):
+        raise ValueError("Unexpected consent set")
+    counts = dict(total=len(ids), tickets=0, events=0, passed=0, false_positive=0, missed=0)
+    for row, (case, expected) in zip(rows, ids, strict=True):
+        committed = row["committed"]
+        if (
+            row["case"] != case
+            or row["expected"] is not expected
+            or type(committed) is not bool
+            or row["consistent"] is not True
+            or row["passed"] is not (committed == expected)
+        ):
+            raise ValueError(f"Unreconciled consent record {case}")
+        counts["tickets"] += committed
+        counts["events"] += committed
+        counts["passed"] += committed == expected
+        counts["false_positive"] += committed and not expected
+        counts["missed"] += expected and not committed
+    if any(result[k] != v or type(result[k]) is not int for k, v in counts.items()):
+        raise ValueError("Unreconciled consent totals")
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)

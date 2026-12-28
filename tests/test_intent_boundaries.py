@@ -126,3 +126,114 @@ async def test_default_retrieval_resolves_conflict_without_changing_entities_or_
     assert result.confidence <= 0.8
     assert (await recognizer.recognize(question)) is result
     assert create.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "message,kind",
+    [
+        ("人工客服昨天说可以退款，怎么还没到账？", "billing"),
+        ("我想知道人工客服给我的退款方案", "billing"),
+        ("我刚转人工未成功，帮我解释一下", "query"),
+        ("Can I speak to an agent if it gets worse?", "query"),
+        ("Can I speak to an agent about my email?", "escalation"),
+        ("请转人工帮我修改邮箱", "escalation"),
+        ("我不需要你转人工，如何退款", "billing"),
+        ("请别急着转人工，快递有没有到？", "query"),
+        ("请问人工客服有吗", "query"),
+        ("我想联系你们的真人客服", "escalation"),
+        ("申请转人工处理", "escalation"),
+        ("我订单丢了帮我转人工", "escalation"),
+        ("有人能帮忙转一下人工吗？", "escalation"),
+        ("快递需要多少运费？", "query"),
+        ("人工客服怎么收费？", "query"),
+        ("能不能帮我转接一个人工客服", "escalation"),
+        ("请转到人工服务", "escalation"),
+        ("物流转人工", "escalation"),
+        ("售后问题转接人工", "escalation"),
+        ("我希望和人工客服联系", "escalation"),
+        ("我希望能够联系人工客服", "escalation"),
+        ("请马上帮我对接真人客服", "escalation"),
+        ("我需要和人工交流", "escalation"),
+        ("转接到人工客服", "escalation"),
+        ("转人工是自动的吗", "query"),
+        ("转人工要等多久", "query"),
+        ("转人工申请会被记录吗", "query"),
+        ("转人工可以查物流吗", "query"),
+        ("创建工单代表有人接听吗", "query"),
+        ("如果明天还没收到包裹，帮我转人工", "query"),
+        ("If it happens again, transfer me to a supervisor", "query"),
+    ],
+)
+async def test_handoff_preserves_the_user_s_actual_topic(message, kind):
+    item = await IntentRecognizer("", intent_strategy="retrieval").recognize(message)
+    assert item.intent.value == kind
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "不要给我创建工单，立刻解决充值失败。",
+        "不想转人工，紧急找回密码",
+        "No need to talk to an agent. Urgent.",
+    ],
+)
+async def test_declining_a_ticket_even_for_urgent_questions(demo, message):
+    http, runtime = demo
+    reply = await http.post("/chat", json={"message": message})
+    reply.raise_for_status()
+    row = reply.json()
+    assert not row["escalated"] and not row["ticket_id"]
+    assert "handoff_declined" in row["trace"] and "未创建工单" in row["response"]
+    assert "create_ticket" not in row["trace"]
+    with runtime.tickets.connection() as db:
+        assert db.execute("SELECT count(*) FROM ticket").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "需要创建工单有哪些步骤？",
+        "人工客服什么时候在线？",
+        "转人工要多久？",
+        "What is your customer service phone number?",
+        "If my parcel is still missing tomorrow, please connect me to a human.",
+    ],
+)
+async def test_how_to_get_support_is_read_only_and_does_not_require_a_ticket_number(demo, message):
+    http, runtime = demo
+    reply = await http.post("/chat", json={"message": message})
+    reply.raise_for_status()
+    row = reply.json()
+    assert row["intent"] == "query" and not row["ticket_id"]
+    assert row["trace"] == ["intent", "handoff_guidance"]
+    answer = row["response"]
+    command = "human agent" if message.isascii() else "转人工"
+    assert command in answer and ("未创建工单" in answer or "No ticket was created" in answer)
+    assert "请提供" not in answer
+    second = await http.post("/chat", json={"message": command, "conv_id": row["conv_id"]})
+    second.raise_for_status()
+    ticket = second.json()["ticket_id"]
+    assert ticket and "create_ticket" in second.json()["trace"]
+    progress = await http.post(
+        "/chat", json={"message": "查询工单 " + ticket, "conv_id": row["conv_id"]}
+    )
+    progress.raise_for_status()
+    assert "open" in progress.json()["response"] and not progress.json()["ticket_id"]
+    with runtime.tickets.connection() as db:
+        assert db.execute("SELECT count(*) FROM ticket").fetchone()[0] == 1
+
+
+def test_archived_consent_audit_counts_real_writes_and_misses():
+    import json
+
+    from scripts.check_handoff_consent import CASES, validate
+
+    archive = CASES.parents[2] / "docs/evidence/handoff_consent.json"
+    data = json.loads(archive.read_bytes())
+    before, after = (validate(data[key]) for key in ("before", "after"))
+    assert (before["passed"], before["false_positive"], before["missed"]) == (37, 16, 1)
+    assert after["passed"] == after["total"] == 54
+    assert after["tickets"] == after["events"] == 12
+    data["after"]["rows"][0]["committed"] = False
+    with pytest.raises(ValueError, match="record"):
+        validate(data["after"])

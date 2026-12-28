@@ -9,9 +9,15 @@ from anthropic import AsyncAnthropic
 
 from agents.agent_orchestrator import AgentOrchestrator, AgentType, OrchestratorResult, Request
 from core import personal_recall, privacy
-from core.handoff import ticket_receipt
+from core.handoff import handoff_guidance, ticket_receipt
 from core.intent_boundaries import handoff_inquiry
-from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
+from core.intent_recognizer import (
+    TICKET_ID,
+    IntentCategory,
+    UrgencyLevel,
+    declined_handoff,
+    follow_up_context,
+)
 from core.lexicon import required_operations, supports_operation
 from core.openai_responses import OpenAIResponsesClient
 from core.shipping import shipping_guide
@@ -78,6 +84,18 @@ class Pipeline:
         req.entities = recognition.entities
         req.provider_failed = recognition.provider_failed
         req.trace.append("intent")
+        if (
+            req.intent == IntentCategory.QUERY
+            and req.urgency == UrgencyLevel.LOW
+            and not TICKET_ID.search(req.message)
+            and not declined_handoff(req.message)
+            and handoff_inquiry(req.message)
+        ):
+            # Use the actual workflow. Never send a how-to question down ticket lookup.
+            req.trace.append("handoff_guidance")
+            return OrchestratorResult(
+                req.request_id, handoff_guidance(req.message), AgentType.GENERAL, req.intent
+            )
         if until is not None and recognition.budget_expired:
             req.trace.append("retrieval_budget_intent")
         if (
@@ -153,15 +171,17 @@ class Pipeline:
             result.response = "自动回复暂不可用，请稍后重试。"
             if not declined_handoff(req.message):
                 result.response += "如需登记工单，请回复“转人工”。"
-        elif (
-            result.escalated
-            and result.reason not in {"urgent", "requested"}
-            and (
-                declined_handoff(req.message)
-                or handoff_inquiry(req.message)
-                or result.reason == "agent"
-            )
+        elif result.escalated and (
+            declined_handoff(req.message)
+            or (result.reason not in {"urgent", "requested"} and handoff_inquiry(req.message))
+            or result.reason == "agent"
         ):
+            if result.reason in {"urgent", "requested"}:
+                # Keep the urgent path fast without overriding an explicit refusal.
+                result.response = (
+                    "已收到您的紧急反馈，按您的要求未创建工单。请通过官方渠道及时处理。"
+                )
+                req.trace.append("handoff_declined")
             result.escalated = False
             result.reason = ""
             result.response = (

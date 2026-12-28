@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
-from core.intent_boundaries import commerce_intent, handoff_inquiry
+from core.intent_boundaries import commerce_intent, explicit_handoff_cn, handoff_inquiry
 from core.intent_examples import (
     Example,
     ExampleIndex,
@@ -151,8 +151,9 @@ def _cosine(a: List[float], b: List[float]) -> float:
 # Ticket numbers should not participate in keyword routing (some contain '401').
 TICKET_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 _NEGATED = re.compile(
-    r"(?:不需要|不想|不用|无需|别|不要|不必|不|取消|暂缓)\s*(?:(?:再|帮我|给我|替我|直接|联系|接通|接|找|转接)\s*){0,3}"
-    r"(?:转(?:接)?(?:人工|真人)(?:客服)?|找人工|找经理|(?:人工|真人)客服|创建工单|提交工单|紧急|立刻)"
+    r"(?:不需要|不想|不用|无需|别|不要|不必|不|取消|暂缓)\s*(?:(?:再|你|您|急着|帮我|给我|替我|直接|联系|接通|接|找|转接)\s*){0,3}"
+    r"(?:(?:转接?(?:到)?|对接|联系|接通|找)?(?:一下|一个|个|一位)?(?:人工|真人)(?:客服|服务)?|找经理|"
+    r"(?:创建|提交|开|登记)(?:一个|一张)?(?:人工)?工单|紧急|立刻)"
     r"|\bnot\s+(?:urgent|an emergency)\b",
     re.IGNORECASE,
 )
@@ -173,7 +174,7 @@ _HANDOFF_REQUEST = re.compile(
 )
 _DECLINED_EN = re.compile(
     r"\b(?:not|no|never|don['’]?t|without|avoid)\b[^,.!?\n]{0,72}"
-    r"\b(?:agent|human|representative|supervisor|manager|transfer|real person|live chat)\b",
+    r"\b(?:agent|human|representative|supervisor|manager|transfer|real person|live chat|ticket)\b",
     re.IGNORECASE,
 )
 
@@ -668,24 +669,16 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
 
         if handoff_inquiry(msg):
             return {"intent": IntentCategory.QUERY, "confidence": 0.94}
-        if _HANDOFF_REQUEST.search(msg.strip()) and not declined_handoff(message):
-            return {"intent": IntentCategory.ESCALATION, "confidence": 1.0}
+        if not declined_handoff(message):
+            if _HANDOFF_REQUEST.search(msg.strip()):
+                return {"intent": IntentCategory.ESCALATION, "confidence": 1.0}
+            if explicit_handoff_cn(msg):
+                return {"intent": IntentCategory.ESCALATION, "confidence": 0.85}
         if not re.search(r"[\u4e00-\u9fff]", msg):
             for category, score, rule in _EN_RULES:
                 if rule.search(msg):
                     return {"intent": category, "confidence": score}
         patterns = {
-            IntentCategory.ESCALATION: (
-                "转人工",
-                "创建工单",
-                "提交工单",
-                "转接人工",
-                "真人客服",
-                "我要人工",
-                "找人工",
-                "人工客服",
-                "找经理",
-            ),
             IntentCategory.TECHNICAL: (
                 "崩溃",
                 "闪退",
@@ -808,11 +801,12 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
         if re.search(r"^(?:早|早上好|晚安|有人吗|在吗|在线吗)[！，。！？? ]*$", msg):
             return {"intent": IntentCategory.GREETING, "confidence": 0.95}
         shipping = SHIPPING_TOPIC.search(msg)
-        # Duration is a question even when no shipping noun is repeated.
-        needs_action = "需要" in msg and not re.search(r"需要(?:多久|几天|多少天|多长时间)", msg)
+        # A duration or delivery quote is a question, not an instruction to act.
+        needs_action = "需要" in msg and not (
+            re.search(r"需要(?:多久|几天|多少天|多长时间)", msg)
+            or (shipping and re.search(r"需要(?:几|多少|多长)", msg))
+        )
         for category, keywords in patterns.items():
-            if category == IntentCategory.ESCALATION and declined_handoff(message):
-                continue
             if category == IntentCategory.COMPLAINT and SIGNATURE_DISPUTE.search(msg):
                 return {"intent": category, "confidence": 0.85}
             if category == IntentCategory.REQUEST and (ADDRESS_CHANGE.search(msg) or needs_action):

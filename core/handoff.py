@@ -1,7 +1,26 @@
 """Render an acknowledgement only after the caller has committed a support ticket."""
 
+import re
+
 from core.shipping import SHIPPING_TOPIC
 from tools.tickets import TicketRegistration
+
+
+def handoff_guidance(message: str) -> str:
+    """Describe the supported workflow without asserting an action or service SLA."""
+    if not re.search(r"[\u4e00-\u9fff]", message):
+        return (
+            'No ticket was created for this question. Reply "human agent" to request a support '
+            "ticket. This does not connect a live agent. You can check the ticket using the "
+            "command on the receipt. For contact details, hours, fees or waiting times, "
+            "please check the official support channel."
+        )
+    return (
+        "本次咨询未创建工单。需要人工跟进时，请单独回复“转人工”。"
+        "系统会登记工单，同一会话已有待受理或处理中的工单时会返回原工单号，无法直接接通实时坐席。"
+        "收到回执后，用当前账号发送回执里的查询指令就能查看进度。"
+        "联系方式、在线时间、收费和等待时长请以平台官方客服渠道为准。"
+    )
 
 
 def ticket_command(ticket_id: str) -> str:
