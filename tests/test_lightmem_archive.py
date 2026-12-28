@@ -168,3 +168,216 @@ def test_no_selective_retries_or_dropped_rows(published):
     trial["rows"].reverse()
     with pytest.raises(ValueError, match="sample"):
         verify.check_live(trial, before, after)
+
+
+def test_interrupted_http_is_reported_separately_from_missing_storage(published):
+    from scripts import check_memory_flow
+
+    degraded, isolated = verify.entry("flow_first"), verify.entry("flow")
+    status = verify.check_flows(degraded, isolated)
+    assert not status["first_passed"] and status["isolated"]["archives"] == 3
+    assert status["isolated"]["recall"] == 3 and status["isolated"]["denied"] == 403
+    with pytest.raises(ValueError, match="degraded at archive-2"):
+        check_memory_flow.verify(degraded)
+    degraded["rows"][2]["redis_matches"] = False
+    with pytest.raises(ValueError, match="committed summary at archive-2"):
+        check_memory_flow.verify(degraded)
+    with pytest.raises(ValueError, match="Unexpected application"):
+        verify.check_flows(isolated, isolated)
+
+
+def test_original_failure_and_same_clock_repair_are_both_required(published):
+    before, after = verify.entry("identity_before"), verify.entry("identity_after")
+    result = verify.check_identity(before, after)
+    assert result["before"]["passed"] == 2
+    assert result["before"]["missing"] == 152
+    assert result["after"]["passed"] == 16 and result["after"]["recorded"] == 336
+    with pytest.raises(ValueError, match="identity run"):
+        verify.check_identity(after, before)
+    after["rows"][0]["archives"].clear()
+    with pytest.raises(ValueError, match="identity run"):
+        verify.check_identity(before, after)
+    after["rows"].reverse()
+    with pytest.raises(ValueError, match="Unexpected schedule"):
+        verify.check_identity(before, after)
+
+
+def test_provider_timings_bind_every_pair_and_call(published):
+    from scripts import lightmem_timings as timings
+
+    live = published[-1]
+    data = verify.entry("timings")
+    slow = timings.verify(data, live)
+    assert slow["adaptive"][0]["chat_ms"] == 36306
+    assert slow["adaptive"][0]["answer_ms"] == 33349
+    log = []
+    for i, row in enumerate(data["rows"]):
+        for k, phase in (("summary_ms", "other"), ("intent_ms", "intent"), ("answer_ms", "answer")):
+            if row[k] is not None:
+                log.append(f"model {phase} {row[k]} ok")
+        if i % 2:
+            log.append("pair " + row["key"] + " 1 1")
+    raw = "\n".join(log)
+    assert timings.parse(raw, live) == data
+    for corrupted in (
+        raw.replace(" ok", " incomplete", 1),
+        raw.replace("pair note-01", "pair repeat-01"),
+        raw + "\nmodel answer 0 ok",
+        raw.replace("model intent", "model answer", 1),
+    ):
+        with pytest.raises(ValueError):
+            timings.parse(corrupted, live)
+    broken = deepcopy(data)
+    broken["rows"][0]["answer_ms"] = 100000
+    with pytest.raises(ValueError, match="Invalid chat"):
+        timings.verify(broken, live)
+    with pytest.raises(ValueError, match="Unrelated"):
+        timings.verify(data, {**live, "code": "other"})
+    with pytest.raises(ValueError):
+        timings.verify({**data, "rows": data["rows"][:-1]}, live)
+
+
+def test_release_checks_do_not_mix_trials_or_process_records(published):
+    _, before, _, after, first = published
+    with pytest.raises(ValueError, match="Different Live"):
+        verify.check_live(first, before, after, locked=False, version="release")
+    with pytest.raises(ValueError, match="storage"):
+        verify.check_redis(
+            verify.entry("writes_after"), verify.entry("workers"), version="interrupted"
+        )
+    scores = verify.check_redis(
+        verify.entry("writes_after"), verify.entry("workers_after"), version="interrupted"
+    )
+    assert scores["processes"]["turns"] == 240 and scores["processes"]["missing"] == 0
+    assert scores["schedules"]["passed"] == 16
+
+
+def test_interrupted_run_stays_failed_and_incomplete_cost_has_no_percentage(published):
+    from scripts import lightmem_timings
+
+    _, before, _, after, _ = published
+    result = verify.check_interrupted(before, after)
+    assert not result["passed"]
+    assert result["standard"]["correct"] == 22 and result["adaptive"]["correct"] == 23
+    assert result["saved_pct"]["summary_input"] is None
+    assert result["saved_pct"]["total"] is None
+    assert result["directions"]["total_tokens"] is None
+    assert result["by_kind"]["mixed"]["saved_pct"]["total"] is None
+    assert result["by_kind"]["note"]["saved_pct"]["total"] is not None
+    assert result["standard"]["total"] is None
+    assert result["standard"]["reported_total"] == 23709
+    assert result["adaptive"]["total"] == result["adaptive"]["reported_total"] == 20991
+    data = verify.entry("live_interrupted")
+    timeout = verify.inspect_case("mixed-06", data, before, after)["arms"]["standard"]
+    assert timeout["reported_input"] is None and timeout["total_tokens"] is None
+    assert timeout["incomplete"] == ["other"] and timeout["summary_ms"] > 44000
+    assert timeout["reported_tokens"] > 0 and not timeout["archive"] and timeout["http"] == 200
+    answer = verify.inspect_case("mixed-07", data, before, after)["arms"]["standard"]
+    assert answer["reported_input"] > 0 and answer["total_tokens"] is None
+    assert answer["http"] == 504 and answer["archive"]
+    assert answer["incomplete"] == ["answer"] and answer["answer_ms"] > 40000
+    with pytest.raises(ValueError, match="incomplete"):
+        timing = verify.entry("timings_interrupted")
+        timing["incomplete"].clear()
+        lightmem_timings.verify(timing, verify.entry("live_interrupted"))
+
+
+def test_deadline_control_never_grades_a_timeout_or_hidden_fallback_as_healthy(published):
+    from scripts.check_summary_deadline import score
+
+    results = verify.check_deadlines()
+    assert results["before"]["timeouts"] == 2
+    assert results["after"] == dict(passed=6, total=6, timeouts=0, archived=6, visible=6)
+    test = verify.entry("deadline_after")
+    for key in ("degraded", "recent", "visible", "archive", "answer"):
+        trial = deepcopy(test)
+        trial["rows"][1][key] = False
+        assert score(trial)["passed"] == 5
+    who = test["rows"][2]
+    who["writes"] = 1
+    with pytest.raises(ValueError, match="provider or storage"):
+        score(test)
+
+
+def test_recorded_absent_value_fails_the_original_grade_and_is_filtered_now(published):
+    import json
+
+    from core.personal_recall import checked_answer
+
+    run = verify.entry("live_interrupted")
+    example = next(r for r in run["rows"] if r["key"] == "mixed-07")
+    assert not example["adaptive"]["correct"]
+    assert not example["adaptive"]["invented"]
+    assert example["adaptive"]["trace"][-1] == "memory_supported"
+    assert example["standard"]["http"] == 504
+    assert checked_answer(
+        json.dumps({"index": 0, "value": "还没有选好"}), ["还没有选好常用笔袋颜色。"]
+    ) == ("不清楚", "memory_insufficient")
+
+
+def test_lower_cost_and_lower_latency_are_counted_separately(published):
+    _, before, _, after, trial = published
+    report = verify.check_live(trial, before, after)
+    assert report["directions"] == dict(
+        total_tokens=dict(lower=20, same=1, higher=3),
+        archive_ms=dict(lower=20, same=0, higher=4),
+        chat_ms=dict(lower=13, same=0, higher=11),
+    )
+    case = verify.inspect_case("mixed-08", trial, before, after)
+    assert case["expected"] == "不清楚"
+    for step in case["arms"].values():
+        assert step["total_tokens"] > step["reported_input"] > 0
+        assert step["writes"] == 0 and step["isolated"] and step["correct"]
+
+
+def test_original_and_release_evidence_must_pass_independently(published):
+    _, before, _, after, trial = published
+    report = verify.check_release(trial, before, after)
+    assert report["passed"]
+    assert report["adaptive"]["n"] == 24
+    assert report["flow"]["first_passed"] is False
+    assert report["identity"]["after"]["retry"] == 16
+    assert report["identity"]["final"]["recorded"] == 336
+    assert report["redis"]["processes"]["turns"] == 240
+    with pytest.raises(ValueError, match="Wrong storage"):
+        verify.check_redis(
+            verify.entry("writes_after"), verify.entry("workers_final"), version="release"
+        )
+    trial_after = verify.entry("live_after")
+    detail = verify.inspect_case("repeat-06", trial_after, before, after)["arms"]["adaptive"]
+    assert detail["incomplete"] == []
+    assert detail["archive_ms"] == 13535 and detail["summary_ms"] == 13307
+    assert detail["intent_ms"] + detail["answer_ms"] <= detail["chat_ms"]
+    for key in ("first", "release"):
+        for arm in ("standard", "adaptive"):
+            assert len(report["slowest"][key][arm]) == 3
+    with pytest.raises(ValueError, match="Different Live"):
+        verify.check_live(verify.entry("live_after"), before, after)
+    with pytest.raises(ValueError, match="Unrelated"):
+        verify.slowest(trial, "timings_after")
+
+
+def test_fresh_regrade_requires_current_checkout_and_all_raw_reviews(
+    published, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from scripts import verify_shipping
+
+    _, before, _, after, _ = published
+    saved = verify.entry("live_after")
+    meta = {k: v for k, v in saved.items() if k != "rows"}
+    monkeypatch.setattr(
+        verify_shipping, "settings_for_run", lambda *args: SimpleNamespace(model=saved["model"])
+    )
+    monkeypatch.setattr(verify.benchmark_lightmem, "metadata", lambda config: meta)
+    monkeypatch.setattr(verify, "read", lambda path: saved)
+    local = Mock()
+    monkeypatch.setattr(verify, "local", local)
+    assert verify.verify_fresh(tmp_path, before, after)["passed"]
+    local.assert_called_once_with(tmp_path, saved)
+    saved["code"] = "stale"
+    with pytest.raises(ValueError, match="checkout"):
+        verify.verify_fresh(tmp_path, before, after)
+    local.assert_called_once()

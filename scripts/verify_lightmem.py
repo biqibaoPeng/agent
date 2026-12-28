@@ -24,6 +24,28 @@ APP = "75c164f70566193980b9a8f943c92a0b5c4a438c424e511da3c27ae550faeba6"
 BASE = "ca0ea9baeb519731b3dc60b5cc4869e57bc332b3e95ac7434a305053fcb0b618"
 DRIVER = "12f2e53e5e82194152907f66c13894c90d97d1d59de5aaceb9b51d57a531a80b"
 INPUT = "02940413465b9b7ab69cc70925b4b75fa1d00f041527f5f3527f7ef903b0dde5"
+STORAGE = "4a3490ecf89bde7207c622468cb8142ee697c7009ceae51fe13223b01d9c3097"
+RELEASE = "60e4411770959744dced6956ea2b475b89b942f4d4ae8572f707a89147daf8a7"
+EXTRA = {
+    "writes_final": "8d0f83a6a1a26a9c2a2d2531f5153494cb652a8e03df29f6de43dcdd1a154c6f",
+    "workers_final": "46e7896c8a87e537a3e0e3418077fcf7e837890eb268d7df000a2978782dcee3",
+    "identity_final": "89736210861063b6b63e190ae39a01a66061f6ecebd2865f0d051db54aa902df",
+    "live_interrupted": "9f0e92ee27d7ab91dcb5608ddb37acce7759da1d1ac5702dab27957cea7b8c2c",
+    "timings_interrupted": "71b3e311e465c8a6765d9972514c3d5cffcf71e8621a01c9c1f802d60618cace",
+    "deadline_before": "701e814e68a58b9c88b4c490b2f3dbe0d0ae7d354e6ce44abf074023b94a76c0",
+    "deadline_after": "e77ab7ad979ae99e1e3cbcc6cfdb23554836ad3dbf3a35d90cee47e6400a1f57",
+    "flow_first": "2c40c1669273836fe28957e7d9fb48af67444ef4202e79f743b4538ee216e570",
+    "flow": "8857118039bdf2fa9656e3ad002847a6d9204d2decb54f26eddf16afa73b3559",
+    "timings": "8b400e90d65ef498a830d380f47ff503684d7189ece5a8b49d5d08127c4a52dd",
+    "timings_after": "b28e16c9ecf91434affac6ee3a5ef806143184e11370793cfd5aa27631454f3c",
+    "writes": "08f2e2f809ce8456c13177dfa1edb72260bd38ae0cb4b79913b659b0451e60fc",
+    "workers": "43541f91ec709804b0e449d0485b777f22d8567bdbe93c6afffa767186ddc92d",
+    "identity_before": "ca8d67f056473f00eae2615bbe8e195db3c63628ceed7a9e333b3dff3083191f",
+    "identity_after": "52bc49de9f7216bc74a0b3e8000fa18cbb140a1807424ed28787253786f51e28",
+    "writes_after": "2f0bbf91c4d31b33ececc6ef5a28e7c97c95c73bfa8167bd65c08518c604f7b1",
+    "workers_after": "0b816eb9071a5ff84f8b5ed9ec87dc61db409b669efa8d50b7be92554a2e96d1",
+    "live_after": "9d659cd7395815a551e11f91c85bec399e52c558cd15b2ec0154964ae34a755d",
+}
 FLAGS = (
     "archive",
     "recent",
@@ -98,11 +120,17 @@ def check_public(record, before, first, after):
     return dict(author=reference, **details)
 
 
-def check_redis(writes, workers):
+def check_redis(writes, workers, *, version="initial"):
     from scripts import check_memory_workers, check_memory_writes
 
+    code, suffix = {
+        "initial": (APP, ""),
+        "interrupted": (STORAGE, "_after"),
+        "release": (RELEASE, "_final"),
+    }[version]
     require(
-        writes["code"] == workers["code"] == APP and writes["redis"] == "docker",
+        writes["code"] == workers["code"] == code
+        and writes["redis"] == workers["redis"] == "docker",
         "Wrong storage configuration",
     )
     schedules = check_memory_writes.score(writes)
@@ -112,8 +140,7 @@ def check_redis(writes, workers):
         "Concurrent write loss",
     )
     require(
-        digest(writes) == "08f2e2f809ce8456c13177dfa1edb72260bd38ae0cb4b79913b659b0451e60fc"
-        and digest(workers) == "43541f91ec709804b0e449d0485b777f22d8567bdbe93c6afffa767186ddc92d",
+        digest(writes) == EXTRA["writes" + suffix] and digest(workers) == EXTRA["workers" + suffix],
         "Changed Redis trial",
     )
     return dict(schedules=schedules, processes=processes)
@@ -181,7 +208,9 @@ def validate(item, plan, model):
 def arm_summary(items):
     def cost(field):
         total = {k: sum(row[field][k] for row in items) for k in COST}
-        return {**total, "tokens": total["input_tokens"] + total["output_tokens"]}
+        reported = total["input_tokens"] + total["output_tokens"]
+        complete = all(check_cost(row[field]) for row in items)
+        return {**total, "reported_tokens": reported, "tokens": reported if complete else None}
 
     def latency(field):
         values = sorted(row[field] for row in items)
@@ -193,7 +222,12 @@ def arm_summary(items):
         archive=archive,
         recall=recall,
         calls=archive["requests"] + recall["requests"],
-        total=archive["tokens"] + recall["tokens"],
+        reported_total=archive["reported_tokens"] + recall["reported_tokens"],
+        total=(
+            archive["tokens"] + recall["tokens"]
+            if archive["tokens"] is not None and recall["tokens"] is not None
+            else None
+        ),
         archive_ms=latency("archive_ms"),
         chat_ms=latency("chat_ms"),
         correct=sum(r["correct"] for r in items),
@@ -207,30 +241,64 @@ def change(rows, f):
     return dict(wins=wins, losses=losses, p=exact_mcnemar(wins, losses))
 
 
+def total_tokens(item):
+    return sum(
+        item[phase][key]
+        for phase in ("archive_usage", "recall_usage")
+        for key in ("input_tokens", "output_tokens")
+    )
+
+
+def directional_counts(rows, value):
+    # Descriptive only. The predeclared significance test concerns skipped calls.
+    differences = [value(r["adaptive"]) - value(r["standard"]) for r in rows]
+    return dict(
+        lower=sum(d < 0 for d in differences),
+        same=differences.count(0),
+        higher=sum(d > 0 for d in differences),
+    )
+
+
 def compare(rows):
     def saving(a, b):
         return round(100 * (1 - b / a), 4) if a else 0
 
     a, b = (arm_summary([r[arm] for r in rows]) for arm in ARMS)
+    complete = a["total"] is not None and b["total"] is not None
+
+    def token_saving(start, end):
+        # An unreported call has unknown cost, even if the provider returned no answer.
+        return saving(start, end) if complete else None
+
     return dict(
         standard=a,
         adaptive=b,
         skipped=change(rows, lambda r: not r["archive_usage"]["requests"]),
         quality=change(rows, lambda r: r["correct"]),
+        directions=dict(
+            total_tokens=directional_counts(rows, total_tokens) if complete else None,
+            archive_ms=directional_counts(rows, lambda r: r["archive_ms"]),
+            chat_ms=directional_counts(rows, lambda r: r["chat_ms"]),
+        ),
         saved_pct=dict(
             summary_calls=saving(a["archive"]["requests"], b["archive"]["requests"]),
-            summary_input=saving(a["archive"]["input_tokens"], b["archive"]["input_tokens"]),
-            summary_tokens=saving(a["archive"]["tokens"], b["archive"]["tokens"]),
-            total=saving(a["total"], b["total"]),
+            summary_input=token_saving(a["archive"]["input_tokens"], b["archive"]["input_tokens"]),
+            summary_tokens=token_saving(a["archive"]["tokens"], b["archive"]["tokens"]),
+            total=token_saving(a["total"], b["total"]),
         ),
     )
 
 
-def check_live(data, before, after, *, locked=True):
+def check_live(data, before, after, *, locked=True, version="initial"):
+    code, checksum = {
+        "initial": (APP, CHECKSUMS["live"]),
+        "interrupted": (STORAGE, EXTRA["live_interrupted"]),
+        "release": (RELEASE, EXTRA["live_after"]),
+    }[version]
     require(
         {k: v for k, v in data.items() if k != "rows"}
         == dict(
-            code=APP,
+            code=code,
             fixtures=DATA,
             driver=DRIVER,
             model="gpt-6.1-sol",
@@ -263,7 +331,10 @@ def check_live(data, before, after, *, locked=True):
             if not item["correct"]:
                 missing.append([row["key"], arm])
     if locked:
-        require(digest(data) == CHECKSUMS["live"], "Archived result changed")
+        require(
+            digest(data) == checksum,
+            "Archived result changed",
+        )
     result = compare(rows)
     result["by_kind"] = {k: compare([r for r in rows if r["kind"] == k]) for k in KINDS}
     result["errors"] = errors
@@ -276,6 +347,143 @@ def check_live(data, before, after, *, locked=True):
         and result["skipped"]["p"] < 0.05
         and result["adaptive"]["total"] < result["standard"]["total"]
     )
+    return result
+
+
+def check_identity(before, after, final=None):
+    from scripts import check_memory_identity
+
+    estimates = {}
+    trials = [("before", APP, before), ("after", STORAGE, after)]
+    if final is not None:
+        trials.append(("final", RELEASE, final))
+    for key, code, trial in trials:
+        require(trial["code"] == code and trial["redis"] == "docker", "Unexpected identity run")
+        measures = check_memory_identity.score(trial)
+        require(digest(trial) == EXTRA["identity_" + key], "Changed identity run")
+        estimates[key] = measures
+    old, new = estimates["before"], estimates["after"]
+    require(
+        old["missing"] > 0
+        and new["passed"] == new["total"] == 16
+        and new["missing"] == 0
+        and old["retry"] == new["retry"] == 16
+        and (final is None or estimates["final"] == new),
+        "Storage retry regression",
+    )
+    return estimates
+
+
+def check_flows(first, isolated):
+    from scripts import check_memory_flow
+
+    for flow, key in ((first, "flow_first"), (isolated, "flow")):
+        require(
+            flow["code"] == STORAGE
+            and flow["redis"] == "docker"
+            and flow["model"] == "gpt-6.1-sol"
+            and flow["driver"] == first["driver"]
+            and check_cost(flow["usage"])
+            and digest(flow) == EXTRA[key],
+            "Unexpected application smoke",
+        )
+    # The retained attempt had all three durable summaries but a degraded source chat.
+    # Require that exact failure, never count it as a passing flow.
+    try:
+        check_memory_flow.verify(first)
+    except ValueError as exc:
+        require(str(exc) == "Source chat failed or degraded at archive-2", "Different failure")
+    else:
+        raise ValueError("Earlier degraded flow was discarded")
+    require(
+        first["denied"] == 403
+        and first["writes"] == 0
+        and all(
+            r["correct"] and r["fresh"] and r["isolated"] and r["ok"] for r in first["rows"][3:]
+        ),
+        "Unexpected side effect in earlier flow",
+    )
+    return dict(
+        first_passed=False,
+        first_failed_stage="archive-2",
+        isolated=check_memory_flow.verify(isolated),
+    )
+
+
+def entry(key):
+    return read(ARCHIVE / f"{key}.json")
+
+
+def verified_times(live, key):
+    from scripts import lightmem_timings
+
+    data = entry(key)
+    require(digest(data) == EXTRA[key], "Changed model timings")
+    return data, lightmem_timings.verify(data, live)
+
+
+def slowest(live, key):
+    return verified_times(live, key)[1]
+
+
+def check_interrupted(before, after):
+    data = entry("live_interrupted")
+    result = check_live(data, before, after, version="interrupted")
+    failure = [["mixed-06", "standard"], ["mixed-07", "standard"], ["mixed-07", "adaptive"]]
+    require(
+        not result["passed"]
+        and result["errors"] == result["wrong"] == failure
+        and result["saved_pct"]["total"] is None
+        and result["saved_pct"]["summary_input"] is None,
+        "Unexpected interrupted result",
+    )
+    events = entry("timings_interrupted")
+    require(
+        events["incomplete"]
+        == [["mixed-06", "standard", "other"], ["mixed-07", "standard", "answer"]],
+        "Missing incomplete provider calls",
+    )
+    result["slowest"] = slowest(data, "timings_interrupted")
+    result["redis"] = check_redis(
+        entry("writes_after"), entry("workers_after"), version="interrupted"
+    )
+    return result
+
+
+def check_deadlines():
+    from scripts.check_summary_deadline import score
+
+    results = {}
+    for label, code in (("before", STORAGE), ("after", RELEASE)):
+        key = "deadline_" + label
+        trial = entry(key)
+        require(
+            trial["redis"] == "docker" and trial["code"] == code and digest(trial) == EXTRA[key],
+            "Changed summary fault trial",
+        )
+        results[label] = score(trial)
+    require(
+        results["before"]["passed"] == 2
+        and results["before"]["timeouts"] == 2
+        and results["after"]["passed"] == results["after"]["total"] == 6,
+        "Summary degradation failure",
+    )
+    return results
+
+
+def check_release(live, before, after):
+    repeat = entry("live_after")
+    result = check_live(repeat, before, after, version="release")
+    result["deadline"] = check_deadlines()
+    result["redis"] = check_redis(entry("writes_final"), entry("workers_final"), version="release")
+    result["identity"] = check_identity(
+        entry("identity_before"), entry("identity_after"), entry("identity_final")
+    )
+    result["flow"] = check_flows(entry("flow_first"), entry("flow"))
+    result["slowest"] = {
+        "first": slowest(live, "timings"),
+        "release": slowest(repeat, "timings_after"),
+    }
     return result
 
 
@@ -298,26 +506,76 @@ def replay(record, before, after):
         require({**trial, "code": plan["code"]} == plan, "Input replay failed")
 
 
+def describe_arm(item, expected, event, failures):
+    summary = item["archive_usage"]
+    counted = check_cost(summary)
+    reported = total_tokens(item)
+    return {
+        "calls": summary["requests"],
+        "estimated_input": expected["tokens"],
+        "reported_input": summary["input_tokens"] if counted else None,
+        "reported_tokens": reported,
+        "total_tokens": reported if counted and check_cost(item["recall_usage"]) else None,
+        "incomplete": [
+            kind for name, side, kind in failures if (name, side) == (event["key"], event["arm"])
+        ],
+        "summary_ms": event["summary_ms"],
+        "intent_ms": event["intent_ms"],
+        "answer_ms": event["answer_ms"],
+        **{
+            k: item[k]
+            for k in (
+                "http",
+                "archive",
+                "supported",
+                "archive_ms",
+                "chat_ms",
+                "trace",
+                "correct",
+                "isolated",
+                "writes",
+            )
+        },
+    }
+
+
 def inspect_case(key, data, before, after):
     for i, row in enumerate(data["rows"]):
         if row["key"] == key:
+            timing_key = {APP: "timings", STORAGE: "timings_interrupted", RELEASE: "timings_after"}[
+                data["code"]
+            ]
+            timing, _ = verified_times(data, timing_key)
+            events = {t["arm"]: t for t in timing["rows"] if t["key"] == key}
+            case = fixtures()[i]
             return dict(
                 key=key,
                 kind=row["kind"],
+                question=case["question"],
+                expected=case["expected"],
                 arms={
-                    arm: {
-                        "calls": row[arm]["archive_usage"]["requests"],
-                        "estimated_input": plan["business"][i]["tokens"],
-                        "reported_input": row[arm]["archive_usage"]["input_tokens"],
-                        "trace": row[arm]["trace"],
-                        "correct": row[arm]["correct"],
-                        "isolated": row[arm]["isolated"],
-                        "writes": row[arm]["writes"],
-                    }
+                    arm: describe_arm(
+                        row[arm], plan["business"][i], events[arm], timing.get("incomplete", [])
+                    )
                     for arm, plan in zip(ARMS, (before, after), strict=True)
                 },
             )
     raise ValueError("Unknown case key")
+
+
+def verify_fresh(folder, before, after):
+    """Regrade one new run against the frozen fixtures, without modifying the archive."""
+    from scripts.verify_shipping import settings_for_run
+
+    data = read(folder / "results.json")
+    config = settings_for_run(folder, True)
+    require(
+        {k: v for k, v in data.items() if k != "rows"} == benchmark_lightmem.metadata(config),
+        "Run metadata differs from this checkout or configured model",
+    )
+    result = check_live(data, before, after, locked=False, version="release")
+    local(folder, data)
+    return result
 
 
 def main():
@@ -330,25 +588,75 @@ def main():
     parser.add_argument(
         "--local", type=Path, help="Regrade locally retained answers without provider calls"
     )
+    parser.add_argument(
+        "--local-interrupted", type=Path, help="Regrade all responses in the interrupted trial"
+    )
+    parser.add_argument("--local-after", type=Path, help="Regrade the release responses too")
+    parser.add_argument("--run", type=Path, help="Score a new local run of the release protocol")
     parser.add_argument("--case")
     parser.add_argument("--details", action="store_true")
     args = parser.parse_args()
     record, before, first, after, live = (read(ARCHIVE / f"{k}.json") for k in CHECKSUMS)
     public = check_public(record, before, first, after)
+    if args.run:
+        if args.local or args.local_after or args.local_interrupted or args.case or args.replay:
+            parser.error("Use --run separately from archived trials")
+        fresh = verify_fresh(args.run, before, after)
+        if not args.details:
+            fresh.pop("by_kind")
+        print(json.dumps({"new_run": fresh}, indent=2))
+        require(fresh["passed"], "New summary cost or quality gate failed")
+        return
     result = check_live(live, before, after)
     result["redis"] = check_redis(read(ARCHIVE / "writes.json"), read(ARCHIVE / "workers.json"))
+    interrupted = check_interrupted(before, after)
+    repeat = check_release(live, before, after)
     if args.replay:
         replay(record, before, after)
     if args.local:
         local(args.local, live)
+    if args.local_interrupted:
+        local(args.local_interrupted, entry("live_interrupted"))
+    if args.local_after:
+        local(args.local_after, entry("live_after"))
     if args.case:
-        print(json.dumps(inspect_case(args.case, live, before, after), indent=2))
+        print(
+            json.dumps(
+                {
+                    k: inspect_case(args.case, trial, before, after)
+                    for k, trial in (
+                        ("first", live),
+                        ("interrupted", entry("live_interrupted")),
+                        ("release", entry("live_after")),
+                    )
+                },
+                indent=2,
+            )
+        )
     elif args.details:
-        print(json.dumps({"estimates": public, "live": result}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "estimates": public,
+                    "live": result,
+                    "interrupted": interrupted,
+                    "release": repeat,
+                },
+                indent=2,
+            )
+        )
     else:
         print("public windows", public["adaptive"]["public"])
         print("live", json.dumps({k: v for k, v in result.items() if k != "by_kind"}))
-    require(result["passed"], "Summary cost or quality gate failed")
+        print(
+            "interrupted",
+            json.dumps({k: interrupted[k] for k in ("passed", "errors", "wrong", "saved_pct")}),
+        )
+        print(
+            "release",
+            json.dumps({k: v for k, v in repeat.items() if k not in ("by_kind", "slowest")}),
+        )
+    require(result["passed"] and repeat["passed"], "Summary cost or quality gate failed")
 
 
 if __name__ == "__main__":

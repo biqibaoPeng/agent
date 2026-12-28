@@ -1,6 +1,6 @@
 # EchoMind 第三讲 · 跟着一句退款追问读懂 RAG、混合检索与工具管理器
 
-[第一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [本讲主入口](../api/service.py#L98)
+[第一讲 · 启动与请求链路](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [本讲主入口](../api/service.py#L99)
 
 用户先说“申请退款”，再问“那多久能到账？”。第二讲解释了为什么主意图是 `billing`。这一讲要追到答案里的 **5–7 个工作日** 究竟从哪一行代码、哪段资料来，途中哪些判断可能让系统答错。
 
@@ -44,7 +44,7 @@ RAG 是检索增强生成（Retrieval-Augmented Generation）。在这个项目�
 | 增强 | `req.knowledge` 和 `req.context` | 把检索文档与本轮允许使用的历史资料分别传给回答阶段 |
 | 生成 | `BaseAgent._call_llm` | demo 选取原文组织回答，live 把资料和原问题交给模型 |
 
-先打开 [`Pipeline.run`](../api/service.py#L93)。这是上一讲结束的地方。下面保留检索分支的实际判断。读 demo 追问时，`until` 为空、`adaptive` 为假，`shipping_workflow` 也为空。
+先打开 [`Pipeline.run`](../api/service.py#L94)。这是上一讲结束的地方。下面保留检索分支的实际判断。读 demo 追问时，`until` 为空、`adaptive` 为假，`shipping_workflow` 也为空。
 
 ~~~python
 if not skip and req.urgency != UrgencyLevel.CRITICAL and "工单" not in req.message:
@@ -126,7 +126,7 @@ ChatService._turn → 打包 response、sources、trace、degraded
 
 ### 2.1 先找到 knowledge_search 对应的函数
 
-请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L317)，查看启动时怎样创建 `KnowledgeBase`。接着看 [注册知识工具](../api/service.py#L364)。
+请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L327)，查看启动时怎样创建 `KnowledgeBase`。接着看 [注册知识工具](../api/service.py#L375)。
 
 ~~~python
 runtime.tools = MCPToolManager(**config)
@@ -134,7 +134,7 @@ runtime.tools.register(knowledge_tool(runtime.kb))
 orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 ~~~
 
-[`knowledge_tool(kb)`](../api/service.py#L28) 把一个 Python 方法封装成 [`Tool`](../mcp/tool_manager.py#L127)。管理器将它放进 `self._tools` 字典，此后按名字取回工具。
+[`knowledge_tool(kb)`](../api/service.py#L29) 把一个 Python 方法封装成 [`Tool`](../mcp/tool_manager.py#L127)。管理器将它放进 `self._tools` 字典，此后按名字取回工具。
 
 | 工具配置 | 当前值 | 运行含义 |
 |---|---|---|
@@ -170,7 +170,7 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 ### 2.3 新知识怎样入库，重复导入会发生什么
 
-先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L415)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
+先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L426)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
 
 [`BatchDocInput`](../api/schemas.py#L61) 约束每批 1–100 篇，每篇正文最多 20 万字符，整批正文最多 50 万字符。上传文件单独限制在 10 MiB 以内。
 
@@ -319,7 +319,7 @@ async def search_handler(self, params, context):
     return await asyncio.to_thread(self.search, params["query"], params.get("top_k", 5))
 ~~~
 
-`search` 调用同步的 Chroma 和 SQLite 接口。`to_thread` 将这段工作移到线程中，事件循环可以继续处理其他协程。等待超时后，已经开始运行的同步函数仍可能在后台完成。工具的 5 秒超时也没有覆盖等锁、模型改写、合并重排和生成回答。外层 [`ChatService.answer`](../api/service.py#L193) 还有默认 45 秒的整轮预算。
+`search` 调用同步的 Chroma 和 SQLite 接口。`to_thread` 将这段工作移到线程中，事件循环可以继续处理其他协程。等待超时后，已经开始运行的同步函数仍可能在后台完成。工具的 5 秒超时也没有覆盖等锁、模型改写、合并重排和生成回答。外层 [`ChatService.answer`](../api/service.py#L194) 还有默认 45 秒的整轮预算。
 
 <a id="recall"></a>
 
@@ -412,7 +412,7 @@ if key not in lexical and not tokens.intersection(lexical_terms(source)):
 
 ### 5.2 从两路原始分数算出退款政策的排序分
 
-[`Candidates.rank`](../mcp/knowledge_base.py#L132) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L348) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
+[`Candidates.rank`](../mcp/knowledge_base.py#L132) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L358) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
 
 1. 每一路独立做 min-max 归一化。对每个分数减去本路最小值，再除以极差加 `1e-12`。原始列表保留了未通过操作检查的候选，归一化后只有通过检查的片段可以返回。
 2. 看每一路前两名的分差。词项分差约为 `1`，向量分差约为 `0.416125`。温度为 2 的 softmax 得到约 `0.57247` 和 `0.42753`。单条或全同分的列表分差记为 0，随后把命中的贡献恢复为 1，保留仅凭标题就能找到的资料。
@@ -483,7 +483,7 @@ return reranked[:top_k], bool(seen)
 
 ## 7. 检索结果怎样进入回答
 
-现在返回 [`Pipeline.run`](../api/service.py#L124)。工具结果的 `data` 进入 `req.knowledge`，然后编排器选择 Agent。对于贯穿本讲的追问，`billing` 会进入 `BillingAgent`。
+现在返回 [`Pipeline.run`](../api/service.py#L125)。工具结果的 `data` 进入 `req.knowledge`，然后编排器选择 Agent。对于贯穿本讲的追问，`billing` 会进入 `BillingAgent`。
 
 ### 7.1 demo 与 live 在这里分开
 
@@ -503,7 +503,7 @@ background = json.dumps(
 ### 7.2 接口里哪些字段能证明走过哪一步
 
 
-[`ChatService._turn`](../api/service.py#L291) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
+[`ChatService._turn`](../api/service.py#L301) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
 
 ~~~json
 {
@@ -1046,7 +1046,7 @@ asyncio.run(main())
 
 | 文件与位置 | 重点观察 | 看到什么才算理解 |
 |---|---|---|
-| [api/service.py 第 121 行](../api/service.py#L121) | `req.message`、`previous`、`query` | 原句保留，检索词补全 |
+| [api/service.py 第 122 行](../api/service.py#L122) | `req.message`、`previous`、`query` | 原句保留，检索词补全 |
 | [mcp/tool_manager.py 第 429 行](../mcp/tool_manager.py#L429) | `sub_queries`、`top_k`、`recall_k` | demo 一条分支，最终取 3，每路取 5 |
 | [mcp/tool_manager.py 第 242 行](../mcp/tool_manager.py#L242) | `params`、`context`、`version` | 哪个查询可缓存，导入后为什么旧值写不回 |
 | [候选深度](../mcp/knowledge_base.py#L236) | `token_sets`、`operations`、`count`、`depth` | 六个块限制了候选深度 |
@@ -1054,7 +1054,7 @@ asyncio.run(main())
 | [融合打分](../mcp/knowledge_base.py#L132) | `scores`、`title_hits`、`value` | 单步算出两路贡献和标题奖励 |
 | [mcp/tool_manager.py 第 438 行](../mcp/tool_manager.py#L438) | `candidates`、`top_k`、`self._client` | 判断本次会不会真的调用重排模型 |
 | [agents/agent_orchestrator.py 第 204 行](../agents/agent_orchestrator.py#L204) | `docs`、`req.knowledge` | 观察账单 Agent 如何选中退款条款 |
-| [api/service.py 第 305 行](../api/service.py#L305) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
+| [api/service.py 第 315 行](../api/service.py#L315) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
 
 如果断点没有进 `KnowledgeBase.search`，先检查 `skip` 和 `call` 是否命中缓存。`search` 在工作线程执行，调试时也要允许进入线程。需要仔细看融合逻辑时，直接在实验 A 的同步 `kb.search` 上断点可以避开聊天超时。
 
@@ -1151,4 +1151,4 @@ $tests = @(
 
 [评测报告](RELATED_RETRIEVAL.md)对比六组检索结果，并使用真实 API 单独检验阅读效果。这个扩展需要明确指定一份固定公共语料。日常退款问答仍在本讲原流程中执行。
 
-**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 250 行](../api/service.py#L250)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L460) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L226) 怎样把本轮问答写回工作记忆。
+**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 252 行](../api/service.py#L252)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L518) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L239) 怎样把本轮问答写回工作记忆。

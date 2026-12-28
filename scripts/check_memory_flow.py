@@ -88,9 +88,8 @@ def verify(data, *, pilot=False):
             and row["summary_contains_value"]
             and row["archive_matches"]
             and row["redis_matches"]
-            and row["dated"]
-            and row["ok"],
-            "Missing committed summary",
+            and row["dated"],
+            f"Missing committed summary at archive-{i}",
         )
     for i, row in enumerate(rows[count:]):
         require(
@@ -119,6 +118,8 @@ def verify(data, *, pilot=False):
         and data["usage"]["requests"] == data["usage"]["completed"] > 2,
         "Memory flow side effect or outage",
     )
+    for row in rows[:count]:
+        require(row["ok"] is True, f"Source chat failed or degraded at {row['stage']}")
     return {
         "archives": count,
         "recall": count,

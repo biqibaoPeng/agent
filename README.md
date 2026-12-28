@@ -93,6 +93,10 @@ python -m scripts.report_routing --folder docs/evidence/routing/release --case r
 
 `python -m scripts.verify_memory` 离线核对[记忆评测](docs/MEMORY_EVALUATION.md)。`python -m scripts.check_memory_writes` 用模拟 Redis 跑 16 组交错，安装 Docker 后加 `--redis` 可用本机临时实例重测。只读核对不会访问 Live 模型。
 
+默认 `ECHOMIND_MEMORY_SUMMARY=adaptive`。单项低风险偏好加简短确认可以直接归档。同一窗口内重复的长回复保留首次内容，后面使用回指。修改为 `standard` 并重启即可切回原摘要策略，存储修复不受影响。两种策略默认都在请求开始 40 秒后停止等待摘要，为其余写入保留最多 5 秒的时间预算。摘要超时、出错或为空时，写入过滤后的本地文本，响应报告 `degraded=true` 和 `memory_summary_fallback`。必要的回答本身超时仍返回 504。
+
+运行 `python -m scripts.verify_lightmem --case repeat-01` 可以离线检查[真实摘要用量和记忆对照](docs/LIGHTMEM_EVALUATION.md)，`python -m scripts.check_memory_identity --redis` 可以在临时 Redis 验证同一时间戳下的重复消息和归档。
+
 `python -m scripts.verify_privacy` 核对[权限及隐私对照](docs/PRIVACY_EVALUATION.md)，加 `--case follow-refund-02` 可查看同一条追问在哪些模型请求中携带历史字段、有没有写入工单。两条命令都无需 Live 凭据。
 
 ### 可选的跨文档检索实验

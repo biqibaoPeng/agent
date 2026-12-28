@@ -109,7 +109,7 @@
 - 会议：ICLR 2026
 - 方法：以较低的 token、API 调用和运行时间成本完成记忆提取、存储、检索和更新，并在 LongMemEval 上评测记忆质量。
 - 对 EchoMind 的对应：当前 Redis 和 Chroma 记忆层已经分离，但上下文压缩和长期记忆更新仍可产生较多重复调用。
-- 建议借鉴：先把记忆写入拆成增量摘要、实体元数据和冲突更新，再测量 token 数、模型调用数、延迟和长期记忆准确率。不要直接替换 Redis 接口。
+- 已复现作者的 512 token 缓冲与角色筛选，并在 EchoMind 中保留用户陈述、缩短重复的助手说明。只保留用户会删掉完整问答对里的 51 条助手标注。详见[公开数据、输入审计与 Live 用量](LIGHTMEM_EVALUATION.md)。
 - 代码和数据：[ICLR 2026 官方论文](https://proceedings.iclr.cc/paper_files/paper/2026/hash/a05b72653ec5b473732129829ae04195-Abstract-Conference.html) · [官方仓库](https://github.com/zjunlp/LightMem)
 
 ### MemoryAgentBench: Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions
@@ -171,7 +171,7 @@
 | P1 | LongMemEval / MemoryAgentBench | [作者检索复现、项目对照与跨会话验证](MEMORY_EVALUATION.md) |
 | P1 | ASB / CI-Work | [角色调度、无关历史和敏感字段的成对评测](PRIVACY_EVALUATION.md) |
 | P2 | SiReRAG | [公开语料的六组检索、Live 阅读和二次建库复查](RELATED_RETRIEVAL.md)，保留可选入口 |
-| P2 | LightMem | 优化记忆写入和上下文压缩的调用成本 |
+| P2 | LightMem | [摘要调用、输入 token、跨会话记忆和 Redis 并发验证](LIGHTMEM_EVALUATION.md) |
 
 ## 结论
 

@@ -46,12 +46,12 @@ Content-Type: application/json
 ~~~
 
 1. [FastAPI 的 chat 路由](../api/main.py#L151) 校验请求和用户身份。在 live 服务中，用户令牌决定身份，客户端不能用 `user_id` 切换到另一个用户。
-2. [ChatService._turn](../api/service.py#L242) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
+2. [ChatService._turn](../api/service.py#L244) 先检查人工和工单等优先请求。普通咨询按用户、会话获取记忆，将最近的消息交给识别器。
 3. [IntentRecognizer.recognize](../core/intent_recognizer.py#L331) 仍产生一个主意图。退款命中账单规则，所以本例为 `billing`。demo 靠本地策略，live 会结合模型及本地信号。具体规则在 [_pattern_recognize](../core/intent_recognizer.py#L651)。
-4. [Pipeline.run](../api/service.py#L62) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
+4. [Pipeline.run](../api/service.py#L63) 调用 [shipping_guide](../core/shipping.py#L186)。它识别出独立的“物流还没到”，把“查件”补入检索查询，原问题保留在请求对象中。`shipping_guidance` 表示选中了物流引导规则，不能据此推断执行过外部物流查询。
 5. 工具管理器仍走 [改写、并行召回、去重和重排](../mcp/tool_manager.py#L368)。本例在 demo 返回的来源依次是《退款政策》《订单查询》。`sources` 展示候选依据，仅凭来源无法判断回答是否完整。
 6. [AgentOrchestrator._collaboration_targets](../agents/agent_orchestrator.py#L654) 识别出账单与物流两个任务。[run_parallel](../agents/agent_orchestrator.py#L569) 并发处理，在结果中保留各段的负责人。`agent_type` 是主回答者，`agents` 列出成功回答的参与者。
-7. [ChatService 写回结果](../api/service.py#L270) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
+7. [ChatService 写回结果](../api/service.py#L272) 时，根据升级标记创建或复用工单，再写入本轮对话。普通咨询没有工单副作用。人工请求进入本地工单队列，实际接入坐席仍需外部服务。
 
 两段回复分别解决了什么问题？
 
@@ -131,9 +131,9 @@ Content-Type: application/json
 
 ### 3.1 从启动到工具回传
 
-[Settings.from_env](../core/settings.py#L114) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
+[Settings.from_env](../core/settings.py#L115) 读取 `ECHOMIND_MODEL_PROVIDER`。默认 `anthropic`，显式选择 `openai` 时只读取该项目的 `ECHOMIND_OPENAI_*` 配置。模型名、密钥和 API 根地址必须配套。外网地址使用 HTTPS，回环 HTTP 仅用于本地测试。demo 不创建外部模型客户端。
 
-[Runtime.open](../api/service.py#L317) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
+[Runtime.open](../api/service.py#L327) 在应用生命周期内创建共享客户端，结束时关闭连接池。现有模块继续使用 `client.messages.create(...)`。分类、改写、重排、回答、摘要、画像和评审可以复用同一接口。独立验证脚本先预检，再将同一个客户端注入应用。
 
 | EchoMind 调用 | [Responses 适配器](../core/openai_responses.py#L193) 的处理 |
 |---|---|

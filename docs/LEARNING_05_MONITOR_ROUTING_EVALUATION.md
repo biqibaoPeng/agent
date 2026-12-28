@@ -48,7 +48,7 @@ POST /eval/run
 
 ### 1.1 Runtime 启动 Monitor
 
-[`Runtime.open`](../api/service.py#L368) 组装 Agent、工具和监控器。
+[`Runtime.open`](../api/service.py#L379) 组装 Agent、工具和监控器。
 
 ~~~python
 runtime.monitor = PerformanceMonitor(
@@ -75,7 +75,7 @@ await runtime.monitor.start()
 
 ### 1.2 `answer` 的 finally 一定会记录什么
 
-[`ChatService.answer`](../api/service.py#L193) 负责一轮聊天的墙钟时间。关键路径如下。
+[`ChatService.answer`](../api/service.py#L194) 负责一轮聊天的墙钟时间。关键路径如下。
 
 ~~~python
 async with asyncio.timeout(self.settings.chat_timeout) as timer:
@@ -85,7 +85,8 @@ async with asyncio.timeout(self.settings.chat_timeout) as timer:
     if self.settings.adaptive_retrieval:
         req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
     async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
-        response = await self._turn(req)
+        budget = SummaryBudget.for_request(timer.when(), self.settings.chat_timeout)
+        response = await self._turn(req, budget)
 elapsed = time.perf_counter() - start
 reason = response.pop("reason")
 status = "degraded" if response["degraded"] else "ok"
@@ -542,7 +543,7 @@ API 给评测设置了 180 秒超时，并返回 `judge` 字段。demo 返回 `k
 
 ### 5.2 Runtime 为什么创建独立 evaluator
 
-[`Runtime.evaluator`](../api/service.py#L396) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
+[`Runtime.evaluator`](../api/service.py#L407) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
 
 ~~~python
 orch = AgentOrchestrator(**self.config, skill_manager=self.skills)
@@ -677,14 +678,14 @@ except Exception as ex:
 - `context` 的最近 8 条消息格式化文本
 - 同一个 case 的 `user_id` 和 `conv_id`
 
-它调用 [`Pipeline`](../api/service.py#L409)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
+它调用 [`Pipeline`](../api/service.py#L420)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
 
 因此有两条结论。
 
 1. `/eval/run` 通过不能证明 Redis 故障恢复、会话串行和压缩写回正确。
 2. 存储测试通过不能证明回答内容满足质量要求。
 
-还要单独验证模型实际收到的历史。`/eval/run` 管理的是评测题里的合成历史，跳过 [`_attach_history`](../api/service.py#L222)。[隐私评测](PRIVACY_EVALUATION.md) 因此从 `/chat` 进入，检查意图、改写、重排和回答阶段的模型参数，并另查 HTTP 返回体。只检查最后一条回答会漏掉上游已经收到的资料。
+还要单独验证模型实际收到的历史。`/eval/run` 管理的是评测题里的合成历史，跳过 [`_attach_history`](../api/service.py#L224)。[隐私评测](PRIVACY_EVALUATION.md) 因此从 `/chat` 进入，检查意图、改写、重排和回答阶段的模型参数，并另查 HTTP 返回体。只检查最后一条回答会漏掉上游已经收到的资料。
 
 本项目把两类验证分开，使用 [第四讲的记忆测试](LEARNING_04_REDIS_MEMORY_CONTEXT.md#practice) 和本讲的评测实验共同覆盖。
 
@@ -1202,7 +1203,7 @@ assert orch._best_agent(AgentType.TECHNICAL) is good
 
 | 断点 | 观察变量 | 要说明的行为 |
 |---|---|---|
-| [`ChatService.answer`](../api/service.py#L198) | `status`、`reason`、`elapsed` | 本轮最终状态和墙钟延迟如何确定 |
+| [`ChatService.answer`](../api/service.py#L199) | `status`、`reason`、`elapsed` | 本轮最终状态和墙钟延迟如何确定 |
 | [`PerformanceMonitor.observe`](../monitor/performance_monitor.py#L186) | `status`、Prometheus counter | 每个请求如何进入计数器 |
 | [`PerformanceMonitor._loop`](../monitor/performance_monitor.py#L228) | `_active`、`_interval` | 后台采集如何持续和停止 |
 | [`_collect`](../monitor/performance_monitor.py#L243) | `agent_stats`、`tool_stats` | Monitor 读取哪些累计状态 |
@@ -1301,4 +1302,4 @@ demo 只检查 expected 关键词是否出现在回复中，并检查是否降�
 
 </details>
 
-**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L317) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。
+**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L327) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。

@@ -85,7 +85,7 @@ POST /chat
 1. `api/main.py` 的 `lifespan()`：组件如何初始化。
 2. `ChatRequest`、`ChatResponse`：API 契约。
 3. `chat()`：主链路。
-4. [`api/service.py` 中的 `Pipeline.run()`](api/service.py#L62) 决定是否检索以及如何补全追问。
+4. [`api/service.py` 中的 `Pipeline.run()`](api/service.py#L63) 决定是否检索以及如何补全追问。
 5. 文件中所有 `@app.get`、`@app.post`：系统外部能力清单。
 
 ## 课程 1：FastAPI 生命周期就是“装配中心”
@@ -338,11 +338,11 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/chat' `
 
 ## 必读代码
 
-1. [`chat`](api/main.py#L151) 解析身份与会话编号，[`ChatService.answer`](api/service.py#L193) 等待会话锁。
-2. [`_turn`](api/service.py#L242) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L460)。
-3. [`_snapshot`](memory/conversation_memory.py#L193)、[`_search_episodic`](memory/conversation_memory.py#L376) 与 [`_get_profile`](memory/conversation_memory.py#L417) 读取记忆。
-4. 比较 [`to_prompt_text`](memory/conversation_memory.py#L54) 的完整视图和 [`_attach_history`](api/service.py#L222) 的 Live 用途筛选。结合 [`Pipeline.run`](api/service.py#L62) 区分 `req.history`、`req.context`、`req.knowledge` 和 `req.recall_records`。
-5. [`add_turn`](memory/conversation_memory.py#L226) 写入问答，[`_commit_redis`](memory/conversation_memory.py#L279) 在摘要生成后核对原文前缀，写回成功后由 [`_archive`](memory/conversation_memory.py#L355) 保存本批摘要，[`update_profile`](memory/conversation_memory.py#L429) 按需后台运行。
+1. [`chat`](api/main.py#L151) 解析身份与会话编号，[`ChatService.answer`](api/service.py#L194) 等待会话锁。
+2. [`_turn`](api/service.py#L244) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L518)。
+3. [`_snapshot`](memory/conversation_memory.py#L206)、[`_search_episodic`](memory/conversation_memory.py#L434) 与 [`_get_profile`](memory/conversation_memory.py#L475) 读取记忆。
+4. 比较 [`to_prompt_text`](memory/conversation_memory.py#L60) 的完整视图和 [`_attach_history`](api/service.py#L224) 的 Live 用途筛选。结合 [`Pipeline.run`](api/service.py#L63) 区分 `req.history`、`req.context`、`req.knowledge` 和 `req.recall_records`。
+5. [`add_turn`](memory/conversation_memory.py#L239) 写入问答，[`_commit_redis`](memory/conversation_memory.py#L312) 在摘要生成后核对原文前缀，写回成功后由 [`_archive`](memory/conversation_memory.py#L412) 保存本批摘要，[`update_profile`](memory/conversation_memory.py#L487) 按需后台运行。
 
 ## 课程 4 · 三层记忆的读写范围
 
@@ -362,6 +362,7 @@ demo 的 Chroma 集合名带 `_ngram_v1` 后缀。普通会话每轮写两条，
 4. [实验 F](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-f) 模拟 Redis 中断，区分恢复后第一次读与下一次成功写入。
 5. [实验 H](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-h) 和 [实验 I](docs/LEARNING_04_REDIS_MEMORY_CONTEXT.md#lab-i) 对比单实例串行与两份旧快照交错提交。
 6. 运行 `python -m scripts.verify_memory --case m07`，结合[记忆报告](docs/MEMORY_EVALUATION.md)解释为什么检索到正确值后还会拒答。再用 `python -m scripts.check_memory_writes` 核对 16 组交错提交。
+7. 用 `python -m scripts.verify_lightmem --case mixed-07` 看一条“尚未选择”的反例。再用 `python -m scripts.check_summary_deadline` 对照正常、报错和卡住三种情况，解释为什么已经生成回答后依然可能超时。详见[记忆成本与可靠性](docs/LIGHTMEM_EVALUATION.md)。
 
 运行离线实验不需要 Docker。若第 1 天已经启动独立演示栈，可以查看依赖状态。
 

@@ -51,7 +51,7 @@ Prometheus ───────────────────────
 同样是 8000，echomind:8000 和 chromadb:8000 属于不同容器。容器间按服务名和容器端口通信，主机映射端口只影响主机发起的请求。参见 [Compose 网络说明](https://docs.docker.com/compose/how-tos/networking/)。
 
 - 要经过 Nginx，演示脚本用 18161。
-- 应用访问 Redis 使用 [REDIS_URL](../docker-compose.yml#L98) 的 redis:6379/0。应用容器中的 localhost 指回应用自己。
+- 应用访问 Redis 使用 [REDIS_URL](../docker-compose.yml#L99) 的 redis:6379/0。应用容器中的 localhost 指回应用自己。
 - Prometheus 使用 [echomind:8000](../config/prometheus.yml#L12) 抓取，不经过 Nginx。
 
 ### 1.2 build target 选中了什么
@@ -80,21 +80,21 @@ chromadb 健康 ────┘
 prometheus 独立启动 ─────────────────────► 周期抓取 echomind
 ~~~
 
-[echomind 的 depends_on](../docker-compose.yml#L108) 等待 Redis 和 Chroma 的 service_healthy。[Nginx 的依赖](../docker-compose.yml#L131) 再等待应用健康。service_healthy 的启动顺序见 [Docker Compose 官方文档](https://docs.docker.com/compose/how-tos/startup-order/)。
+[echomind 的 depends_on](../docker-compose.yml#L109) 等待 Redis 和 Chroma 的 service_healthy。[Nginx 的依赖](../docker-compose.yml#L132) 再等待应用健康。service_healthy 的启动顺序见 [Docker Compose 官方文档](https://docs.docker.com/compose/how-tos/startup-order/)。
 
 启动等待只保证启动阶段的顺序。运行一段时间后手动停 Redis，应用进程不会因此自动退出。restart: unless-stopped 也不会修复数据或切换请求路径。
 
 ### 2.2 Python 入口
 
-[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L317) 真正打开资源。
+[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L327) 真正打开资源。
 
 建议按这个顺序打断点。
 
-1. [设置模式和模型客户端](../api/service.py#L321)，demo 不创建外部模型客户端。
-2. [加载 Skills 和知识库](../api/service.py#L339)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
-3. [创建 MemoryManager](../api/service.py#L351)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
-4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L363)，knowledge_search 绑定当前知识库。
-5. [启动监控并 yield runtime](../api/service.py#L393)，请求开始时才能通过 request.app.state.runtime 取得资源。
+1. [设置模式和模型客户端](../api/service.py#L331)，demo 不创建外部模型客户端。
+2. [加载 Skills 和知识库](../api/service.py#L349)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
+3. [创建 MemoryManager](../api/service.py#L361)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
+4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L374)，knowledge_search 绑定当前知识库。
+5. [启动监控并 yield runtime](../api/service.py#L404)，请求开始时才能通过 request.app.state.runtime 取得资源。
 
 AsyncExitStack 按注册逆序释放资源。初始化中途失败时，已登记的资源也会执行清理。
 
@@ -218,7 +218,7 @@ if reason:
 
 ### 4.3 degraded 是本轮结果的业务信号
 
-ChatService.answer 在 [finally](../api/service.py#L213) 中记录最终状态。Pipeline 会在知识检索失败时把 retrieval_failed 合并到 result.degraded。MemoryManager 在 Redis 写入失败时保留有限的本地快照并返回降级标记。
+ChatService.answer 在 [finally](../api/service.py#L215) 中记录最终状态。Pipeline 会在知识检索失败时把 retrieval_failed 合并到 result.degraded。MemoryManager 在 Redis 写入失败时保留有限的本地快照并返回降级标记。
 
 ~~~text
 Redis 停止
@@ -278,7 +278,7 @@ check(
 check(chat(questions[1])["degraded"], "未标记 Redis 降级")
 ~~~
 
-对应 [Redis 故障注入](../scripts/check_stack.py#L94)。MemoryManager 在 [snapshot](../memory/conversation_memory.py#L193) 读取 Redis 失败时返回有界本地快照，在 [append](../memory/conversation_memory.py#L243) 写入失败时把消息放入 pending。Redis 恢复后再次写入，演练还检查了消息顺序、TTL 和摘要。
+对应 [Redis 故障注入](../scripts/check_stack.py#L94)。MemoryManager 在 [snapshot](../memory/conversation_memory.py#L206) 读取 Redis 失败时返回有界本地快照，在 [append](../memory/conversation_memory.py#L263) 写入失败时把消息放入 pending。Redis 恢复后再次写入，演练还检查了消息顺序、TTL 和摘要。
 
 这不是无限离线队列。进程内快照有大小上限，Redis 恢复前进程如果被杀掉，尚未写回的数据不具备持久性。面试时要把“可降级”与“可丢数据的边界”同时说清楚。
 
@@ -301,7 +301,7 @@ check(chat(questions[1])["degraded"], "未标记 Redis 降级")
 
 ### 5.5 优先路径为什么能转人工和查单
 
-[ChatService._turn](../api/service.py#L242) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.create 写入工单。
+[ChatService._turn](../api/service.py#L244) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.create 写入工单。
 
 TicketStore 用 active_conversation 唯一索引和 BEGIN IMMEDIATE 保护并发建单。相同用户和会话的两次转人工返回同一工单号。查单请求携带工单号时走 ticket_status，读取 SQLite，不依赖 Chroma。
 
@@ -324,7 +324,7 @@ echomind_chat_requests_total{job="echomind-app",status="degraded"} >= 1
 
 ### 6.1 从容器渲染到运行时验证
 
-[Settings.check_credentials](../core/settings.py#L65) 在 live 模式要求模型、API key、管理员令牌、用户令牌和 ALLOWED_HOSTS。
+[Settings.check_credentials](../core/settings.py#L66) 在 live 模式要求模型、API key、管理员令牌、用户令牌和 ALLOWED_HOSTS。
 
 旧版本的 Compose 未传入 ALLOWED_HOSTS、MAX_REQUEST_BYTES 和 EVAL_BASELINE_PATH。传给 Compose 的 --env-file 参与变量插值，容器环境需要显式映射。当前 [应用 environment](../docker-compose.yml#L74) 已补齐三项和模型提供商配置。
 
@@ -594,9 +594,9 @@ EchoMind 是一个 FastAPI 客服后端和 Agent 编排项目。请求进入后�
 | 请求如何生成追踪编号 | api/main.py 第 91 行 |
 | 依赖健康后才启动应用 | docker-compose.yml 第 107 行 |
 | Nginx 如何转发和限流 | config/nginx/nginx.conf 第 51、59、79 行 |
-| Redis 断连如何保留消息 | memory/conversation_memory.py 第 186、231 行 |
+| Redis 断连如何保留消息 | [读取快照](../memory/conversation_memory.py#L206)和[写回](../memory/conversation_memory.py#L263) |
 | Chroma 断连为何能热查询 | mcp/tool_manager.py 第 200 行 |
-| 转人工为何不依赖检索 | api/service.py 第 214 行 |
+| 转人工为何不依赖检索 | [优先路径](../api/service.py#L249) |
 | 工单为何不会重复创建 | tools/tickets.py 第 42、75 行 |
 | 降级如何进入 Prometheus | monitor/performance_monitor.py 第 186 行 |
 | live 配置为何启动失败 | core/settings.py 第 64 行和 docker-compose.yml 第 74 行 |

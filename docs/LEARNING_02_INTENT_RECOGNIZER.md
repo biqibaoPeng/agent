@@ -6,7 +6,7 @@
 
 读完这讲，你应该能在调试器里指出三个不同的值，分别是用户原话 `req.message`、分类结果 `req.intent` 和发给知识库的 `query`。再往下一层，你还要能判断一个请求会不会创建工单，以及为什么。
 
-当前服务的默认分类策略是 [`retrieval`](../core/settings.py#L42)。每轮普通请求先用示例检索给出邻居，再由一次模型调用同时做分类和实体提取。同一批邻居还可用于本地投票。下面先用 demo 观察追问和规则，随后再读 Live 路径。两条路径的模型调用次数不同。
+当前服务的默认分类策略是 [`retrieval`](../core/settings.py#L43)。每轮普通请求先用示例检索给出邻居，再由一次模型调用同时做分类和实体提取。同一批邻居还可用于本地投票。下面先用 demo 观察追问和规则，随后再读 Live 路径。两条路径的模型调用次数不同。
 
 ## 1. 先看一次真实的 demo 会话
 
@@ -27,7 +27,7 @@
 
 ## 2. 从第一讲的两个调用点进入
 
-从 [`ChatService._turn`](../api/service.py#L242) 看起，再跳到 [`Pipeline.run`](../api/service.py#L62)。文件里 `Pipeline` 定义在前面，运行时先进入 `_turn`。
+从 [`ChatService._turn`](../api/service.py#L244) 看起，再跳到 [`Pipeline.run`](../api/service.py#L63)。文件里 `Pipeline` 定义在前面，运行时先进入 `_turn`。
 
 ~~~text
 ChatService._turn
@@ -48,7 +48,7 @@ ChatService._turn
 
 ### 2.1 为什么会两次看到 priority_intent
 
-[第一处](../api/service.py#L247) 在读取历史之前。这里的局部变量 `priority` 只决定能否跳过读取上下文等操作。
+[第一处](../api/service.py#L249) 在读取历史之前。这里的局部变量 `priority` 只决定能否跳过读取上下文等操作。
 
 ~~~python
 priority = self.pipeline.orch.recognizer.priority_intent(req.message)
@@ -60,11 +60,11 @@ if priority is None:
 
 [第二处](../core/intent_recognizer.py#L352) 在 `recognize` 内部，缓存未命中才执行。这里的 `priority` 决定本轮的正式分类结果。两处使用同一套本地规则，前一处没有把分类结果写进 `req.intent`，也没有调用大模型。这样独立运行识别器或评测器时也能得到同样的优先级判断。
 
-[`_attach_history`](../api/service.py#L222) 先取最近 6 条消息作为候选。demo 沿用这 6 条。Live 用 [`scoped_history`](../core/privacy.py#L82) 判断是否需要承接上文，最多保留一条经过筛选的用户问题。识别器和追问辅助函数只读收到的 `history` 的最后 3 条，通常实际可见 0 条或 1 条。`context` 单独给回答阶段，分类入口只接收 `message` 和 `history`。
+[`_attach_history`](../api/service.py#L224) 先取最近 6 条消息作为候选。demo 沿用这 6 条。Live 用 [`scoped_history`](../core/privacy.py#L82) 判断是否需要承接上文，最多保留一条经过筛选的用户问题。识别器和追问辅助函数只读收到的 `history` 的最后 3 条，通常实际可见 0 条或 1 条。`context` 单独给回答阶段，分类入口只接收 `message` 和 `history`。
 
 ### 2.2 返回给谁，返回什么
 
-[`IntentResult`](../core/intent_recognizer.py#L59) 是一次分类的结构化结果。[`Pipeline.run`](../api/service.py#L62) 把这些值写回第一讲的内部 `Request`。
+[`IntentResult`](../core/intent_recognizer.py#L59) 是一次分类的结构化结果。[`Pipeline.run`](../api/service.py#L63) 把这些值写回第一讲的内部 `Request`。
 
 ~~~python
 until = req.optional_retrieval_until if adaptive else None
@@ -92,7 +92,7 @@ if until is not None and recognition.budget_expired:
 
 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L468) 只在 `req.intent is None` 时自行补做识别。正常的 `/chat` 路径已经由 `Pipeline` 填好意图，所以不会再次调用分类模型。
 
-这里的 `until` 来自 [`Pipeline.run`](../api/service.py#L65)。它只在启用自适应检索且通过知识库检查时取到本轮的绝对截止时间。[`_timed_prediction`](../core/intent_recognizer.py#L431) 在超时后标记分类失败，继续用规则与示例投票，并且不会把临时故障写进分类缓存。用户明确转人工、紧急求助和工单查询仍优先走本地分支。
+这里的 `until` 来自 [`Pipeline.run`](../api/service.py#L66)。它只在启用自适应检索且通过知识库检查时取到本轮的绝对截止时间。[`_timed_prediction`](../core/intent_recognizer.py#L431) 在超时后标记分类失败，继续用规则与示例投票，并且不会把临时故障写进分类缓存。用户明确转人工、紧急求助和工单查询仍优先走本地分支。
 
 如果意图模型提前报错，且本轮本来就能用自适应检索，`retrieval_provider_fallback` 表示省去同一服务上的改写和重排。查库和最后一次回答仍会尝试。这个事件和 `retrieval_budget_intent` 区分了两种情况，前者是模型分类失败，后者是共享时间用完。
 
@@ -192,7 +192,7 @@ if previous and pat["intent"] in {IntentCategory.OTHER, IntentCategory.QUERY}:
         pat = topic
 ~~~
 
-**第二次用于检索。** [`Pipeline.run`](../api/service.py#L99) 再调用一次辅助函数，优先为物流请求补入规则关键词。其余追问有上文时，把上一句的前 180 个字符拼到本轮检索词前。`req.message` 保持原样。
+**第二次用于检索。** [`Pipeline.run`](../api/service.py#L100) 再调用一次辅助函数，优先为物流请求补入规则关键词。其余追问有上文时，把上一句的前 180 个字符拼到本轮检索词前。`req.message` 保持原样。
 
 ~~~python
 query = req.message
@@ -317,7 +317,7 @@ if llm.get("failed"):
 | 模型返回合法结果 | 分类别加权并检查阈值 | false | 是 |
 | 模型异常或返回非法结果 | 规则达标优先，其次看向量 | true | 否 |
 
-[`Pipeline.run` 第 135 行](../api/service.py#L135) 用 `result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded` 合并故障。即使模型失败时规则仍判断正确，本轮 HTTP 响应也会标明降级。demo 主动关闭模型本身不会触发这一标志。
+[`Pipeline.run` 第 136 行](../api/service.py#L136) 用 `result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded` 合并故障。即使模型失败时规则仍判断正确，本轮 HTTP 响应也会标明降级。demo 主动关闭模型本身不会触发这一标志。
 
 ## 7. 为什么分类不能直接决定创建工单
 
@@ -334,7 +334,7 @@ if intent == IntentCategory.ESCALATION:
 
 **第二处，编排器产生升级建议。** [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L483) 会处理明确升级和紧急请求，也会检查回答建议、执行失败等情况。因此 `intent != escalation` 的请求仍可能产生 `escalated=True`。工单查询走独立的只读分支。
 
-**第三处，业务层检查并执行。** [`Pipeline.run`](../api/service.py#L139) 对用户明确拒绝人工、且升级原因不属于 `urgent` 或 `requested` 的情况撤销自动升级。最后由 [`ChatService._turn`](../api/service.py#L272) 调用 [`TicketStore.register`](../tools/tickets.py#L75)。数据库可以返回已有的活动工单号。`trace` 中的 `create_ticket` 表示调用了建单逻辑，并不保证新插入一行，更不代表已有人工坐席接听。
+**第三处，业务层检查并执行。** [`Pipeline.run`](../api/service.py#L140) 对用户明确拒绝人工、且升级原因不属于 `urgent` 或 `requested` 的情况撤销自动升级。最后由 [`ChatService._turn`](../api/service.py#L274) 调用 [`TicketStore.register`](../tools/tickets.py#L75)。数据库可以返回已有的活动工单号。`trace` 中的 `create_ticket` 表示调用了建单逻辑，并不保证新插入一行，更不代表已有人工坐席接听。
 
 **跟一次网关中断。** 如果启用了自适应检索，且没有绑定订单工作流，全部回答尝试失败时，业务层会撤销由失败触发的自动建单。此时 `trace` 中出现 `answer_unavailable`，`degraded=true`，`ticket_id` 为空，候选文档也不会展示。请用户稍后重试，用户主动要求转人工后才能进入对应的快速通道。拒绝转人工时不会再次提示。紧急请求、部分协作成功、模型主动建议升级等分支另行处理。旧的 `full` 模式仍可在全部失败时自动建单。用 [503 对照测试](../tests/test_retrieval_deadline.py) 同时核对响应和 SQLite。
 
@@ -501,11 +501,11 @@ asyncio.run(main())
 
 | 断点 | 建议查看的值 |
 |---|---|
-| [api/service.py 第 247 行](../api/service.py#L247) | 在这里用 `req.message` 设条件，单步观察 `priority` 和 `req.history` |
+| [api/service.py 第 249 行](../api/service.py#L249) | 在这里用 `req.message` 设条件，单步观察 `priority` 和 `req.history` |
 | [core/intent_recognizer.py 第 343 行](../core/intent_recognizer.py#L343) | `history[-3:]`、`self.cache_stats`、生成的 `key` 是否命中 |
 | [core/intent_recognizer.py 第 361 行](../core/intent_recognizer.py#L361) | 观察 `pat` 从 query 变成 billing 的具体条件 |
 | [core/intent_recognizer.py 第 386 行](../core/intent_recognizer.py#L386) | `llm`、`emb`、`pat` 以及选择的分支 |
-| [api/service.py 第 121 行](../api/service.py#L121) | 同时展开 `req.message`、`query`、`req.intent` |
+| [api/service.py 第 122 行](../api/service.py#L122) | 同时展开 `req.message`、`query`、`req.intent` |
 | [agents/agent_orchestrator.py 第 519 行](../agents/agent_orchestrator.py#L519) | 单步进入 `_route`，确认 billing 是如何选中的 |
 
 ## 10. 面试复述与自测
@@ -549,4 +549,4 @@ asyncio.run(main())
 
 </details>
 
-继续阅读 [第三讲 · RAG 知识库、混合检索与工具管理器](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md)。沿着 [`Pipeline.run` 的第 121 行](../api/service.py#L121) 进入 [`MCPToolManager.search_with_rewrite`](../mcp/tool_manager.py#L368)，跟踪“申请退款 那多久能到账？”如何变成检索子查询、候选文档和最终的 `sources`。
+继续阅读 [第三讲 · RAG 知识库、混合检索与工具管理器](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md)。沿着 [`Pipeline.run` 的第 122 行](../api/service.py#L122) 进入 [`MCPToolManager.search_with_rewrite`](../mcp/tool_manager.py#L368)，跟踪“申请退款 那多久能到账？”如何变成检索子查询、候选文档和最终的 `sources`。

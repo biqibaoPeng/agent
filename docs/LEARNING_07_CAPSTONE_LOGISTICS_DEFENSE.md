@@ -78,9 +78,9 @@ ChatResponse 返回 sources、trace、degraded 和 request_id
 | 阶段 | 文件 | 需要回答的问题 |
 |---|---|---|
 | HTTP 边界 | [api/main.py](../api/main.py#L91) | 请求编号、输入限制和安全头在哪里生成 |
-| 会话服务 | [api/service.py](../api/service.py#L193) | 什么时候读记忆，什么时候写工单和记忆 |
+| 会话服务 | [api/service.py](../api/service.py#L194) | 什么时候读记忆，什么时候写工单和记忆 |
 | 意图识别 | [IntentRecognizer](../core/intent_recognizer.py#L259) | 如何区分查询、改址和签收争议 |
-| RAG 编排 | [api/service.py](../api/service.py#L53) | 哪些意图跳过检索，普通物流为何检索 |
+| RAG 编排 | [api/service.py](../api/service.py#L54) | 哪些意图跳过检索，普通物流为何检索 |
 | 混合检索 | [mcp/knowledge_base.py](../mcp/knowledge_base.py#L315) | 向量和关键词结果如何合并 |
 | Agent 路由 | [agents/agent_orchestrator.py](../agents/agent_orchestrator.py#L402) | 没有专属物流 Agent 时为什么落到 general |
 | Skill 注入 | [core/skill_loader.py](../core/skill_loader.py#L131) | 规则怎样按关键词和 Agent 类型注入 |
