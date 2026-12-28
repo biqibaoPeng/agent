@@ -52,6 +52,7 @@ def knowledge_tool(kb, *, require_calibration=False):
         timeout_s=5,
         supports_rerank=True,
         routing_ready=kb.calibrated_corpus if require_calibration else None,
+        confirmed_gap=kb.confirmed_policy_gap if require_calibration else None,
         # Keep policy constraints from the original query through model rewrites.
         accept_result=lambda query, item: supports_operation(
             knowledge_requirements(query), item.get("title", "") + " " + item["content"]
@@ -165,6 +166,8 @@ class Pipeline:
                 req.knowledge = result.data or []
                 if result.direct:
                     req.trace.append("retrieval_direct")
+                if getattr(result, "confirmed_gap", False):
+                    req.trace.append("retrieval_policy_gap")
                 if result.budget_stage:
                     req.trace.append("retrieval_budget_" + result.budget_stage)
                     retrieval_failed = True

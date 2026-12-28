@@ -47,7 +47,9 @@ def _normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
-def insufficient_reply(question: str) -> str:
+def insufficient_reply(question: str, *, policy_gap: bool = False) -> str:
+    if policy_gap and re.search(r"[\u3400-\u9fff]", question):
+        return "没有匹配到这项规定，现有资料不足以确认。请补充具体条件或向官方客服核实。"
     return (
         "现有资料不足以确认这一点，请补充具体条件或向官方客服核实。"
         if re.search(r"[\u3400-\u9fff]", question)

@@ -43,6 +43,10 @@ CALIBRATED_SIZE = 6
 CALIBRATED_SHA = "6e345c39d638d70c408182ce1ea1af069bc771db94be747f8f869364c787414f"
 
 
+def chunk_id(title: str, index: int, text: str) -> str:
+    return hashlib.sha256(json.dumps([title, index, text], ensure_ascii=False).encode()).hexdigest()
+
+
 class LocalEmbedding:
     """Normalized Chinese bigram/ASCII token vectors. No external model download."""
 
@@ -181,6 +185,7 @@ class KnowledgeBase:
         self._lock = threading.Lock()
         self._keywords = KeywordIndex()
         self._calibrated = False
+        self._calibrated_texts: tuple[str, ...] = ()
         try:
             if not self.doc_count:
                 self._load_default_docs()
@@ -194,13 +199,33 @@ class KnowledgeBase:
             and self.encoder is None
             and self.fusion == "confidence"
         ):
-            ids = self._collection.get(limit=CALIBRATED_SIZE + 1, include=[])["ids"]
-            self._calibrated = (
-                hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest() == CALIBRATED_SHA
+            sample = self._collection.get(
+                limit=CALIBRATED_SIZE + 1, include=["documents", "metadatas"]
             )
+            ids = sample["ids"]
+            if hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest() == CALIBRATED_SHA:
+                records = list(zip(ids, sample["documents"], sample["metadatas"], strict=True))
+                # Recompute identities too. An out-of-band upsert can keep an old ID.
+                self._calibrated = all(
+                    meta and key == chunk_id(meta.get("title"), meta.get("chunk_index"), body)
+                    for key, body, meta in records
+                )
+                if self._calibrated:
+                    self._calibrated_texts = tuple(
+                        meta["title"] + " " + body for key, body, meta in records
+                    )
 
     def calibrated_corpus(self) -> bool:
         return self._calibrated
+
+    def confirmed_policy_gap(self, query: str) -> bool:
+        """Prove there is no eligible source using the same filter required of every rewrite."""
+        if not self._calibrated or len(self._calibrated_texts) != CALIBRATED_SIZE:
+            return False
+        ops = knowledge_requirements(query)
+        return bool(ops) and not any(
+            supports_operation(ops, text) for text in self._calibrated_texts
+        )
 
     def _load_keywords(self):
         page_size = 2048
@@ -223,9 +248,7 @@ class KnowledgeBase:
             title = doc["title"].strip()
             chunks = self._chunk_text(doc["content"].strip())
             for i, chunk in enumerate(chunks):
-                key = hashlib.sha256(
-                    json.dumps([title, i, chunk], ensure_ascii=False).encode()
-                ).hexdigest()
+                key = chunk_id(title, i, chunk)
                 rows[key] = (chunk, {"title": title, "chunk_index": i, "total_chunks": len(chunks)})
         added = 0
         with self._lock:

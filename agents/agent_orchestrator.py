@@ -521,7 +521,7 @@ class AgentOrchestrator:
                 request_id=req.request_id,
                 intent=req.intent,
                 agent_type=self._route(req.intent, req.urgency),
-                response=insufficient_reply(req.message),
+                response=insufficient_reply(req.message, policy_gap=True),
                 latency_ms=(time.perf_counter() - t0) * 1000,
             )
         collaboration = self._collaboration_targets(req)

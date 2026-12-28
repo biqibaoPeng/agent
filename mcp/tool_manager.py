@@ -44,6 +44,7 @@ class ToolResult:
     reranked: bool = False  # 是否经过重排
     direct: bool = False
     budget_stage: Literal["rewrite", "rerank"] | None = None
+    confirmed_gap: bool = False
 
 
 @dataclass
@@ -139,6 +140,8 @@ class Tool:
     # Role grants come from the application, never from generated arguments.
     # None means public. An empty set blocks all callers.
     allowed_roles: frozenset[str] | None = None
+    # Only a complete calibrated corpus may rule out every possible rewrite.
+    confirmed_gap: Callable[[str], bool] | None = None
 
     # 运行时状态（不参与构造）
     stats: ToolStats = field(default_factory=ToolStats, init=False)
@@ -390,8 +393,8 @@ class MCPToolManager:
                 tool_name, {"query": text, "top_k": recall_k}, context, use_cache=True
             )
 
-        # Only the read-only knowledge tool is eligible. A miss, a timeout or weak
-        # support still goes through the full path. Never call the original twice.
+        # A timeout or a weak hit always goes through the full path. An ordinary
+        # miss does too, unless every document would fail the original policy filter.
         initial = []
         original = self._clean_text(query).strip()
         if (
@@ -408,6 +411,14 @@ class MCPToolManager:
             candidates = self._merge_hits(tool_name, query, initial)
             if not self.routing_ready(tool_name):
                 optional_until = None
+            elif (
+                initial
+                and candidates == []
+                and initial[0].data == []
+                and tool.confirmed_gap is not None
+                and tool.confirmed_gap(query)
+            ):
+                return ToolResult(True, [], tool_name, confirmed_gap=True)
             elif candidates and prefer_original(query, candidates):
                 return ToolResult(True, candidates[:top_k], tool_name, direct=True)
 
