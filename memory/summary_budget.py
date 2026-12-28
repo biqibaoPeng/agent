@@ -1,8 +1,37 @@
 """Prepare a single, already redacted summary window. No external tokenizer or state."""
 
+import asyncio
 import re
+from dataclasses import dataclass
 
 from core.personal_recall import safe_text
+
+
+@dataclass
+class SummaryBudget:
+    """One deadline per write, including any Redis conflicts and retries."""
+
+    until: float
+    fallback: bool = False
+
+    @classmethod
+    def for_request(cls, deadline=None, timeout=45.0):
+        if deadline is None:
+            deadline = asyncio.get_running_loop().time() + timeout
+        # Leave room for WATCH/EXEC and a single Chroma upsert.
+        return cls(deadline - min(5.0, timeout / 5))
+
+
+def failure_excerpt(turns, limit=800):
+    """Keep the original roles and storage limits. Never promote a continuation to a role."""
+    lines = []
+    for role, body in turns:
+        # A masked turn must not expose a partial credential or invalidate an
+        # unrelated statement in this same raw, role-delimited archive.
+        value = "" if "[已隐藏]" in body else " ".join(body.splitlines())[:500]
+        lines.append(f"{role}: {value}")
+    return "\n".join(lines)[:limit]
+
 
 # Closed sentence shapes for a narrow set of descriptive preferences. Preserve
 # the user's exact sentence. Questions, revisions and multiple facts use the LLM.

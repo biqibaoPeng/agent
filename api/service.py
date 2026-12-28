@@ -19,6 +19,7 @@ from evaluation.evaluator import EndToEndEvaluator
 from mcp.knowledge_base import KnowledgeBase
 from mcp.tool_manager import MCPToolManager, Tool
 from memory.conversation_memory import MemoryManager
+from memory.summary_budget import SummaryBudget
 from monitor.performance_monitor import PerformanceMonitor
 from tools.tickets import TicketStore
 
@@ -202,7 +203,8 @@ class ChatService:
                 if self.settings.adaptive_retrieval:
                     req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
                 async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:
-                    response = await self._turn(req)
+                    budget = SummaryBudget.for_request(timer.when(), self.settings.chat_timeout)
+                    response = await self._turn(req, budget)
             elapsed = time.perf_counter() - start
             reason = response.pop("reason")
             status = "degraded" if response["degraded"] else "ok"
@@ -239,7 +241,7 @@ class ChatService:
             visible.append("[最近对话]\nuser: " + req.history[0]["content"])
         req.context = "\n".join(visible)
 
-    async def _turn(self, req):
+    async def _turn(self, req, summary_budget):
         req.message = privacy.redact(req.message)
         user, conv = req.user_id, req.conv_id
         # Direct handoff must remain available during a Chroma or model outage.
@@ -277,8 +279,16 @@ class ChatService:
             req.trace.append("create_ticket")
             result.response = ticket_receipt(result.response, req.message, ticket)
         memory_degraded = await self.memory.add_turn(
-            user, conv, req.message, result.response, context=ctx, compact=priority is None
+            user,
+            conv,
+            req.message,
+            result.response,
+            context=ctx,
+            compact=priority is None,
+            summary_budget=summary_budget,
         )
+        if summary_budget.fallback:
+            req.trace.append("memory_summary_fallback")
         if (
             self.settings.mode == "live"
             and self.settings.enable_profiles

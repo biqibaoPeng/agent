@@ -45,10 +45,10 @@ async def test_racing_compactions_only_publish_the_committed_window(pair, monkey
     started, release = asyncio.Event(), asyncio.Event()
     original = a._summarize
 
-    async def blocked(older):
+    async def blocked(older, **kwargs):
         started.set()
         await release.wait()
-        return await original(older)
+        return await original(older, **kwargs)
 
     monkeypatch.setattr(a, "_summarize", blocked)
     blocked_archive = AsyncMock()
@@ -74,7 +74,7 @@ async def test_append_during_summary_reuses_prefix_and_preserves_new_tail(pair, 
     await seed(a)
     calls = 0
 
-    async def compact(older):
+    async def compact(older, **kwargs):
         nonlocal calls
         calls += 1
         # A direct ticket lookup can append without triggering compaction.
@@ -202,8 +202,8 @@ async def test_summary_policy_never_drops_a_turn_appended_between_prepare_and_co
     original = a._summarize
     results = []
 
-    async def interleave(old):
-        text = await original(old)
+    async def interleave(old, **kwargs):
+        text = await original(old, **kwargs)
         results.append(text)
         assert not await b.add_turn("reader", "same", "during", "confirmed", compact=False)
         return text

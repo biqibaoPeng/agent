@@ -1,0 +1,13 @@
+{
+  "code": "60e4411770959744dced6956ea2b475b89b942f4d4ae8572f707a89147daf8a7",
+  "redis": "docker",
+  "timeout_s": 2,
+  "rows": [
+    {"arm":"standard","stage":"healthy","http":200,"ms":252,"calls":1,"cancelled":0,"degraded":false,"trace":["intent","knowledge_search"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0},
+    {"arm":"standard","stage":"error","http":200,"ms":32,"calls":1,"cancelled":0,"degraded":true,"trace":["intent","knowledge_search","memory_summary_fallback"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0},
+    {"arm":"standard","stage":"stall","http":200,"ms":1635,"calls":1,"cancelled":1,"degraded":true,"trace":["intent","knowledge_search","memory_summary_fallback"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0},
+    {"arm":"adaptive","stage":"healthy","http":200,"ms":34,"calls":1,"cancelled":0,"degraded":false,"trace":["intent","knowledge_search"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0},
+    {"arm":"adaptive","stage":"error","http":200,"ms":35,"calls":1,"cancelled":0,"degraded":true,"trace":["intent","knowledge_search","memory_summary_fallback"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0},
+    {"arm":"adaptive","stage":"stall","http":200,"ms":1631,"calls":1,"cancelled":1,"degraded":true,"trace":["intent","knowledge_search","memory_summary_fallback"],"answer":true,"recent":true,"archive":true,"visible":true,"private":true,"writes":0}
+  ]
+}

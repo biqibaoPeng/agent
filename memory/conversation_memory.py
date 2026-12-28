@@ -17,11 +17,11 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError, WatchError
 from redis.exceptions import TimeoutError as RedisTimeout
 
-from core.llm_utils import extract_text_content
+from core.llm_utils import before_deadline, extract_text_content
 from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_ranking import LIMIT, POOL, Episode, select
-from memory.summary_budget import prepare
+from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
 
 logger = logging.getLogger(__name__)
 
@@ -236,13 +236,16 @@ class MemoryManager:
             ],
         )
 
-    async def add_turn(self, user_id, conv_id, question, answer, *, context=None, compact=True):
+    async def add_turn(
+        self, user_id, conv_id, question, answer, *, context=None, compact=True, summary_budget=None
+    ):
         return await self._append(
             user_id,
             conv_id,
             [Message(MsgRole.USER, question), Message(MsgRole.ASSISTANT, answer)],
             context=context,
             allow_compaction=compact,
+            summary_budget=summary_budget,
         )
 
     @staticmethod
@@ -257,7 +260,17 @@ class MemoryManager:
                 return pending[i + 1 :]
         return pending
 
-    async def _append(self, user_id, conv_id, incoming, *, context=None, allow_compaction=True):
+    async def _append(
+        self,
+        user_id,
+        conv_id,
+        incoming,
+        *,
+        context=None,
+        allow_compaction=True,
+        summary_budget=None,
+    ):
+        budget = summary_budget or SummaryBudget.for_request()
         key = self._wm_key(user_id, conv_id)
         cached = self._local(key)
         messages = list(context.recent_messages if context else cached.messages) + incoming
@@ -266,7 +279,7 @@ class MemoryManager:
         if self._redis is None:
             if allow_compaction and len(messages) >= self.COMPRESS_AT:
                 older, messages = messages[: -self.KEEP], messages[-self.KEEP :]
-                text = await self._summarize(older)
+                text = await self._summarize(older, budget=budget)
                 episode = (older[-1], text)
                 summary = self._extend_summary(summary, text)
         else:
@@ -276,7 +289,7 @@ class MemoryManager:
                     self._remember(key, messages, summary, cached.pending + incoming)
                     return True
                 messages, summary, episode = await self._commit_redis(
-                    key, incoming, cached.pending, allow_compaction
+                    key, incoming, cached.pending, allow_compaction, budget
                 )
                 self.degraded = False
             except (RedisError, OSError):
@@ -287,13 +300,16 @@ class MemoryManager:
         self._remember(key, messages, summary, [])
         if episode:
             await self._archive(user_id, conv_id, *episode)
-        return False
+        else:
+            # A competing worker may have committed a different prefix first.
+            budget.fallback = False
+        return budget.fallback
 
     @staticmethod
     def _extend_summary(previous, text):
         return (previous + "\n" + text).strip()[-1600:]
 
-    async def _commit_redis(self, key, incoming, pending, allow_compaction):
+    async def _commit_redis(self, key, incoming, pending, allow_compaction, budget):
         """Commit against current history. Never rerun the agent or its side effects."""
         summary_key = key + ":summary"
         prepared = []
@@ -348,19 +364,23 @@ class MemoryManager:
                         return messages, summary, episode
                 # Release WATCH and the connection during model work. Recheck
                 # the prefix before trimming; a concurrent append may be retained.
-                prepared, text = older, await self._summarize(older)
+                prepared, text = older, await self._summarize(older, budget=budget)
             except WatchError:
                 continue
         raise WatchError("Conversation changed repeatedly")
 
-    async def _summarize(self, older):
+    async def _summarize(self, older, *, budget=None):
+        budget = budget or SummaryBudget.for_request()
+        budget.fallback = False
         turns = [(m.role.value, redact(m.content)) for m in older]
         text, summary = prepare(
             turns, adaptive=bool(self._client) and self.memory_summary == "adaptive"
         )
         if text is not None and self._client:
             try:
-                resp = await self._client.messages.create(
+                resp = await before_deadline(
+                    budget.until,
+                    self._client.messages.create,
                     model=self._model,
                     max_tokens=256,
                     temperature=0,
@@ -377,9 +397,16 @@ class MemoryManager:
                         }
                     ],
                 )
-                summary = redact(extract_text_content(resp.content).strip())[:800] or summary
-            except Exception:
-                logger.warning("摘要服务不可用，保留截断历史")
+                if resp is not None:
+                    generated = redact(extract_text_content(resp.content).strip())[:800]
+                    if generated:
+                        return generated
+            except Exception as exc:
+                logger.warning("摘要调用失败 %s", type(exc).__name__)
+            # Preserve caller cancellation. Only a failed optional operation
+            # (including this budget expiring) falls back to local text.
+            budget.fallback = True
+            return failure_excerpt(turns)
         return summary
 
     async def _archive(self, user, conv, last, summary):
