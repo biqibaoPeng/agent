@@ -2,6 +2,8 @@
 
 > 目标：在最多 7 天内达到“能运行、能讲清、能定位、能修改、能验证”EchoMind 的水平。允许 4～6 天提前结业，不允许把未完成内容顺延到第 8 天。
 
+建议先用[请求全流程与优化讲解](docs/REQUEST_FLOW_OPTIMIZATION.md)里的六轮本地演示熟悉主流程，再按下文分天练习。
+
 ## 0. 结业标准与学习方法
 
 这不是“把所有代码看一遍”的计划。结业时你需要独立完成以下 5 项：
@@ -44,7 +46,7 @@ POST /chat
       → MCPToolManager.search_with_rewrite()  按需检索知识库
       → AgentOrchestrator.run()               优先升级、工单查询、多 Agent 协作或单路回答
       → 合并降级状态，处理拒绝转人工的表达
-  → TicketStore.create()    仅在最终升级时登记或复用工单
+  → TicketStore.register()  仅在最终升级时登记或复用工单
   → MemoryManager.add_turn() 写入本轮问答，满足条件时异步更新画像
   → ChatResponse
 ```
@@ -181,7 +183,7 @@ Invoke-RestMethod -Method Post `
 2. 普通消息依次执行规则与追问补全、可选模型分类、字符模板匹配。模型结果有效时，`_vote_with_confidence()` 按模型 0.7、字符向量 0.2、规则 0.1 累加同类别分数。demo 或模型失败时优先使用达标规则，其次考虑字符向量。
 3. `AgentOrchestrator.run()` 先处理升级与工单查询。技术和账单复合问题可并发调用两个 Agent。普通单路请求的专属 Agent 执行失败时可回退到 `GeneralAgent`。
 
-编排器返回升级建议后，`Pipeline` 还会检查用户是否拒绝自动转人工。只有最终 `escalated=True` 时，`ChatService._turn()` 才调用 `TicketStore.create()` 登记或复用 SQLite 活动工单。
+编排器返回升级建议后，`Pipeline` 还会检查用户是否拒绝自动转人工。只有最终 `escalated=True` 时，`ChatService._turn()` 才调用 `TicketStore.register()` 登记或复用 SQLite 活动工单。
 
 Skill 的匹配条件是：启用、Agent 类型匹配、关键词匹配。命中后，正文被拼到 Agent 的 system prompt；修改文件后可通过 `/skills/reload` 热加载。
 

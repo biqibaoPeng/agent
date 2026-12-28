@@ -2,7 +2,7 @@
 
 EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求生命周期、数据一致性、故障降级、可观测性和评测闭环。
 
-面试准备可先读[九个方向的优化对照](docs/OPTIMIZATION_SUMMARY.md)，再看[14 轮真实模型客服对话](docs/SUPPORT_JOURNEY.md)。后者保留了两次未通过的记录、修复过程和最终逐轮验收结果。
+面试准备可先跟着[一条请求走完十二个模块](docs/REQUEST_FLOW_OPTIMIZATION.md)，对照代码理解为什么改、改在哪里、效果与验证方法。另有[九项优化实验对照](docs/OPTIMIZATION_SUMMARY.md)和[14 轮真实模型客服对话](docs/SUPPORT_JOURNEY.md)，后者保留了两次未通过的记录、修复过程和最终逐轮验收结果。
 
 ## 能力边界
 
