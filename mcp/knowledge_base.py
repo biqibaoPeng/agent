@@ -18,9 +18,9 @@ import numpy as np
 from core.lexicon import (
     concepts,
     content_terms,
+    knowledge_requirements,
     lexical_terms,
     query_terms,
-    required_operations,
     supports_operation,
     terms,
 )
@@ -265,7 +265,7 @@ class KnowledgeBase:
             return [Candidates({}, {}, {}, set()) for _ in token_sets]
         # Independent candidate lists make title-only and rare keyword hits reachable
         # even when the embedding model ranks them outside its top-k.
-        operations = required_operations(query)
+        operations = knowledge_requirements(query)
         depth = min(count, max(10, k * 3))
         if self.encoder is not None:
             results = self._collection.query(

@@ -47,13 +47,17 @@ def _normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
-def validate_answer(raw: str, question: str, documents: list[dict]) -> Decision:
-    """The model assesses entailment. The server verifies provenance and bounds, not truth."""
-    refusal = (
+def insufficient_reply(question: str) -> str:
+    return (
         "现有资料不足以确认这一点，请补充具体条件或向官方客服核实。"
         if re.search(r"[\u3400-\u9fff]", question)
         else "I don't know."
     )
+
+
+def validate_answer(raw: str, question: str, documents: list[dict]) -> Decision:
+    """The model assesses entailment. The server verifies provenance and bounds, not truth."""
+    refusal = insufficient_reply(question)
     invalid = Decision(refusal, [], "evidence_invalid")
     try:
         result = GroundedAnswer.model_validate_json(raw)

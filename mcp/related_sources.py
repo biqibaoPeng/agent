@@ -11,7 +11,7 @@ import unicodedata
 from collections import defaultdict
 from itertools import zip_longest
 
-from core.lexicon import query_terms, required_operations, supports_operation
+from core.lexicon import knowledge_requirements, query_terms, supports_operation
 
 _WORD = re.compile(r"[^\W_]+")
 _PARENS = re.compile(r"\s*\([^()]+\)\s*$")
@@ -188,7 +188,7 @@ class RelatedSources:
                 order.extend(t for t in batch if t)
                 if len(set(order)) >= top_k:
                     break
-        operations = required_operations(question)
+        operations = knowledge_requirements(question)
         # Multi-source questions need breadth, but annotated statements can span
         # two chunks. After covering the main subjects, allow one further passage
         # per subject before using the remaining slots for other documents.

@@ -61,6 +61,92 @@ _OPERATIONS = (
 )
 
 
+# A related article is not evidence for a requested service. These are positive
+# source requirements, not a list of questions to reject. Imported text that
+# covers the named operation is immediately eligible for retrieval.
+_DETAILS = (
+    ("优惠券", "优惠码", "代金券", "店铺券", "购物券", "折扣券", "兑换券", "退券", "补券", "返券"),
+    ("礼品卡", "储值卡", "购物卡"),
+    ("保修", "质保", "维修期"),
+    ("退差额", "价格保护", "退差价", "补差价", "价保"),
+    ("拆单", "分单", "拆分发货", "拆包发货", "分箱", "分开发货", "分包裹"),
+    ("合并发货", "订单合并", "合并订单", "合单", "合箱"),
+    ("导出", "批量下载", "下载明细", "下载记录"),
+    ("自提柜", "快递柜", "取件柜", "寄存柜"),
+    ("签收凭证", "签收照片", "签收底单", "签收证明", "签收回单"),
+    ("指定快递", "指定物流", "选择快递公司", "指定承运", "指定配送商"),
+    ("预约配送", "定时配送", "预约送货", "指定送达时间"),
+    ("人脸", "刷脸", "面容识别"),
+    ("指纹", "指纹识别"),
+    ("扫码登录", "扫码认证", "扫码授权", "扫码登陆"),
+    ("招聘", "应聘", "入职", "招募", "投递简历"),
+    ("提现", "换现金", "兑换现金", "折现"),
+    ("返现", "返利", "现金返还"),
+    ("赔偿", "补偿金", "索赔", "理赔"),
+    ("恢复积分", "积分恢复", "补回积分", "找回积分", "积分延期"),
+)
+# Match separated verbs and objects in the same service clause.
+_RELATIONS = (
+    (re.compile(r"(?:拆|分)(?:成|为|开).{0,8}(?:箱|包裹|寄|发货|送货)"), "拆单"),
+    (re.compile(r"(?:下载|保存).{0,8}(?:表格|明细|文件|账单|记录)"), "导出"),
+    (re.compile(r"(?:指定|自选|选择).{0,8}(?:快递|物流|承运|配送商)"), "指定快递"),
+    (re.compile(r"(?:预约|指定).{0,10}(?:送货|送达|派送|配送|收货)"), "预约配送"),
+    (re.compile(r"(?:积分|积点).{0,12}(?:恢复|延期|补回|找回)"), "恢复积分"),
+)
+_NEGATED_TOPIC = re.compile(
+    r"(?:不问|不是问|不想问|不用|无需|不需要|不考虑|不打算|不用管|不想|先不|别提)(?:再|问|咨询|申请|了解|办理|使用|开|办|谈|要|给我|这个|我的){0,3}$"
+)
+_ASKS_POLICY = re.compile(
+    r"[?？]|怎么|能否|可以|如何|是否|支持|收费|多久|几点|想知道|办理|申请|帮我|需要|请问|多少|什么时候|有没有"
+)
+
+
+def _active(clause: str, start: int) -> bool:
+    # In a yes/no question the operation is still the subject. A change of
+    # subject in a separate clause can instead explicitly discard the topic.
+    prefix = clause[max(0, start - 36) : start]
+    return bool(
+        re.search(r"(?:不需要|不用|无需)(?:开|办|使用)?$", prefix) and clause.endswith(("吗", "么"))
+    ) or not _NEGATED_TOPIC.search(prefix)
+
+
+def _requested(query: str, groups):
+    requirements = []
+    for clause in re.split(r"[，。！？；,.!?;\n]", query):
+        for group in groups:
+            if group in requirements:
+                continue
+            if any(
+                _active(clause, match.start())
+                for term in group
+                if term in clause
+                for match in re.finditer(re.escape(term), clause)
+            ):
+                requirements.append(group)
+    return requirements
+
+
+def detail_requirements(query: str) -> list[tuple[str, ...]]:
+    if not _ASKS_POLICY.search(query):
+        return []
+    # A payment instrument in the background of a separate question need not be
+    # mentioned by the answer (e.g. “用优惠券下单了，退款多久能到账”).
+    query = re.sub(
+        r"(?:使用|用了?|通过)(?:店铺券|代金券|优惠券|购物券|礼品卡)(?:下单|支付|买了|购买|付的款)[了的]?[，,]",
+        "",
+        query,
+    )
+    required = _requested(query, _DETAILS)
+    for clause in re.split(r"[，。！？；,.!?;\n]", query):
+        for pattern, action in _RELATIONS:
+            match = pattern.search(clause)
+            if match and _active(clause, match.start()):
+                group = next(item for item in _DETAILS if item[0] == action)
+                if group not in required:
+                    required.append(group)
+    return required
+
+
 def terms(text: str) -> set[str]:
     """The stable vocabulary used for ngram_v1 vectors."""
     words = re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]+", text.lower())
@@ -115,6 +201,12 @@ _QUERY_HINTS = (
     (re.compile(r"无法登[录陆]|登[录陆]不了|登不[上进]|登[录陆]失败"), "登录失败"),
     (re.compile(r"(加载|响应|打开|网页|页面).{0,4}(慢|卡住|卡顿)|一直转圈"), "加载慢"),
     (re.compile(r"送到|送抵|派送|几天到货|何时到货"), "配送 送达"),
+    (
+        re.compile(
+            r"(?:消费|买东西|花|每元|每块)[^，。！？]{0,14}(?:攒|积|挣|赚|得|送)[^，。！？]{0,5}分"
+        ),
+        "消费 积分",
+    ),
 )
 
 
@@ -127,15 +219,26 @@ def query_terms(text: str) -> set[str]:
     for pattern, expansion in _QUERY_HINTS:
         if pattern.search(text):
             tokens.update(lexical_terms(expansion))
+    for group in detail_requirements(text):
+        tokens.update(lexical_terms(" ".join(group)))
     return tokens
 
 
 def required_operations(query: str) -> list[tuple[str, ...]]:
+    """Keep the existing routing contract for shipping and compressed history."""
     return [group for group in _OPERATIONS if any(term in query for term in group)]
 
 
+def knowledge_requirements(query: str) -> list[tuple[str, ...]]:
+    """Topic constraints for evidence retrieval and for checking rewrites."""
+    return list(dict.fromkeys(_requested(query, _OPERATIONS) + detail_requirements(query)))
+
+
 def supports_operation(operations: list[tuple[str, ...]], source: str) -> bool:
-    return not operations or any(term in source for group in operations for term in group)
+    if not operations or any(term in source for group in operations for term in group):
+        return True
+    names = {group[0] for group in operations}
+    return any(name in names and pattern.search(source) for pattern, name in _RELATIONS)
 
 
 def excerpt(question: str, content: str) -> str:

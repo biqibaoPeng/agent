@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional
 from anthropic import AsyncAnthropic
 
 from core import handoff, personal_recall
-from core.evidence import EVIDENCE_INSTRUCTION, validate_answer
+from core.evidence import EVIDENCE_INSTRUCTION, insufficient_reply, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
@@ -118,6 +118,7 @@ class Request:
     optional_retrieval_until: float | None = None
     recall_records: list[str] | None = None
     has_prior_context: bool = False
+    uncovered_policy: bool = False
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -507,6 +508,20 @@ class AgentOrchestrator:
                 else "暂时无法核对历史记录，请稍后重试。",
                 degraded=not response.success,
                 agents=["general"] if response.success else [],
+                latency_ms=(time.perf_counter() - t0) * 1000,
+            )
+        if (
+            self._verify_evidence
+            and req.uncovered_policy
+            and not req.knowledge
+            and req.shipping_action is None
+        ):
+            req.trace.append("policy_uncovered")
+            return OrchestratorResult(
+                request_id=req.request_id,
+                intent=req.intent,
+                agent_type=self._route(req.intent, req.urgency),
+                response=insufficient_reply(req.message),
                 latency_ms=(time.perf_counter() - t0) * 1000,
             )
         collaboration = self._collaboration_targets(req)

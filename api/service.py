@@ -18,7 +18,7 @@ from core.intent_recognizer import (
     declined_handoff,
     follow_up_context,
 )
-from core.lexicon import required_operations, supports_operation
+from core.lexicon import knowledge_requirements, supports_operation
 from core.openai_responses import OpenAIResponsesClient
 from core.shipping import shipping_guide
 from core.skill_loader import SkillManager
@@ -53,7 +53,7 @@ def knowledge_tool(kb, *, require_calibration=False):
         routing_ready=kb.calibrated_corpus if require_calibration else None,
         # Keep policy constraints from the original query through model rewrites.
         accept_result=lambda query, item: supports_operation(
-            required_operations(query), item.get("title", "") + " " + item["content"]
+            knowledge_requirements(query), item.get("title", "") + " " + item["content"]
         ),
     )
 
@@ -151,6 +151,18 @@ class Pipeline:
                 req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
                 if result.reranked:
                     req.trace.append("rerank")
+                # An empty successful search for a named service differs from a failed
+                # search, a general chat turn and an active order workflow.
+                req.uncovered_policy = bool(
+                    not retrieval_failed
+                    and not req.knowledge
+                    and not req.provider_failed
+                    and not req.memory_degraded
+                    and not req.shipping_degraded
+                    and self.shipping_workflow is None
+                    and not (req.shipping and req.shipping.advice)
+                    and knowledge_requirements(req.message)
+                )
         result = await self.orch.run(req)
         result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded
         # A transport outage is not a request to create a ticket. Keep the

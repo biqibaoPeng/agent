@@ -3,7 +3,7 @@
 import math
 from collections.abc import Sequence
 
-from core.lexicon import concepts, lexical_terms, query_terms, required_operations
+from core.lexicon import concepts, knowledge_requirements, lexical_terms, query_terms
 
 # The full route has a reference score of 1.0. These are compatibility scores,
 # not calibrated likelihoods. See docs/RAG_ROUTING.md for the calibration sweep.
@@ -40,7 +40,7 @@ def original_support(query: str, hits: Sequence[dict]) -> float:
         return 0.0
     if len(matches) < 2 and not (terms & lexical_terms(title) or concepts(query) & concepts(text)):
         return 0.0
-    if not all(any(t in text for t in group) for group in required_operations(query)):
+    if not all(any(t in text for t in group) for group in knowledge_requirements(query)):
         return 0.0
     best = first.get("score")
     second = hits[1].get("score") if len(hits) > 1 else 0
