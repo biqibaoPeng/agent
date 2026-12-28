@@ -271,7 +271,7 @@ async def test_preflight_rejects_missing_split_before_network(tmp_path, monkeypa
         await bench.run(args)
 
 
-def test_full_cli_and_offline_public_and_pooled_replay(tmp_path, monkeypatch, capsys):
+async def test_full_cli_and_offline_public_and_pooled_replay(tmp_path, monkeypatch, capsys):
     def fixture(name, learn):
         assert not learn
         meta = {"full_test_size": 1, "support_size": 0}
@@ -286,7 +286,8 @@ def test_full_cli_and_offline_public_and_pooled_replay(tmp_path, monkeypatch, ca
         bench, "OpenAIResponsesClient", lambda **_: provider(lambda req: reply(QUERY))
     )
     monkeypatch.setattr(sys, "argv", ["benchmark", "--live", "--directory", str(tmp_path)])
-    bench.main()
+    # The CLI runs its own asyncio.run(). Keep the pytest loop on this thread.
+    await asyncio.to_thread(bench.main)
     monkeypatch.setattr(bench.Settings, "from_env", lambda: pytest.fail("Loaded live settings"))
     monkeypatch.setattr(
         sys,

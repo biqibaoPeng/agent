@@ -30,7 +30,9 @@ jobs:
       - run: python -m pip check
       - run: python -m ruff check .
       - run: python -m ruff format --check .
-      - run: python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
+      - run: >-
+          python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
+          -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
       - run: python -m scripts.verify_evidence_benchmark
       - run: python -m scripts.audit_shipping_quality
       - run: python -m scripts.ragrouter_reference
