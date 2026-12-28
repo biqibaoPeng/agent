@@ -2,7 +2,7 @@
 
 本文按代码真实执行顺序学习 EchoMind，先覆盖启动入口、运行时组装、/chat 请求链路和 AgentOrchestrator。
 
-**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L222) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L62) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L467) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L252)。下文的片段只摘录与当前步骤有关的分支。
+**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L242) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L62) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L468) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L270)。下文的片段只摘录与当前步骤有关的分支。
 
 ## 相关文件
 
@@ -113,7 +113,7 @@ AsyncExitStack 按逆序释放资源
 
 ## 4. Runtime.open 组装模块
 
-入口在 [`Runtime.open`](../api/service.py#L299)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
+入口在 [`Runtime.open`](../api/service.py#L317)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
 
 ~~~python
 runtime.skills = SkillManager(...)
@@ -326,28 +326,23 @@ async with asyncio.timeout(self.settings.chat_timeout) as timer:
 
 ## 8. ChatService._turn
 
-首先判断优先请求：
+进入 [`_turn`](../api/service.py#L242) 后，先用 [`privacy.redact`](../core/privacy.py#L63) 遮盖常见的带标签凭据、电话号码和邮箱，再判断优先请求。输入中含有联系方式时，可以在断点看替换后的 `req.message`，避免把原值打到日志。
 
 ~~~python
 priority = self.pipeline.orch.recognizer.priority_intent(req.message)
 ~~~
 
-优先请求包括工单查询、明确转人工和紧急请求。如果不是优先请求，系统读取记忆：
+优先请求包括工单查询、明确转人工和紧急请求。普通请求读取记忆后，应用根据当前用途选择可用的信息。
 
 ~~~python
-ctx = await self.memory.get_context(
-    user,
-    conv,
-    query=req.message,
-)
-req.history = [
-    {"role": m.role.value, "content": m.content}
-    for m in ctx.recent_messages[-6:]
-]
-req.context = ctx.to_prompt_text()
+ctx = await self.memory.get_context(user, conv, query=req.message)
+self._attach_history(req, ctx)
+req.memory_degraded = ctx.degraded
 ~~~
 
-之后注入受控工单查询函数：
+进入 [`_attach_history`](../api/service.py#L222)。demo 继续使用本地短历史和格式化上下文。Live 的普通业务请求只允许必要的上一问主题和有限的表达偏好。独立新问题通常拿不到任何旧消息，`has_prior_context` 仍能阻止后续轮次被当成无历史的首问。本人偏好查询另用经过筛选的只读资料，见[第四讲](LEARNING_04_REDIS_MEMORY_CONTEXT.md#context)。
+
+之后注入受控工单查询函数。
 
 ~~~python
 async def lookup(ticket_id):
@@ -425,7 +420,7 @@ if result.reranked:
 result = await self.orch.run(req)
 ~~~
 
-`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L135)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L254) 的结果。
+`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L135)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L272) 的结果。
 
 ## 10. AgentOrchestrator 数据结构
 

@@ -136,6 +136,9 @@ class Tool:
 
     accept_result: Callable[[str, dict], bool] | None = None
     routing_ready: Callable[[], bool] | None = None
+    # Role grants come from the application, never from generated arguments.
+    # None means public. An empty set blocks all callers.
+    allowed_roles: frozenset[str] | None = None
 
     # 运行时状态（不参与构造）
     stats: ToolStats = field(default_factory=ToolStats, init=False)
@@ -176,6 +179,13 @@ class MCPToolManager:
     # ── 注册 / 注销 ───────────────────────────────────────────────────────────
 
     def register(self, tool: Tool) -> None:
+        if tool.allowed_roles is not None and (
+            not isinstance(tool.allowed_roles, frozenset)
+            or any(
+                type(r) is not str or not r.strip() or r != r.strip() for r in tool.allowed_roles
+            )
+        ):
+            raise ValueError("Invalid tool roles")
         self.invalidate()
         self._tools[tool.name] = tool
         logger.info(f"注册工具: {tool.name}")
@@ -203,6 +213,7 @@ class MCPToolManager:
         params: Dict[str, Any],
         context: Optional[Dict[str, Any]] = None,
         *,
+        caller_role: str | None = None,
         use_cache: bool = True,
         rerank_top_k: int = 0,  # >0 时对结果重排，取 Top-K
     ) -> ToolResult:
@@ -211,6 +222,12 @@ class MCPToolManager:
         if not tool:
             return ToolResult(success=False, data=None, tool_name=name, error=f"工具不存在: {name}")
 
+        if tool.allowed_roles is not None:
+            if type(caller_role) is not str or caller_role not in tool.allowed_roles:
+                return ToolResult(False, None, name, error="工具未授权")
+            # Never share protected results or send them for a model rerank.
+            use_cache = False
+            rerank_top_k = 0
         try:
             self._validate_params(tool, params)
         except ValueError as exc:
@@ -360,6 +377,10 @@ class MCPToolManager:
         allow_generation: bool = True,
     ) -> ToolResult:
         """Optionally try the original query, otherwise rewrite, merge and rank."""
+        # A search request has no role grant. Check before calling the rewriter.
+        tool = self._tools.get(tool_name)
+        if tool is not None and tool.allowed_roles is not None:
+            return ToolResult(False, None, tool_name, error="工具未授权")
         recall_k = max(top_k, 5)
         if not self.routing_ready(tool_name):
             probe_original, optional_until = False, None

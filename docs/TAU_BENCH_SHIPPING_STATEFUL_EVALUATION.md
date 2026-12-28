@@ -162,7 +162,7 @@ python -m scripts.verify_shipping
 python -m scripts.verify_tau_evidence --first docs/evidence/tau_shipping_chat_live_first.json --second docs/evidence/tau_shipping_chat_live_second.json
 ~~~
 
-要验证原始应用没有被刻意降级，在包含检查点 `a5f1371` 的完整 Git 仓库运行 `python -m scripts.verify_tau_checkpoint`。该命令在临时目录导出历史代码，不切换当前分支。它会重跑原始后端并校验脱敏后的步骤指纹。
+要验证原始应用没有被刻意降级，在同时包含 `a5f1371` 和 `077d29b` 的完整 Git 仓库运行 `python -m scripts.verify_tau_checkpoint`。命令在临时目录导出前一提交的应用、后一提交对应的五个评测文件，不切换当前分支。工具权限改造改变了共用的 `core/shipping_state.py`，使用工作区文件会把新逻辑带进旧实验。固定版本后仍按原始证据核对源码指纹和全部回放步骤。新版行为用当前分支的 `python -m evaluation.tau_shipping_benchmark --mode compare --k 3 --output logs/tau-current.json` 单独检查。
 
 公开集复核需要另行获取官方仓库。项目正常启动和 pytest 不要求安装官方代理框架。
 

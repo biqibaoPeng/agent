@@ -1,12 +1,12 @@
 # EchoMind 第四讲 · 跟着一次退款追问读懂 Redis、多层记忆与上下文管理
 
-[第一讲 · 启动和编排](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [第三讲 · RAG 和检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md) · [本讲入口](../api/service.py#L222) · [记忆模块](../memory/conversation_memory.py#L79)
+[第一讲 · 启动和编排](LEARNING_01_STARTUP_REQUEST_ORCHESTRATOR.md) · [第二讲 · 意图识别](LEARNING_02_INTENT_RECOGNIZER.md) · [第三讲 · RAG 和检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md) · [本讲入口](../api/service.py#L242) · [记忆模块](../memory/conversation_memory.py#L80)
 
 > 第一轮，用户说“申请退款”。第二轮，用户只问“那多久能到账？”。
 >
 > 如果把第二轮交给你处理，你到哪里找“退款”这两个字？如果用户重开了一个窗口、Redis 刚刚断线，或者同一会话同时发来两条消息，你还能找到它们吗？
 
-第三讲在 [`Pipeline.run`](../api/service.py#L100) 看到 `previous = "申请退款"`。这一讲把断点提前到 [`ChatService._turn`](../api/service.py#L229)，跟一遍第一轮写入、第二轮读取和第二轮写回。学完要能画出一轮请求里每份数据的来源、用途和失效条件。
+第三讲在 [`Pipeline.run`](../api/service.py#L100) 看到 `previous = "申请退款"`。这一讲把断点提前到 [`ChatService._turn`](../api/service.py#L250)，跟一遍第一轮写入、第二轮读取和第二轮写回。学完要能画出一轮请求里每份数据的来源、用途和失效条件。
 
 **第一次读**，先看第 1 节的对照表，按第 2～6 节跟完一轮，再跑实验 A 和 B。**准备后端面试**，重点看第 7～9 节，亲手跑一次压缩、断连和并发实验。**准备 Agent 面试**，在第 5、7、8 节对照真实发送给模型的字段与记忆长度。
 
@@ -73,9 +73,9 @@ POST /chat                                     api/main.py
 
 ### 2.1 三层记忆各用什么键
 
-从 [`Runtime.open`](../api/service.py#L299) 开始。先建 [`KnowledgeBase`](../api/service.py#L323)，随后把 [`runtime.kb.client`](../api/service.py#L339) 传给 `MemoryManager`，最后把这个记忆管理器注入 [`ChatService`](../api/service.py#L364)。同一套运行时复用客户端和锁，处理下一次请求时这些对象还在。
+从 [`Runtime.open`](../api/service.py#L317) 开始。先建 [`KnowledgeBase`](../api/service.py#L341)，随后把 [`runtime.kb.client`](../api/service.py#L357) 传给 `MemoryManager`，最后把这个记忆管理器注入 [`ChatService`](../api/service.py#L382)。同一套运行时复用客户端和锁，处理下一次请求时这些对象还在。
 
-打开 [`MemoryManager.__init__`](../memory/conversation_memory.py#L109) 和 [`collection`](../mcp/knowledge_base.py#L71)。同一 Chroma 客户端可以使用多个集合。知识库、情景记忆和画像有各自的读写入口。
+打开 [`MemoryManager.__init__`](../memory/conversation_memory.py#L110) 和 [`collection`](../mcp/knowledge_base.py#L71)。同一 Chroma 客户端可以使用多个集合。知识库、情景记忆和画像有各自的读写入口。
 
 | 层 | 回答的问题 | 写入位置和时机 | 读取范围 |
 |---|---|---|---|
@@ -83,7 +83,7 @@ POST /chat                                     api/main.py
 | 情景记忆 | 这个人过去是否谈过相似的问题 | 压缩旧消息时，把**本批**摘要写入 Chroma 的 `episodic` 集合 | 按 `user_id` 过滤，再按本轮问题取至多 3 段，允许跨会话 |
 | 用户画像 | 这个人明确表达过哪些偏好 | 满足条件后在后台提取偏好，按用户写入 Chroma 的 `user_profile` 集合 | 开启画像读取后，按用户标识直接取一份 JSON |
 
-**还有两类数据要分清。** `knowledge_base` 存公共业务资料，由 [RAG 检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md#recall) 提供。工单状态从 [`TicketStore.get` 的调用点](../api/service.py#L246) 回查 SQLite。历史中出现过工单号，也不能据此判断当前状态。
+**还有两类数据要分清。** `knowledge_base` 存公共业务资料，由 [RAG 检索](LEARNING_03_RAG_HYBRID_RETRIEVAL_TOOL_MANAGER.md#recall) 提供。工单状态从 [`TicketStore.get` 的调用点](../api/service.py#L264) 回查 SQLite。历史中出现过工单号，也不能据此判断当前状态。
 
 ### 2.2 demo、live 和 Redis 是不同的配置项
 
@@ -93,7 +93,7 @@ POST /chat                                     api/main.py
 | [项目 Compose](../docker-compose.yml#L98) 的默认 demo | 应用容器连接 `redis://redis:6379/0` | 连接 `chromadb:8000`，仍使用 demo 后缀 |
 | live | 取决于是否配置 `REDIS_URL`，键前缀为 `live:` | 使用无 demo 后缀的集合，画像开关默认关闭 |
 
-[`Settings.from_env`](../core/settings.py#L114) 先确定运行模式。demo 的远端存储参数取自进程环境，单独在 `.env` 写入 `REDIS_URL` 不会让 demo 自动连接。另一个容易混淆的变量是 `local=demo`，它决定集合的向量实现和 Redis 键前缀。是否创建 Redis 客户端由 [`if redis_url`](../memory/conversation_memory.py#L110) 单独决定。
+[`Settings.from_env`](../core/settings.py#L114) 先确定运行模式。demo 的远端存储参数取自进程环境，单独在 `.env` 写入 `REDIS_URL` 不会让 demo 自动连接。另一个容易混淆的变量是 `local=demo`，它决定集合的向量实现和 Redis 键前缀。是否创建 Redis 客户端由 [`if redis_url`](../memory/conversation_memory.py#L111) 单独决定。
 
 未配置 Redis 时，本地工作记忆是正常模式，`degraded=False`。此时重启进程会丢失本地消息。默认嵌入式 Chroma 使用[持久化目录](../mcp/knowledge_base.py#L54)，已归档的情景片段可能仍在。实验专门改用临时内存集合。
 
@@ -114,7 +114,7 @@ if name == "anonymous":
 - 配置用户令牌时，后端优先使用解析出的身份。省略 `user_id` 可沿用认证身份，显式填入另一个用户名会返回 403。无鉴权的 demo 允许直接传测试用户名，实验 A 利用了这一点。
 - 没有配置用户令牌且未提供用户名时，用户标识为 `guest:<conv_id>`。换会话也会换访客身份，因此演示跨会话记忆时要使用固定的具名用户。访客标识本身不承担认证职责。
 
-[`_wm_key`](../memory/conversation_memory.py#L141) 把两个维度编码成一个 Redis 键。
+[`_wm_key`](../memory/conversation_memory.py#L142) 把两个维度编码成一个 Redis 键。
 
 ~~~python
 def _wm_key(self, user, conv):
@@ -128,7 +128,7 @@ demo:wm:<64 位十六进制摘要>           List    最近消息
 demo:wm:<64 位十六进制摘要>:summary   String  当前会话滚动摘要
 ~~~
 
-键名中看不到明文用户名，但[消息值](../memory/conversation_memory.py#L145)含原文，[情景元数据](../memory/conversation_memory.py#L368)含用户和会话标识。键名散列不能替代身份验证、数据访问控制和保留期限管理。
+键名中看不到明文用户名，但[消息值](../memory/conversation_memory.py#L146)含原文，[情景元数据](../memory/conversation_memory.py#L369)含用户和会话标识。键名散列不能替代身份验证、数据访问控制和保留期限管理。
 
 <a id="lock"></a>
 
@@ -161,17 +161,14 @@ async with asyncio.timeout(self.settings.chat_timeout):
 
 ### 3.2 优先路径跳过了什么
 
-继续读 [`_turn`](../api/service.py#L226)。
+继续读 [`_turn`](../api/service.py#L242)。本轮在分流前会调用 [`redact`](../core/privacy.py#L63)。它可以遮盖明确标注的验证码等常见值，无法识别所有自由文本隐私。
 
 ~~~python
 priority = self.pipeline.orch.recognizer.priority_intent(req.message)
 ctx = None
 if priority is None:
     ctx = await self.memory.get_context(user, conv, query=req.message)
-    req.history = [
-        {"role": m.role.value, "content": m.content} for m in ctx.recent_messages[-6:]
-    ]
-    req.context = ctx.to_prompt_text()
+    self._attach_history(req, ctx)
 ~~~
 
 [`priority_intent`](../core/intent_recognizer.py#L315) 根据当前消息先分流。`Request` 的 [`history` 默认值是 `None`，`context` 默认值是空字符串](../agents/agent_orchestrator.py#L95)。
@@ -182,7 +179,7 @@ if priority is None:
 | 明确转人工或最高紧急度 | 跳过 `get_context` 和知识检索，直接走升级逻辑 | 先建单或复用活动工单，写入带编号的回答，禁用压缩 |
 | 工单查询 | 跳过历史注入和知识检索，按当前消息中的编号与用户查状态 | 写入问答，禁用压缩。live 查询可能调用工具模型，并有后端回查路径 |
 
-**关键细节**　`ctx=None` 表示回答前没构造完整上下文。未配置 Redis 时，[`_append`](../memory/conversation_memory.py#L242) 直接使用进程内缓存。实验 H 连续 9 次“紧急，转人工”，测得 0 次 `get_context`、0 次 `_snapshot`、18 条消息、1 个工单号、0 份摘要。配置 Redis 时，写回会在 `WATCH` 后检查服务端当前列表。优先路径不让旧历史参与工单授权或状态判断。
+**关键细节**　`ctx=None` 表示回答前没构造完整上下文。未配置 Redis 时，[`_append`](../memory/conversation_memory.py#L243) 直接使用进程内缓存。实验 H 连续 9 次“紧急，转人工”，测得 0 次 `get_context`、0 次 `_snapshot`、18 条消息、1 个工单号、0 份摘要。配置 Redis 时，写回会在 `WATCH` 后检查服务端当前列表。优先路径不让旧历史参与工单授权或状态判断。
 
 <a id="read"></a>
 
@@ -190,7 +187,7 @@ if priority is None:
 
 ### 4.1 把协程交给 gather
 
-进入 [`MemoryManager.get_context`](../memory/conversation_memory.py#L459)。这一步还没开始识别本轮普通问题的主意图，也没拿到补全后的 RAG 检索词。
+进入 [`MemoryManager.get_context`](../memory/conversation_memory.py#L460)。这一步还没开始识别本轮普通问题的主意图，也没拿到补全后的 RAG 检索词。
 
 ~~~python
 async def get_context(self, user_id, conv_id, query=""):
@@ -210,7 +207,7 @@ Redis 用 [`redis.asyncio`](../memory/conversation_memory.py#L14)。Chroma 的 `
 
 ### 4.2 第一项，快照为什么要反转
 
-在 [`_snapshot`](../memory/conversation_memory.py#L192) 里，先取本进程已保存的 `WorkingState`。有 Redis 时走下面的正常路径。
+在 [`_snapshot`](../memory/conversation_memory.py#L193) 里，先取本进程已保存的 `WorkingState`。有 Redis 时走下面的正常路径。
 
 ~~~python
 async with self._redis.pipeline() as pipe:
@@ -224,7 +221,7 @@ messages = self._decode(rows)
 
 `pipeline` 先把命令排好，`await pipe.execute()` 后按命令顺序解包。`LRANGE` 的结束下标包含在结果中，`0..19` 最多取 20 条。`GET` 取另一把键上的会话摘要，缺失时在返回处变为空字符串。
 
-[`_encode`](../memory/conversation_memory.py#L144) 把一条消息编码为 JSON，包含角色 `role`、原文 `content`、ISO 时间戳 `ts` 和附加信息 `metadata`。下面用两轮简短问答追踪 [`_decode`](../memory/conversation_memory.py#L156) 的输入和输出。为便于阅读，图中只写 `content`。
+[`_encode`](../memory/conversation_memory.py#L145) 把一条消息编码为 JSON，包含角色 `role`、原文 `content`、ISO 时间戳 `ts` 和附加信息 `metadata`。下面用两轮简短问答追踪 [`_decode`](../memory/conversation_memory.py#L157) 的输入和输出。为便于阅读，图中只写 `content`。
 
 ~~~text
 第一轮 LPUSH key 问1 答1         → [答1, 问1]
@@ -239,20 +236,20 @@ _decode 中的 reversed(raws)     → [问1, 答1, 问2, 答2]
 
 ### 4.3 第二项，先确认用户，再看时间
 
-在 [`_search_episodic`](../memory/conversation_memory.py#L375) 停住。输入是当事人本轮原话，后面补全的知识检索词不会倒流到这一步。空查询直接返回空列表。
+在 [`_search_episodic`](../memory/conversation_memory.py#L376) 停住。输入是当事人本轮原话，后面补全的知识检索词不会倒流到这一步。空查询直接返回空列表。
 
 1. 向 Chroma 传 `where={"user_id": user}`。返回时逐条复查元数据，缺少归属或用户不符就丢掉。这里允许同一身份跨会话读取。工单仍然要单独查权限。
 2. 旧模式 `semantic` 原样取语义前三。默认 `temporal` 先取至多 24 条，交给 [`select`](../memory/episode_ranking.py) 选至多三条。只有存在时间信息时，才尝试按明确的某天、同一属性的新值等条件筛选。提问涉及过去时保留语义顺序，多事实摘要避免强制合并。问当前值时，只有候选中出现重复属性才按主题词重排。没有重复属性时，不能因为“当前”和“我的”这些常用词就把一段无关资料推到第一条。
 3. 例如两段写着“我的笔记本品牌是甲”和“我的笔记本品牌是乙”，乙的记录较新。问现在用什么，选择器会尝试保留乙。指定甲所在的日期，优先取当天主题相关的片段。没有时间的旧记录不补造日期。没有命中指定日期时，语义回退不证明这些资料就是当天的事实。
 
 展示中的 `[窗口截至 YYYY-MM-DD]` 取压缩窗口的最后一条消息日期。一个窗口可能跨天，这个日期无法替代事件发生时间。24 条候选之外的记录同样找不回来。
-再把记录换成模型真实写出的列表格式。两条分别以“用户”开头，不代表它们是同一个属性。[`_field`](../memory/episode_ranking.py#L62) 先消除列表标识和发言人，再辨认属性名。这样“主题颜色”和“书签图案”就能共存。[`_display_windows`](../memory/conversation_memory.py#L403) 用时间戳为同一天的多个入选窗口添加相对序号，保留原来的展示顺序。时间相同或缺失时不推断先后。
+再把记录换成模型真实写出的列表格式。两条分别以“用户”开头，不代表它们是同一个属性。[`_field`](../memory/episode_ranking.py#L62) 先消除列表标识和发言人，再辨认属性名。这样“主题颜色”和“书签图案”就能共存。[`_display_windows`](../memory/conversation_memory.py#L404) 用时间戳为同一天的多个入选窗口添加相对序号，保留原来的展示顺序。时间相同或缺失时不推断先后。
 
 ### 4.4 第三项，画像按 ID 精确读
 
-[`_get_profile`](../memory/conversation_memory.py#L416) 用 [`_profile_id(user)`](../memory/conversation_memory.py#L424) 算出用户对应的文档 ID，在画像集合用 `get(ids=[...])` 取 JSON。按用户直接取值，不需要给当前问题做相似度排序。未开启或无文档时，正文中看不到画像段。
+[`_get_profile`](../memory/conversation_memory.py#L417) 用 [`_profile_id(user)`](../memory/conversation_memory.py#L425) 算出用户对应的文档 ID，在画像集合用 `get(ids=[...])` 取 JSON。按用户直接取值，不需要给当前问题做相似度排序。未开启或无文档时，正文中看不到画像段。
 
-把以上结果装进 [`MemoryContext`](../memory/conversation_memory.py#L38)，第二轮读取结束时可以列出这张表。
+把以上结果装进 [`MemoryContext`](../memory/conversation_memory.py#L39)，第二轮读取结束时可以列出这张表。
 
 | 字段 | 此时的值 | 后面谁会使用 |
 |---|---|---|
@@ -266,28 +263,31 @@ _decode 中的 reversed(raws)     → [问1, 答1, 问2, 答2]
 
 ## 5. 同一份记忆为什么分成 history 和 context
 
-回到 [`api/service.py`](../api/service.py#L230)。同一份 `ctx` 经过两个转换，后面又会多出一份知识资料。排查“明明有历史，为什么还是答错”时，先确认在哪一步看到了哪份数据。
+回到 [`api/service.py`](../api/service.py#L251)。同一份 `ctx` 经过两个转换，后面又会多出一份知识资料。排查“明明有历史，为什么还是答错”时，先确认在哪一步看到了哪份数据。
 
 | 变量 | 如何构造 | 消费者 |
 |---|---|---|
-| `req.message` | 本轮用户原话 | 识别、检索补全、生成、写回 |
-| `req.history` | 最近 6 **条**消息，只留 `role` 与 `content` | 意图识别、追问补全 |
-| `req.context` | 会话摘要、相关历史、画像和最近对话拼成的文本 | live 回答阶段的 `memory` 字段 |
+| `req.message` | 遮盖常见敏感值之后的本轮问题 | 识别、检索补全、生成、写回 |
+| `req.history` | 从最近 6 **条**消息中筛选。Live 只给必要的上一问主题，demo 保留候选消息 | 意图识别、追问补全 |
+| `req.context` | Live 普通请求最多含表达偏好和上一问主题。demo 使用完整格式化视图 | 普通回答阶段的 `memory` 字段 |
+| `req.recall_records` | 本人明确回忆时筛选的历史材料，排除助手发言等不符合条件的内容 | 专门的只读回答路径 |
 | `req.knowledge` | 此后知识检索返回的候选片段 | demo 的回答组织和 Live 提示里的 `documents`，核验后才决定前端展示的来源 |
 
 ### 5.1 短历史服务于识别与检索
 
+在 [`_attach_history`](../api/service.py#L222) 放断点。先问“请问怎么退款”，再问“那多久能到账？”。[`scoped_history`](../core/privacy.py#L82) 发现第二问缺少主题，且上一问只含允许的短语，因此保留那句话。若上一问附带姓名、编号或个人备注，分支会提取限定的业务词。另起话题问“会员积分有效期多久”，Live 一般会传空历史。即便历史被过滤，[`has_prior_context`](../agents/agent_orchestrator.py#L640) 仍阻止走仅限首问的检索捷径。
+
 [`Pipeline.run`](../api/service.py#L62) 把 `req.message` 和 `req.history` 送给识别器。继续跟到这三处。
 
-1. [意图识别的主题继承](../core/intent_recognizer.py#L361) 只在当前规则结果是 `OTHER` 或 `QUERY` 等条件满足时，考虑上一问的账单、技术、账号主题。[分类模型提示](../core/intent_recognizer.py#L492)和[分类缓存键](../core/intent_recognizer.py#L935)使用最后 **3 条消息**。
+1. [意图识别的主题继承](../core/intent_recognizer.py#L361) 只在当前规则结果是 `OTHER` 或 `QUERY` 等条件满足时，考虑上一问的账单、技术、账号主题。[分类模型提示](../core/intent_recognizer.py#L492)和[分类缓存键](../core/intent_recognizer.py#L935)最多使用传入的最后 **3 条消息**。Live 普通对话实际传递 0 条或 1 条。
 2. [`follow_up_context`](../core/intent_recognizer.py#L235) 对不超过 18 个字符、以指定追问词开头且不含订单、物流等排除词的消息，从最后 3 条里倒找最近的 `user`。本例返回“申请退款”。“那配送要多久？”带有“配送”，会跳过这段退款主题的补全。
-3. [检索前的补全](../api/service.py#L99) 优先补充物流主题。普通追问再次调用这个函数，把上一条用户消息的前 180 个字符与本轮原话拼起来。只改变局部变量 `query`。如果换了会话，哪怕 Chroma 找到了旧摘要，`req.history` 仍可能为空，检索词不会自动从摘要中补全。
+3. [检索前的补全](../api/service.py#L99) 优先补充物流主题。普通追问再次调用这个函数，把上一条获准使用的用户主题的前 180 个字符与本轮问题拼起来。只改变局部变量 `query`。如果换了会话，哪怕 Chroma 找到了旧摘要，`req.history` 仍可能为空，检索词不会自动从摘要中补全。
 
 这里有两个容易混淆的 6。`recent_messages[-6:]` 是每次构造短历史的上限。后面看到的 `KEEP = 6` 是压缩时保留下来的原始消息数。两者在不同文件中独立定义。
 
-### 5.2 长上下文服务于生成
+### 5.2 区分完整记忆视图和模型输入
 
-打开 [`MemoryContext.to_prompt_text`](../memory/conversation_memory.py#L53)。按下面的顺序拼接，有值才加入相应部分。这里用一段教学示意展示四种数据同时存在的情况。
+打开 [`MemoryContext.to_prompt_text`](../memory/conversation_memory.py#L54)。这是 demo、实验和本机诊断使用的完整视图。当前 Live 普通回答没有直接传这份文本。按下面的顺序拼接，有值才加入相应部分。这里用一段教学示意展示四种数据同时存在的情况。
 
 ~~~text
 [会话摘要]
@@ -316,9 +316,9 @@ return "\n\n".join(parts)[-10000:]
 
 ### 5.3 到底送给模型了什么
 
-先读 [`BaseAgent._call_llm` 的 demo 分支](../agents/agent_orchestrator.py#L188)。没有模型客户端时，它按意图、知识片段、工具等生成回复，不会让模型阅读 `req.context`。因此 demo 可以通过短历史和检索回答退款追问，却未必能复述你上轮随口说的订单号。测试记忆是否保存，直接检查 `MemoryContext` 更可靠。
+先读 [`BaseAgent._call_llm` 的 demo 分支](../agents/agent_orchestrator.py#L189)。没有模型客户端时，它按意图、知识片段、工具等生成回复，不会让模型阅读 `req.context`。因此 demo 可以通过短历史和检索回答退款追问，却未必能复述你上轮随口说的订单号。测试记忆是否保存，直接检查 `MemoryContext` 更可靠。
 
-再看 [live 分支](../agents/agent_orchestrator.py#L216)。
+再看 [Live 分支](../agents/agent_orchestrator.py#L217)。这里的 `req.context` 已在服务层按用途过滤。`memory` 可能为空，即使 Redis 和情景库都有数据。
 
 ~~~python
 background = json.dumps(
@@ -332,17 +332,17 @@ messages = [
 ]
 ~~~
 
-初次生成把背景资料和当前问题放进同一条 `user` 消息。`req.history` 没有逐条变成 SDK 的多轮 `messages`。[系统提示与 Skills](../agents/agent_orchestrator.py#L320) 单独构造，要求把历史、资料与工具输出作为数据处理。要证明历史确实进入了生成请求，可以像[实验 D](#lab-d) 那样检查模拟传输收到的请求体。
+初次生成把背景资料和当前问题放进同一条 `user` 消息。`req.history` 没有逐条变成 SDK 的多轮 `messages`。[系统提示与 Skills](../agents/agent_orchestrator.py#L321) 单独构造，要求把历史、资料与工具输出作为数据处理。要证明历史确实进入了生成请求，可以像[实验 D](#lab-d) 那样检查模拟传输收到的请求体。
 
-最后看 [`ChatService` 构造响应](../api/service.py#L287) 的位置。`knowledge_used` 取 `bool(req.visible_sources)`。开启证据核验时，`sources` 只来自核验通过的知识片段。历史本身不会变成政策引用。就算 `relevant_history` 有内容，这两个字段也可能是 `False` 和 `[]`。
+最后看 [`ChatService` 构造响应](../api/service.py#L305) 的位置。`knowledge_used` 取 `bool(req.visible_sources)`。开启证据核验时，`sources` 只来自核验通过的知识片段。历史本身不会变成政策引用。就算 `relevant_history` 有内容，这两个字段也可能是 `False` 和 `[]`。
 
 ### 5.4 什么时候可以根据个人资料单独回答
 
-以“还记得我常用的笔记主题颜色吗”为例。[`_turn`](../api/service.py#L240) 只对已认证的 Live 用户、已开启证据核验及时间检索的路径，尝试 [`eligible`](../core/personal_recall.py#L51) 和 [`records`](../core/personal_recall.py#L81)。前者检查是否是本人低风险回忆，排除操作、隐私和业务规则。后者只用筛过的归档与最近用户消息，不带画像和最近助手发言。
+以“还记得我常用的笔记主题颜色吗”为例。[`_turn`](../api/service.py#L258) 只对已认证的 Live 用户、已开启证据核验及时间检索的路径，尝试 [`eligible`](../core/personal_recall.py#L53) 和 [`records`](../core/personal_recall.py#L87)。前者检查是否是本人低风险回忆，排除操作、隐私和业务规则。后者只用筛过的归档与最近用户消息，不带画像和最近助手发言。
 
-识别意图后，[Pipeline](../api/service.py#L89) 还会排除模型故障、记忆读取降级、订单号、物流和高风险意图。满足条件时，[编排器](../agents/agent_orchestrator.py#L494) 让通用 Agent 在没有工具的情况下返回记录序号与短语。[服务端](../core/personal_recall.py#L120) 确认短语出现在指定正文再给出答案。无依据返回“不清楚”，非法编号或编造值标记降级。逐字出现只证明有出处，无法证明摘要本身准确。
+识别意图后，[Pipeline](../api/service.py#L89) 还会排除模型故障、记忆读取降级、订单号、物流和高风险意图。满足条件时，[编排器](../agents/agent_orchestrator.py#L495) 让通用 Agent 在没有工具的情况下返回记录序号与短语。[服务端](../core/personal_recall.py#L126) 确认短语出现在指定正文再给出答案。无依据返回“不清楚”，非法编号或编造值标记降级。逐字出现只证明有出处，无法证明摘要本身准确。
 
-真实摘要曾附加一句未提供密码的说明，导致整份归档被拦截。现在 [`summary_text`](../core/personal_recall.py#L68) 仅在能识别为独立分项的列表中，尝试保留通过过滤、带明确主体的个人陈述。自由段落、无法解析的续行或缺少主体的值继续保守处理。这个例子说明只测候选排序会漏掉摘要到回答之间的失败。
+真实摘要曾附加一句未提供密码的说明，导致整份归档被拦截。现在 [`summary_text`](../core/personal_recall.py#L74) 仅在能识别为独立分项的列表中，尝试保留通过过滤、带明确主体的个人陈述。自由段落、无法解析的续行或缺少主体的值继续保守处理。这个例子说明只测候选排序会漏掉摘要到回答之间的失败。
 
 把问题换成“我上次说的退款资格是什么”，就要走原业务流程。别人说过的退款规则不能代替手册。对照实验与局限见[记忆评测](MEMORY_EVALUATION.md)。
 
@@ -352,7 +352,7 @@ messages = [
 
 ### 6.1 为什么等 Agent 回答之后再存
 
-[`_turn`](../api/service.py#L252) 先拿到 `Pipeline` 的结果。需要转人工时先创建或复用工单，把工单号加到 `result.response`，再执行下面的调用。
+[`_turn`](../api/service.py#L270) 先拿到 `Pipeline` 的结果。需要转人工时先创建或复用工单，把工单号加到 `result.response`，再执行下面的调用。
 
 ~~~python
 memory_degraded = await self.memory.add_turn(
@@ -360,17 +360,17 @@ memory_degraded = await self.memory.add_turn(
 )
 ~~~
 
-用户看到的最终回复与保存的助手消息才能包含同一个工单号。`await` 还让这次写入的降级状态有机会进入响应。这里调用 [`add_turn`](../memory/conversation_memory.py#L225)，它按 `USER → ASSISTANT` 构造两个 `Message`，交给 `_append`。旁边的 [`add_message`](../memory/conversation_memory.py#L212) 用于追加单条消息。
+用户看到的最终回复与保存的助手消息才能包含同一个工单号。`await` 还让这次写入的降级状态有机会进入响应。这里调用 [`add_turn`](../memory/conversation_memory.py#L226)，它按 `USER → ASSISTANT` 构造两个 `Message`，交给 `_append`。旁边的 [`add_message`](../memory/conversation_memory.py#L213) 用于追加单条消息。
 
 ### 6.2 写回时为什么再读一次
 
-[`add_turn`](../memory/conversation_memory.py#L225) 把用户消息和最终回答组成 `incoming`。在 [`_append`](../memory/conversation_memory.py#L242) 看三条路径。
+[`add_turn`](../memory/conversation_memory.py#L226) 把用户消息和最终回答组成 `incoming`。在 [`_append`](../memory/conversation_memory.py#L243) 看三条路径。
 
 | 状态 | 写回动作 |
 |---|---|
 | 没配 Redis | 按已读上下文或本地窗口追加，需要时压缩，更新进程内缓存 |
 | 读 Redis 已降级 | 暂存本轮和 `pending`，保留待确认记录等下一次正常读取 |
-| Redis 正常 | 进入 [`_commit_redis`](../memory/conversation_memory.py#L278)，核对当前远端状态 |
+| Redis 正常 | 进入 [`_commit_redis`](../memory/conversation_memory.py#L279)，核对当前远端状态 |
 
 读完到回答可能隔了十几秒。另一个 worker 可以在这段时间写入自己的问答。如果根据旧 `ctx` 决定重建列表，后来的事务会把它抹掉。答案已经生成，写回只重试存储操作，不重新执行 Agent 或建单。
 
@@ -392,7 +392,7 @@ additions = self._unacknowledged(stored, pending + incoming)
 
 ### 6.4 本地为什么还要存一份
 
-[`WorkingState`](../memory/conversation_memory.py#L71) 有 `expires`、`messages`、`summary` 和 `pending` 四个字段。即使正常写入 Redis，[`_remember`](../memory/conversation_memory.py#L181) 也会保存一个本进程可用的副本。正常联网读取仍会访问 Redis。
+[`WorkingState`](../memory/conversation_memory.py#L72) 有 `expires`、`messages`、`summary` 和 `pending` 四个字段。即使正常写入 Redis，[`_remember`](../memory/conversation_memory.py#L182) 也会保存一个本进程可用的副本。正常联网读取仍会访问 Redis。
 
 | 限制 | 实际代码行为 |
 |---|---|
@@ -408,7 +408,7 @@ additions = self._unacknowledged(stored, pending + incoming)
 
 ### 7.1 手算窗口变化
 
-[记忆参数](../memory/conversation_memory.py#L79)里，`WORKING_MAX=20` 控制窗口上限，`COMPRESS_AT=16` 控制压缩时机，`KEEP=6` 控制压缩后保留的原始消息数。下面从空会话开始，每轮恰好一问一答，均允许压缩，存储正常。
+[记忆参数](../memory/conversation_memory.py#L80)里，`WORKING_MAX=20` 控制窗口上限，`COMPRESS_AT=16` 控制压缩时机，`KEEP=6` 控制压缩后保留的原始消息数。下面从空会话开始，每轮恰好一问一答，均允许压缩，存储正常。
 
 | 刚完成第几轮 | 写入前消息数 | 加上本轮 | 旧消息怎样处理 | 写完后留下的原始问答 |
 |---|---:|---:|---|---|
@@ -423,11 +423,11 @@ additions = self._unacknowledged(stored, pending + incoming)
 
 ### 7.2 一批旧消息得到两份不同用途的摘要
 
-从 [`_summarize`](../memory/conversation_memory.py#L327) 到 [`_archive`](../memory/conversation_memory.py#L354) 跟一次第 13 轮。
+从 [`_summarize`](../memory/conversation_memory.py#L328) 到 [`_archive`](../memory/conversation_memory.py#L355) 跟一次第 13 轮。
 
-1. **整理本批内容**。第 6～10 轮的每条原文最多取前 500 个字符，带上角色，用换行拼接。先把结果开头 800 个字符作为兜底。demo 没有模型客户端，直接使用这段截取结果，较晚出现的细节可能丢失。
-2. **可选模型总结**。有客户端时只把本批旧消息交给模型，`max_tokens=256`、`temperature=0`，提取并去掉两端空白后最多取 800 个字符。模型异常或输出为空则保留兜底。提示中要求排除敏感信息，截断路径没有自动脱敏保证。
-3. **滚动摘要**。[`_extend_summary`](../memory/conversation_memory.py#L275) 把旧摘要与本批文本用换行拼接，只取最后 1,600 个字符。配置 Redis 时与列表一起提交。
+1. **整理本批内容**。第 6～10 轮的每条消息先遮盖常见敏感值，再取前 500 个字符，带上角色，用换行拼接。先把结果开头 800 个字符作为兜底。demo 没有模型客户端，直接使用这段截取结果，较晚出现的细节可能丢失。
+2. **可选模型总结**。有客户端时只把本批旧消息交给模型，`max_tokens=256`、`temperature=0`，提取并去掉两端空白后最多取 800 个字符。模型异常或输出为空则保留兜底。模型输出也会再遮盖一次。截断和提示词都无法保证去除所有自由文本中的个人信息。
+3. **滚动摘要**。[`_extend_summary`](../memory/conversation_memory.py#L276) 把旧摘要与本批文本用换行拼接，只取最后 1,600 个字符。配置 Redis 时与列表一起提交。
 4. **归档本批内容**。提交成功后，将用户、会话、本批末条消息时间戳的摘要值用作文档 ID，向 `episodic` 写入 `user_id`、`conv_id`、`window_us`、`window_day` 和批摘要。相同标识的重放会覆盖同一文档。归档失败只记警告，不能保证自动补齐。
 
 ~~~text
@@ -453,7 +453,7 @@ additions = self._unacknowledged(stored, pending + incoming)
 
 三组在这个触发点都把原始消息由 16 条降到 6 条，减少 62.5%。**能证明的是原始消息窗口缩小，最终记忆文本长度由消息长度、摘要、召回和截断共同决定。** 这些样本无法证明模型费用、延迟或回答质量变化。
 
-若面试官继续追问优化方向，可以先提出可验证的改动。先对已出现在当前摘要中的归档片段去重，再为各段分配预算，优先保留完整的最近问答。用同一批会话对照实际输入 token 数、关键事实保留率和追问正确率。还要检查跨会话召回有没有被误删。这些是后续实验设计，当前实现仍按拼接顺序从尾部截取。
+若面试官继续追问优化方向，可以先提出可验证的改动。先对已出现在当前摘要中的归档片段去重，再为各段分配预算，优先保留完整的最近问答。用同一批会话对照实际输入 token 数、关键事实保留率和追问正确率。还要检查跨会话召回有没有被误删。这里的字符数只衡量完整视图。Live 已在普通回答阶段按请求用途选取历史，摘要和画像更新会有独立的模型调用，实测成本需要分阶段统计。
 
 <a id="profile"></a>
 
@@ -461,7 +461,7 @@ additions = self._unacknowledged(stored, pending + incoming)
 
 ### 8.1 什么时候会创建任务
 
-回到 [`ChatService._turn`](../api/service.py#L264)。这段代码位于 `await memory.add_turn(...)` 之后。
+回到 [`ChatService._turn`](../api/service.py#L282)。这段代码位于 `await memory.add_turn(...)` 之后。
 
 ~~~python
 if (
@@ -481,14 +481,14 @@ if (
 
 ### 8.2 提取和覆盖的细节
 
-顺着 [`ChatService._profile`](../api/service.py#L185) 进入 [`MemoryManager.update_profile`](../memory/conversation_memory.py#L428)。
+顺着 [`ChatService._profile`](../api/service.py#L185) 进入 [`MemoryManager.update_profile`](../memory/conversation_memory.py#L429)。
 
 | 步骤 | 代码如何处理 | 面试追问 |
 |---|---|---|
 | 读 | 任务开始后再读这个会话的工作记忆 | 它可能读到比刚才更多的消息，也可能已经遇到压缩 |
-| 选 | 先取最后 10 条消息，再只保留 `USER`，拼接后取前 4,000 个字符 | 若严格一问一答，通常最多 5 条用户发言 |
+| 选 | 先取最后 10 条消息，只保留 `USER`，遮盖常见敏感值，拼接后取前 4,000 个字符 | 若严格一问一答，通常最多 5 条用户发言 |
 | 抽取 | 要求模型返回带 `preferences` 的 JSON | 没有客户端或没有用户内容时直接返回 |
-| 校验 | 要求列表，只留字符串，每项最多 100 字符，最多 5 项 | 错误格式会进入调用方的异常处理 |
+| 校验 | 要求列表，只留字符串，遮盖常见敏感值，每项最多 100 字符，最多 5 项 | 错误格式会进入调用方的异常处理 |
 | 存 | 非空时，用用户 ID 对应的同一文档 `upsert` | 整份替换，没有和旧偏好逐项合并。空列表也不会清空旧偏好 |
 
 `_profile` 在 `finally` 中移除任务记录。应用关闭时 [`ChatService.close`](../api/service.py#L179) 取消并等待还没结束的任务。这里的任务是进程内的，不能保证重启后补跑。下一次请求若很快到达，有机会读到旧画像。
@@ -500,7 +500,7 @@ if (
 | 请求 | 发送给回答模型的 `memory` |
 |---|---|
 | alice 在会话 a 第一次问“请用中文，如何申请退款” | 空字符串，首次更新尚未发生 |
-| alice 改在会话 b 问“怎么退款” | 有 `[用户画像]` 和“中文”偏好，没有会话 a 的 `[最近对话]` |
+| alice 改在会话 b 问“怎么退款” | 只有 `[表达偏好] 中文`，没有会话 a 的 `[最近对话]` |
 | alice 继续在 b 问“那多久能到账？” | 出现“怎么退款”，同时 `documents` 中有《退款政策》 |
 
 模拟提供方对提取任务固定返回“中文”，因此这组实验验证开关、调度、存储、隔离和传参。真实模型能否准确提取偏好，还需要另做质量评估。
@@ -511,7 +511,7 @@ if (
 
 ### 9.1 先分清配置、本轮降级和存储故障
 
-将 [`_snapshot`](../memory/conversation_memory.py#L192)、[`_append`](../memory/conversation_memory.py#L242) 与 [`ChatResponse.degraded` 的赋值](../api/service.py#L291) 连起来看。下表假设意图、检索和回答都正常。
+将 [`_snapshot`](../memory/conversation_memory.py#L193)、[`_append`](../memory/conversation_memory.py#L243) 与 [`ChatResponse.degraded` 的赋值](../api/service.py#L309) 连起来看。下表假设意图、检索和回答都正常。
 
 | 本轮情况 | 从哪里读 | 写回行为 | 本轮 `degraded` |
 |---|---|---|---|
@@ -523,7 +523,7 @@ if (
 
 `MemoryManager.degraded` 是管理器上会变化的共享属性。更适合解释单次响应的是 `ctx.degraded` 和 `add_turn` 的返回值 `memory_degraded`。最终响应为 `result.degraded or memory_degraded`。故障可能来自识别、知识检索或 Agent，单看这一个布尔值不能定位依赖。
 
-[`/health` 与 `/ready`](../api/main.py#L133) 也回答不同问题。`/health` 检查服务是否存活。`/ready` 给 [`memory.ping`](../memory/conversation_memory.py#L136) 3 秒，配置了 Redis 时执行 `PING`，还检查 Chroma 心跳。就绪检查失败返回 503，此时直接访问应用的 `/chat` 仍可能得到 200 和降级标记。
+[`/health` 与 `/ready`](../api/main.py#L133) 也回答不同问题。`/health` 检查服务是否存活。`/ready` 给 [`memory.ping`](../memory/conversation_memory.py#L137) 3 秒，配置了 Redis 时执行 `PING`，还检查 Chroma 心跳。就绪检查失败返回 503，此时直接访问应用的 `/chat` 仍可能得到 200 和降级标记。
 
 ### 9.2 为什么恢复时不能直接用本地覆盖 Redis
 
@@ -539,7 +539,7 @@ if (
 | 继续问“那多久能到账？” | 6 | 旧问答、断连问答、追问问答 | 0 | `billing`，本轮恢复正常 |
 | 再次清空本地副本，从 Redis 回读 | 6 | 顺序仍与上行一致 | 0 | 证明恢复结果已经写回 |
 
-在 [`_snapshot`](../memory/conversation_memory.py#L192) 和 [`_commit_redis`](../memory/conversation_memory.py#L278) 都会调用同一个 [`_unacknowledged`](../memory/conversation_memory.py#L235)。
+在 [`_snapshot`](../memory/conversation_memory.py#L193) 和 [`_commit_redis`](../memory/conversation_memory.py#L279) 都会调用同一个 [`_unacknowledged`](../memory/conversation_memory.py#L236)。
 
 ~~~python
 known = {cls._encode(m) for m in messages}
@@ -823,8 +823,8 @@ async def main():
                 print("首次", repr(a["memory"]))
                 print("换会话", b["memory"])
                 print("再追问", "怎么退款" in c["memory"], c["documents"][0]["title"])
-                assert a["memory"] == "" and "[用户画像]" in b["memory"]
-                assert json.loads(b["memory"].split("\n", 1)[1]) == {"preferences": ["中文"]}
+                assert a["memory"] == "" and b["memory"] == "[表达偏好] 中文"
+                assert "[用户画像]" not in b["memory"]
                 assert c["documents"][0]["title"] == "退款政策"
                 assert "[最近对话]" not in b["memory"] and "怎么退款" in c["memory"]
                 assert (await rt.memory._get_profile("alice"))["preferences"] == ["中文"]
@@ -836,7 +836,7 @@ asyncio.run(main())
 
 </details>
 
-**核对结果**　首次为空，换会话后只有画像，再追问时出现同一会话的旧问题与《退款政策》。把等待任务的语句当成实验的同步条件，业务代码允许画像稍后生效。
+**核对结果**　首次为空，换会话后只有允许使用的表达偏好，再追问时出现同一会话的旧问题与《退款政策》。把等待任务的语句当成实验的同步条件，业务代码允许画像稍后生效。
 
 <a id="lab-e"></a>
 
@@ -1142,14 +1142,14 @@ asyncio.run(main())
 |---|---|---|
 | [`chat`](../api/main.py#L164) | `name`、`conv`、`request.state.request_id` | 哪两个值决定记忆属于谁 |
 | [`answer`](../api/service.py#L204) | `hash((req.user_id, req.conv_id)) % len(self._locks)` | 同会话为何等待同一把锁 |
-| [`_turn`](../api/service.py#L228) | `priority` | 是否进入普通读取分支 |
-| [`_snapshot`](../memory/conversation_memory.py#L201) | `rows`、`stored`、`cached.pending` | 哪些是远端已确认内容，哪些要合并 |
-| [`get_context`](../memory/conversation_memory.py#L467) | `recent`、`summary`、`history`、`profiles` | 并发结果分别来自哪里 |
-| [`_turn`](../api/service.py#L252) | `req.message`、`req.history`、`req.context` | 当前问题是否已经混进历史 |
+| [`_turn`](../api/service.py#L249) | `priority` | 是否进入普通读取分支 |
+| [`_snapshot`](../memory/conversation_memory.py#L202) | `rows`、`stored`、`cached.pending` | 哪些是远端已确认内容，哪些要合并 |
+| [`get_context`](../memory/conversation_memory.py#L468) | `recent`、`summary`、`history`、`profiles` | 并发结果分别来自哪里 |
+| [`_turn`](../api/service.py#L270) | `req.message`、`req.history`、`req.context` | 当前问题是否已经混进历史 |
 | [`Pipeline.run`](../api/service.py#L121) | `previous`、`query` | 实际检索词和原话有何差别 |
-| [`_commit_redis`](../memory/conversation_memory.py#L295) | `messages`、`prepared`、`additions` | 直接追加、复用摘要还是重新准备 |
-| [`_extend_summary`](../memory/conversation_memory.py#L275) | `previous`、`text` | 如何更新滚动摘要 |
-| [`_append`](../memory/conversation_memory.py#L266) | `cached.pending`、`incoming` | 本地副本保留哪些待确认消息 |
+| [`_commit_redis`](../memory/conversation_memory.py#L296) | `messages`、`prepared`、`additions` | 直接追加、复用摘要还是重新准备 |
+| [`_extend_summary`](../memory/conversation_memory.py#L276) | `previous`、`text` | 如何更新滚动摘要 |
+| [`_append`](../memory/conversation_memory.py#L267) | `cached.pending`、`incoming` | 本地副本保留哪些待确认消息 |
 | [`answer`](../api/service.py#L208) | `response["degraded"]` | 本轮状态如何进入监控 |
 
 给 `_turn` 设置条件 `req.message == "那多久能到账？"`，快速跳到第二轮。调试 Redis 压缩时在 `_commit_redis` 第 295 行用条件 `len(messages) >= self.COMPRESS_AT`。
@@ -1188,7 +1188,7 @@ $tests = @(
 | 评测隔离 | [demo 评测只读](../tests/test_api_models.py#L243) |
 | 写回冲突与引用校验 | [交错、冲突和回执](../tests/test_memory_writes.py) · [时间选择、归属、拒答和工具限制](../tests/test_memory_ranking.py) |
 
-**测试边界**　[`/eval/run` 的多轮评测](../evaluation/evaluator.py#L371) 在用例内部维护 `history` 并调用 [`Pipeline`](../api/service.py#L391)。它没有经过 `ChatService.answer` 的锁、Redis 读写和后台画像任务。评测用例通过不能代替上面这些存储测试。
+**测试边界**　[`/eval/run` 的多轮评测](../evaluation/evaluator.py#L371) 在用例内部维护 `history` 并调用 [`Pipeline`](../api/service.py#L409)。它没有经过 `ChatService.answer` 的锁、Redis 读写和后台画像任务。评测用例通过不能代替上面这些存储测试。
 
 要核对真实服务的演练方法，读 [`scripts/check_stack.py`](../scripts/check_stack.py#L94) 和[仓库已有的 Compose 演练记录](REVIEW.md#L60)。该脚本会写入测试数据、重启应用，并分别停止和恢复 Redis、Chroma，只适用于独立测试栈。本讲的九个实验采用进程内依赖，没有重新执行该脚本，也没有访问真实模型供应商。
 
@@ -1224,7 +1224,7 @@ $tests = @(
 <details>
 <summary>4. 用户开了新会话，Chroma 找到旧退款摘要，为什么检索词还是只有“那多久能到账”？</summary>
 
-补全函数读取 `req.history` 中的近期用户消息。情景片段进入 `req.context`，两个字段用途不同。新会话可能有情景片段，却没有可用于补全的近期消息。
+补全函数读取 `req.history` 中可用的上一问。新会话可能有情景片段，却没有可用于补全的近期消息。Live 普通问题会过滤情景片段，本人回忆走另一条只读路径。
 
 </details>
 

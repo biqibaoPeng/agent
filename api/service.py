@@ -8,7 +8,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from anthropic import AsyncAnthropic
 
 from agents.agent_orchestrator import AgentOrchestrator, Request
-from core import personal_recall
+from core import personal_recall, privacy
 from core.handoff import ticket_receipt
 from core.intent_recognizer import IntentCategory, UrgencyLevel, declined_handoff, follow_up_context
 from core.lexicon import required_operations, supports_operation
@@ -219,7 +219,28 @@ class ChatService:
                 (time.perf_counter() - start) * 1000,
             )
 
+    def _attach_history(self, req, ctx):
+        recent = [{"role": m.role.value, "content": m.content} for m in ctx.recent_messages[-6:]]
+        if self.settings.mode != "live":
+            req.history = recent
+            req.context = ctx.to_prompt_text()
+            return
+        # Withholding old content must not turn a later turn into an initial
+        # retrieval probe. Personal recall has its own, separately quoted input.
+        req.has_prior_context = bool(
+            recent or ctx.relevant_history or ctx.summary or ctx.user_profile
+        )
+        req.history = privacy.scoped_history(req.message, recent)
+        preferences = privacy.display_preferences(ctx.user_profile)
+        visible = []
+        if preferences:
+            visible.append("[表达偏好] " + "、".join(preferences))
+        if req.history:
+            visible.append("[最近对话]\nuser: " + req.history[0]["content"])
+        req.context = "\n".join(visible)
+
     async def _turn(self, req):
+        req.message = privacy.redact(req.message)
         user, conv = req.user_id, req.conv_id
         # Direct handoff must remain available during a Chroma or model outage.
         # A status lookup receives only the supplied id, not previous conversation data.
@@ -227,10 +248,7 @@ class ChatService:
         ctx = None
         if priority is None:
             ctx = await self.memory.get_context(user, conv, query=req.message)
-            req.history = [
-                {"role": m.role.value, "content": m.content} for m in ctx.recent_messages[-6:]
-            ]
-            req.context = ctx.to_prompt_text()
+            self._attach_history(req, ctx)
             req.memory_degraded = ctx.degraded
             if (
                 self.settings.mode == "live"

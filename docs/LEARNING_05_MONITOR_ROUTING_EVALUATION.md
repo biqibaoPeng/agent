@@ -48,7 +48,7 @@ POST /eval/run
 
 ### 1.1 Runtime 启动 Monitor
 
-[`Runtime.open`](../api/service.py#L350) 组装 Agent、工具和监控器。
+[`Runtime.open`](../api/service.py#L368) 组装 Agent、工具和监控器。
 
 ~~~python
 runtime.monitor = PerformanceMonitor(
@@ -195,7 +195,7 @@ async def _loop(self) -> None:
 
 ### 2.2 Agent 统计从哪里来
 
-[`BaseAgent.handle`](../agents/agent_orchestrator.py#L154) 在每次 Agent 调用中更新 `AgentStats`。
+[`BaseAgent.handle`](../agents/agent_orchestrator.py#L155) 在每次 Agent 调用中更新 `AgentStats`。
 
 ~~~python
 try:
@@ -374,7 +374,7 @@ def _routing_penalty(success_rate: float, avg_ms: float) -> float:
 
 ### 3.3 回到 Orchestrator 的 `_best_agent`
 
-[`_best_agent`](../agents/agent_orchestrator.py#L676) 只做同类型池内的最大值选择。
+[`_best_agent`](../agents/agent_orchestrator.py#L678) 只做同类型池内的最大值选择。
 
 ~~~python
 def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
@@ -384,7 +384,7 @@ def _best_agent(self, agent_type: AgentType) -> Optional[BaseAgent]:
     return max(agents, key=lambda a: a.stats.routing_score())
 ~~~
 
-[`_route`](../agents/agent_orchestrator.py#L604) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L686) 还可以降级到 `GeneralAgent`。
+[`_route`](../agents/agent_orchestrator.py#L605) 先通过意图选择 `AgentType`。`_best_agent` 才在该类型的多个实例里按表现选择。专属 Agent 执行失败后，[`_execute`](../agents/agent_orchestrator.py#L688) 还可以降级到 `GeneralAgent`。
 
 ### 3.4 写回惩罚的时机
 
@@ -397,7 +397,7 @@ if updater:
 self._generate_routing_suggestions(agent_stats)
 ~~~
 
-[`update_routing_penalties`](../agents/agent_orchestrator.py#L727) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
+[`update_routing_penalties`](../agents/agent_orchestrator.py#L729) 将每个 Agent 的惩罚限制在 0 到 0.9，再写回 `AgentStats.monitor_penalty`。
 
 因此一次失败请求不会立刻改变下一条请求的选择。流程是：
 
@@ -542,7 +542,7 @@ API 给评测设置了 180 秒超时，并返回 `judge` 字段。demo 返回 `k
 
 ### 5.2 Runtime 为什么创建独立 evaluator
 
-[`Runtime.evaluator`](../api/service.py#L378) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
+[`Runtime.evaluator`](../api/service.py#L396) 使用同一个知识库客户端，但创建新的编排器和工具管理器。
 
 ~~~python
 orch = AgentOrchestrator(**self.config, skill_manager=self.skills)
@@ -677,12 +677,14 @@ except Exception as ex:
 - `context` 的最近 8 条消息格式化文本
 - 同一个 case 的 `user_id` 和 `conv_id`
 
-它调用 [`Pipeline`](../api/service.py#L391)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
+它调用 [`Pipeline`](../api/service.py#L409)，因此保留意图、检索和 Agent 编排逻辑。它没有调用 `ChatService.answer`，不会经过会话锁、Redis `get_context`、`add_turn` 和后台画像任务。
 
 因此有两条结论。
 
 1. `/eval/run` 通过不能证明 Redis 故障恢复、会话串行和压缩写回正确。
 2. 存储测试通过不能证明回答内容满足质量要求。
+
+还要单独验证模型实际收到的历史。`/eval/run` 管理的是评测题里的合成历史，跳过 [`_attach_history`](../api/service.py#L222)。[隐私评测](PRIVACY_EVALUATION.md) 因此从 `/chat` 进入，检查意图、改写、重排和回答阶段的模型参数，并另查 HTTP 返回体。只检查最后一条回答会漏掉上游已经收到的资料。
 
 本项目把两类验证分开，使用 [第四讲的记忆测试](LEARNING_04_REDIS_MEMORY_CONTEXT.md#practice) 和本讲的评测实验共同覆盖。
 
@@ -1205,8 +1207,8 @@ assert orch._best_agent(AgentType.TECHNICAL) is good
 | [`PerformanceMonitor._loop`](../monitor/performance_monitor.py#L228) | `_active`、`_interval` | 后台采集如何持续和停止 |
 | [`_collect`](../monitor/performance_monitor.py#L243) | `agent_stats`、`tool_stats` | Monitor 读取哪些累计状态 |
 | [`_routing_penalty`](../monitor/performance_monitor.py#L302) | `sr`、`ms`、返回值 | 成功率和延迟如何转成惩罚 |
-| [`update_routing_penalties`](../agents/agent_orchestrator.py#L727) | `monitor_penalty` | 惩罚怎样回写 Agent |
-| [`_best_agent`](../agents/agent_orchestrator.py#L676) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
+| [`update_routing_penalties`](../agents/agent_orchestrator.py#L729) | `monitor_penalty` | 惩罚怎样回写 Agent |
+| [`_best_agent`](../agents/agent_orchestrator.py#L678) | 每个 Agent 的 `routing_score()` | 同类型池如何选实例 |
 | [`/eval/run`](../api/main.py#L267) | `cases`、`dialogs`、`eval_lock` | 评测集和并发限制 |
 | [`EndToEndEvaluator.run`](../evaluation/evaluator.py#L281) | `intent_metrics`、`avg_scores` | 评测结果如何汇总 |
 | [`_detect_regressions`](../evaluation/evaluator.py#L476) | `prev`、`current`、`delta` | 为什么某指标被判退化 |
@@ -1299,4 +1301,4 @@ demo 只检查 expected 关键词是否出现在回复中，并检查是否降�
 
 </details>
 
-**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L299) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。
+**下一讲的衔接点**　从 [Runtime.open](../api/service.py#L317) 和 [docker-compose.yml](../docker-compose.yml#L4) 继续，阅读 [第六讲 · Docker Compose、Nginx、健康探针与故障恢复](LEARNING_06_DEPLOYMENT_NGINX_RECOVERY.md)。

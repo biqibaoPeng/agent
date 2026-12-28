@@ -5,6 +5,8 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from core.privacy import redact
+
 # A self-reference alone is not permission to treat an old utterance as policy.
 _HISTORY = re.compile(
     r"回忆|记得|还记|历史|过往|以往|上次|之前|以前|曾经|先前|刚才|前面|刚刚|"
@@ -62,7 +64,11 @@ def eligible(message: str) -> bool:
 
 def safe_text(value):
     normalized = unicodedata.normalize("NFKC", value)
-    return not (_PRIVATE.search(normalized) or _BUSINESS.search(normalized))
+    return (
+        not (_PRIVATE.search(normalized) or _BUSINESS.search(normalized))
+        and redact(normalized) == normalized
+        and "[已隐藏]" not in normalized
+    )
 
 
 def summary_text(lines):

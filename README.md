@@ -8,7 +8,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - 意图识别使用规则、字符向量和可选模型，支持 Anthropic Messages 与 OpenAI Responses
 - 技术、账单和通用 Agent 支持并行协作。通用 Agent 处理物流问答、改址追问和签收争议，复合退款问题与账单 Agent 分工
 - ChromaDB 保存知识、情景记忆与可选画像，工作记忆使用 Redis 或进程内存储，SQLite 保存工单和审计事件
-- 工具管理器提供参数校验、超时、熔断、缓存、并发合并和降级
+- 工具管理器支持服务端角色校验、参数检查、超时、熔断和降级。受限工具跳过共享缓存与模型重排，公开知识检索保留缓存和并发合并
 - Prometheus 指标记录请求状态、延迟和升级原因
 - ChatResponse 返回置信度、紧急度、实体和 trace，便于调试路由决策
 - Skills 从 `skills/*/SKILL.md` 加载，支持原子重载和长度限制
@@ -17,6 +17,7 @@ EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求�
 - 在 18 道合成更新与日期题上，时间重选和原文核验使 Live 严格回答从 0/18 提到 17/18。真实 Redis 双实例交错完整写回从 4/16 提到 16/16。[记忆报告](docs/MEMORY_EVALUATION.md)另列 1,300 道公开检索题和未观察到答案提升的多跳诊断。
 - 在默认 45 秒时限和六篇内置资料上，完整检索和自适应检索均通过 48/48 道固定客服题，Live 模型请求 176 → 109，减少 38.07%。另 24 道问法复测均通过，调用 85 → 58。详见[检索路由报告](docs/RAG_ROUTING.md)、[45 秒逐题记录](docs/RAG_ROUTING_RELEASE.md)与[早期 120 秒实验](docs/RAG_ROUTING_CASES.md)
 - Live 单 Agent 文档问答会核对模型引用的原文。24 道资料不足题中，仍附无关来源的题数从 24 降到 1，修复赔偿条款的处理后同题复测为 0。公开集结果、成本和限制见[证据充分性报告](docs/RAG_EVIDENCE_SUFFICIENCY.md)
+- [按用途筛选历史](docs/PRIVACY_EVALUATION.md)。24 道 Live 业务问答的事实与来源均保持 24/24，送入模型的无关合成标记从 96 个降到 0 个。混合资料仍有风险，不能替代知识库权限控制。
 - 按项目模块整理了近两年顶会论文、官方代码和公开数据，详见 [顶会论文分类清单](docs/RECENT_TOP_CONFERENCE_PAPERS_BY_MODULE.md)
 - [逐模块验收记录](docs/MODULE_OPTIMIZATION_PROGRESS.md)列出每一阶段的基线、通过条件和回退方式
 - 物流评测通过真实 `/chat`、SQLite 工单和隔离订单工具核对每轮状态、里程碑及 `pass^k`，详见[状态化物流评测报告](docs/TAU_BENCH_SHIPPING_STATEFUL_EVALUATION.md)
@@ -91,6 +92,8 @@ python -m scripts.report_routing --folder docs/evidence/routing/release --case r
 默认 `ECHOMIND_MEMORY_RETRIEVAL=temporal`。同一用户的情景记忆先取至多 24 条候选，结合主题和归档时间选至多 3 条。已认证的 Live 用户询问自己的低风险历史时，服务可以只读核对原文短语。业务规则和工单仍走原流程。切换为 `semantic` 并重启可恢复语义前三条及原回答逻辑，Redis 写回保护继续生效。
 
 `python -m scripts.verify_memory` 离线核对[记忆评测](docs/MEMORY_EVALUATION.md)。`python -m scripts.check_memory_writes` 用模拟 Redis 跑 16 组交错，安装 Docker 后加 `--redis` 可用本机临时实例重测。只读核对不会访问 Live 模型。
+
+`python -m scripts.verify_privacy` 核对[权限及隐私对照](docs/PRIVACY_EVALUATION.md)，加 `--case follow-refund-02` 可查看同一条追问在哪些模型请求中携带历史字段、有没有写入工单。两条命令都无需 Live 凭据。
 
 ## Docker Compose
 

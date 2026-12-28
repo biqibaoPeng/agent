@@ -339,10 +339,10 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/chat' `
 ## 必读代码
 
 1. [`chat`](api/main.py#L151) 解析身份与会话编号，[`ChatService.answer`](api/service.py#L193) 等待会话锁。
-2. [`_turn`](api/service.py#L222) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L459)。
-3. [`_snapshot`](memory/conversation_memory.py#L192)、[`_search_episodic`](memory/conversation_memory.py#L375) 与 [`_get_profile`](memory/conversation_memory.py#L416) 读取记忆。
-4. [`to_prompt_text`](memory/conversation_memory.py#L53) 格式化记忆，结合 [`Pipeline.run`](api/service.py#L62) 区分 `req.history`、`req.context` 和 `req.knowledge`。
-5. [`add_turn`](memory/conversation_memory.py#L225) 写入问答，[`_commit_redis`](memory/conversation_memory.py#L278) 在摘要生成后核对原文前缀，写回成功后由 [`_archive`](memory/conversation_memory.py#L354) 保存本批摘要，[`update_profile`](memory/conversation_memory.py#L428) 按需后台运行。
+2. [`_turn`](api/service.py#L242) 判断优先路径，普通请求调用 [`get_context`](memory/conversation_memory.py#L460)。
+3. [`_snapshot`](memory/conversation_memory.py#L193)、[`_search_episodic`](memory/conversation_memory.py#L376) 与 [`_get_profile`](memory/conversation_memory.py#L417) 读取记忆。
+4. 比较 [`to_prompt_text`](memory/conversation_memory.py#L54) 的完整视图和 [`_attach_history`](api/service.py#L222) 的 Live 用途筛选。结合 [`Pipeline.run`](api/service.py#L62) 区分 `req.history`、`req.context`、`req.knowledge` 和 `req.recall_records`。
+5. [`add_turn`](memory/conversation_memory.py#L226) 写入问答，[`_commit_redis`](memory/conversation_memory.py#L279) 在摘要生成后核对原文前缀，写回成功后由 [`_archive`](memory/conversation_memory.py#L355) 保存本批摘要，[`update_profile`](memory/conversation_memory.py#L429) 按需后台运行。
 
 ## 课程 4 · 三层记忆的读写范围
 
@@ -616,7 +616,7 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8000/eval/run' -ContentTyp
 3. 编排器先处理升级与工单查询，再决定复合协作或单路执行，并按执行结果降级。
 4. Skill：文件发现 → front matter 解析 → Agent/关键词匹配 → system prompt。
 5. RAG：切块入库 → 查询改写 → 并行召回 → 去重 → 重排 → context。
-6. 工作记忆按用户和会话读写，压缩时归档情景摘要，满足条件时另行更新用户画像。
+6. 工作记忆按用户和会话读写，压缩时归档情景摘要，满足条件时另行更新用户画像。Live 普通业务回答只接受必要的追问主题和表达偏好。[权限和隐私评测](docs/PRIVACY_EVALUATION.md) 还检查了受限工具在缓存与降级之前的权限判断。
 7. 质量：Monitor 在线指标 → 路由惩罚；Evaluator 离线评分 → 基线回归。
 
 ### 最容易答错的 8 个点

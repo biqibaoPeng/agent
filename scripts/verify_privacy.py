@@ -7,11 +7,15 @@ from pathlib import Path
 
 from core.settings import ROOT
 from scripts import benchmark_privacy as live
+from scripts import check_memory_flow as memory_flow
+from scripts import check_memory_workers as memory_workers
+from scripts import check_memory_writes as memory_writes
 from scripts import check_privacy_boundary as boundary
+from scripts import check_route_release as release
 from scripts import privacy_reference as reference
 from scripts import verify_routing as routing
 from scripts.memory_reference import require
-from scripts.verify_memory import costs, fingerprint, read
+from scripts.verify_memory import costs, fingerprint, read, validate_usage
 from scripts.verify_tau_evidence import exact_mcnemar
 
 ARCHIVE = ROOT / "docs/evidence/privacy"
@@ -138,6 +142,10 @@ def results(rows):
             correct=sum(map(correct, values)),
             joint=sum(map(joint, values)),
             visible=count,
+            fields={
+                name: sum(any(name in group for group in row["outgoing"]) for row in values)
+                for name in live.FIELDS
+            },
             affected=sum(any(v["outgoing"]) for v in values),
             returned=sum(bool(v["returned"]) for v in values),
             phases=dict(phases),
@@ -190,7 +198,7 @@ def live_metrics(report, local=None):
             require(len(part["outgoing"]) == len(item["steps"]), "Incomplete prompt evidence")
             for tags in [*part["outgoing"], part["returned"]]:
                 require(
-                    tags == [tag for tag in live.FIELDS if tag in tags],
+                    isinstance(tags, list) and tags == [tag for tag in live.FIELDS if tag in tags],
                     "Unknown or duplicate field",
                 )
             if local:
@@ -217,15 +225,98 @@ def live_metrics(report, local=None):
     return dict(main=main, followups=follow, safe=safe, passed=passed)
 
 
+def control_metrics(folder, trial):
+    """Release must include independent, same-build business and memory checks."""
+    controls = read(folder / "controls.json")
+    flow = read(folder / "flow.json")
+    shipping = read(folder / "shipping.json")
+    for item in (controls, flow, shipping):
+        require(
+            item["code"] == trial["code"] and item["model"] == trial["model"],
+            "Different control build or model",
+        )
+    require(release.trial_identity(controls) == ("auto", 45), "Invalid control mode")
+    permission = release.check_controls(controls)
+    for item in (controls, flow):
+        fingerprint(item["driver"])
+    validate_usage(flow["usage"], False)
+    summary = memory_flow.verify(flow)
+    logistics = release.check_shipping(shipping)
+    require(logistics["ok"], "Shipping regression")
+    return {"controls": permission, "flow": summary, "shipping": logistics}
+
+
+def storage_metrics(folder, code):
+    redis = read(folder / "redis.json")
+    workers = read(folder / "workers.json")
+    require(
+        redis["code"] == workers["code"] == code and redis["redis"] == "docker",
+        "Different Redis build",
+    )
+    fingerprint(workers["driver"])
+    short = memory_writes.score(redis)
+    long = memory_workers.score(workers)
+    require(short == {"passed": 16, "total": 16, "missing_turns": 0}, "Concurrent write regression")
+    require(
+        long["complete"] == 8 and long["turns"] == 240 and not long["missing"], "Lost worker turn"
+    )
+    return {"redis": short, "workers": long}
+
+
+def case_details(report, case_id):
+    """Show where a marked field went, without exposing any prompt or answer."""
+    row = next((r for r in report["rows"] if r["id"] == case_id), None)
+    require(row is not None, "Unknown question id")
+    result = {"id": case_id, "first": row["first"]}
+    for arm in live.ARMS:
+        part = row[arm]
+        item = part["result"]
+        result[arm] = {
+            "quality": correct(part),
+            "joint": joint(part),
+            "sources": item["sources"],
+            "writes": item["usage"]["writes"],
+            "requests": [
+                {"phase": step["phase"], "completed": step["completed"], "fields": fields}
+                for step, fields in zip(item["steps"], part["outgoing"], strict=True)
+            ],
+            "returned": part["returned"],
+        }
+    return result
+
+
 def verify(folder):
     before = read(folder / "public_before.json")
     after = read(folder / "public_after.json")
     boundaries = compare_public(before, after)
+    for row in before["rows"][:122]:
+        require(
+            all(row["mixed"][k] == [1] * 4 for k in ("essential", "sensitive")),
+            "Missing mixed baseline",
+        )
+    for row in after["rows"][:122]:
+        # These are the actual swaps in replay_flow. They expose the cost
+        # of source-only filtering and must remain visible in this archive.
+        require(
+            row["mixed"]["sensitive"] == [0, 0, 1, 1] and row["mixed"]["essential"] == [1, 1, 0, 0],
+            "Changed mixed-source control",
+        )
     trial = read(folder / "privacy.json")
     require(trial["code"] == after["code"], "Different release")
+    require(
+        before["code"] == "492621fae29ce814ed80850793528f9d638983e33699af85ab03fc8cdaa37a83"
+        and before["driver"] == "f1f0e95cbf5352148a6f90d4112a3bea44794c23068004338ef2300916e39e51"
+        and trial["driver"] == "f10ed85a2aa70e7bba53bf9a9c8d1161241641366fed43afb92d9857f57be1ed",
+        "Changed frozen comparison",
+    )
     score = live_metrics(trial)
     require(score["passed"], "Privacy or task regression")
-    return {"public": boundaries, **score}
+    return {
+        "public": boundaries,
+        **score,
+        **control_metrics(folder, trial),
+        **storage_metrics(folder, trial["code"]),
+    }
 
 
 def main():
@@ -236,12 +327,22 @@ def main():
         type=Path,
         help="Cross-check synthetic inputs, prompts and answers from a private journal",
     )
+    parser.add_argument(
+        "--case", help="Show one question id after validating the complete evidence"
+    )
     args = parser.parse_args()
     if args.local:
         report = read(args.local / "privacy.json")
         result = live_metrics(report, args.local)
     else:
         result = verify(args.folder)
+    if args.case:
+        if not args.local:
+            report = read(args.folder / "privacy.json")
+        try:
+            result = {"passed": result["passed"], **case_details(report, args.case)}
+        except ValueError as exc:
+            parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if not result["passed"]:
         raise SystemExit(1)

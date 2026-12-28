@@ -69,6 +69,7 @@ class ShippingToolEnvironment:
                     name=name,
                     description=description,
                     handler=handler,
+                    allowed_roles=frozenset({"shipping_workflow"}),
                     schema={
                         "type": "object",
                         "properties": properties,
@@ -132,7 +133,11 @@ class ShippingToolEnvironment:
 
     async def call(self, name: str, params: dict, session: Session) -> ToolResult:
         result = await self.manager.call(
-            name, params, context={"session": session}, use_cache=False
+            name,
+            params,
+            context={"session": session},
+            use_cache=False,
+            caller_role="shipping_workflow",
         )
         # Count failed dispatches too, including validation, timeouts and breaker rejection.
         outcome = result.data["outcome"] if result.success else "error"

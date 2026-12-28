@@ -117,6 +117,7 @@ class Request:
     # Event-loop time. Set by ChatService only, never accepted from JSON.
     optional_retrieval_until: float | None = None
     recall_records: list[str] | None = None
+    has_prior_context: bool = False
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -636,6 +637,7 @@ class AgentOrchestrator:
             and req.confidence >= self.recognizer.threshold
             and not req.provider_failed
             and not req.memory_degraded
+            and not req.has_prior_context
             and not req.history
             and not req.context
             and not req.shipping

@@ -82,7 +82,7 @@ ChatResponse 返回 sources、trace、degraded 和 request_id
 | 意图识别 | [IntentRecognizer](../core/intent_recognizer.py#L259) | 如何区分查询、改址和签收争议 |
 | RAG 编排 | [api/service.py](../api/service.py#L53) | 哪些意图跳过检索，普通物流为何检索 |
 | 混合检索 | [mcp/knowledge_base.py](../mcp/knowledge_base.py#L315) | 向量和关键词结果如何合并 |
-| Agent 路由 | [agents/agent_orchestrator.py](../agents/agent_orchestrator.py#L401) | 没有专属物流 Agent 时为什么落到 general |
+| Agent 路由 | [agents/agent_orchestrator.py](../agents/agent_orchestrator.py#L402) | 没有专属物流 Agent 时为什么落到 general |
 | Skill 注入 | [core/skill_loader.py](../core/skill_loader.py#L131) | 规则怎样按关键词和 Agent 类型注入 |
 | 评测 | [evaluation/evaluator.py](../evaluation/evaluator.py#L281) | 改造后怎样证明没有破坏原有场景 |
 
@@ -389,7 +389,7 @@ POST /chat
 下一步可以按业务复杂度选择。
 
 1. 接只读物流查询工具，输入订单号或运单号，返回脱敏状态和更新时间。
-2. 给工具增加权限校验、超时、缓存和熔断。
+2. 按工具检查授权、超时和熔断。物流工具只接受服务端工作流授予的角色，跳过共享缓存和模型重排，还要分别核对订单归属和变更确认。见[调度入口](../mcp/tool_manager.py#L225)和[权限评测](PRIVACY_EVALUATION.md)。
 3. 物流状态异常时创建带幂等键的人工工单。
 4. 为每种物流状态建立金标集和线上告警。
 5. 让 ShippingAgent 只处理物流领域，复合问题交给 Orchestrator 并行合并。

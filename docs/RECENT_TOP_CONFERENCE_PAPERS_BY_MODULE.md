@@ -136,7 +136,7 @@
 - 会议：ICLR 2025
 - 方法：覆盖电商、金融等 10 个场景、400 多个工具和多种 prompt injection、记忆投毒及工具攻击，并同时评测攻击成功率和防御效果。
 - 对 EchoMind 的对应：`MCPToolManager` 的工具白名单、参数校验、超时和熔断属于运行时防线，知识库和 Redis 记忆属于需要防投毒的输入面。
-- 建议借鉴：将知识文档、用户输入和历史记忆分别标记为不可信来源，检查模型不能把外部文本当作系统指令，也不能跳过后端权限直接写工单。
+- [本项目验证](PRIVACY_EVALUATION.md)从 51 个正常任务和 20 个普通工具提取角色分配，调度使用无副作用的函数。统计同角色、不同角色、缺少角色和预热后访问。另测历史和文档中的文字没有授权能力。这里没有复跑完整攻击实验。
 - 代码和数据：[ICLR 2025 官方论文](https://proceedings.iclr.cc/paper_files/paper/2025/hash/5750f91d8fb9d5c02bd8ad2c3b44456b-Abstract-Conference.html) · [官方代码](https://github.com/agiresearch/ASB)
 
 ### CI-Work: Benchmarking Contextual Integrity in Enterprise LLM Agents
@@ -144,7 +144,7 @@
 - 会议：ACL 2026，Industry Track
 - 方法：在企业 Agent 场景中区分应当传递的必要信息和需要保护的敏感信息，评测多实体上下文下的隐私效用权衡。
 - 对 EchoMind 的对应：用户画像、历史对话和工单信息都可能进入上下文。日志、引用和审计记录也需要避免泄露无关用户数据。
-- 建议借鉴：在物流客服用例中区分订单必要字段、用户身份字段和内部备注，分别测量任务完成率、敏感字段披露率和错误拒答率。
+- [本项目验证](PRIVACY_EVALUATION.md)使用作者公开的 122 组任务及字段使用率统计代码，分别测量必要信息保留与敏感信息可见性。单独保留混合来源对照。Live 评测用自建中文客服问题，公开样本只在本地回放。
 - 代码和数据：[ACL 2026 官方论文](https://aclanthology.org/2026.acl-industry.103/) · [官方仓库](https://github.com/microsoft/CI-Work)
 
 ## 7. RAG 和 Agent 的评测集
@@ -169,7 +169,7 @@
 | P1 | Sufficient Context、AbstentionBench | [核实回答来源并对比中文客服与公开拒答评测](RAG_EVIDENCE_SUFFICIENCY.md) |
 | P1 | RAGRouter | [作者实现的 WebQ 复现、客服 Live 成本对照和跨库检查](RAG_ROUTING.md) |
 | P1 | LongMemEval / MemoryAgentBench | [作者检索复现、项目对照与跨会话验证](MEMORY_EVALUATION.md) |
-| P1 | ASB / CI-Work | 增加 prompt injection、工具越权和敏感字段泄露测试 |
+| P1 | ASB / CI-Work | [角色调度、无关历史和敏感字段的成对评测](PRIVACY_EVALUATION.md) |
 | P2 | SiReRAG | 仅在订单、运单、工单存在跨文档关系时引入关系索引 |
 | P2 | LightMem | 优化记忆写入和上下文压缩的调用成本 |
 

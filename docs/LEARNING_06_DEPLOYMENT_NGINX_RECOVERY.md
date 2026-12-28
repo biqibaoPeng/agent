@@ -86,15 +86,15 @@ prometheus 独立启动 ──────────────────�
 
 ### 2.2 Python 入口
 
-[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L299) 真正打开资源。
+[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L317) 真正打开资源。
 
 建议按这个顺序打断点。
 
-1. [设置模式和模型客户端](../api/service.py#L303)，demo 不创建外部模型客户端。
-2. [加载 Skills 和知识库](../api/service.py#L321)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
-3. [创建 MemoryManager](../api/service.py#L333)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
-4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L345)，knowledge_search 绑定当前知识库。
-5. [启动监控并 yield runtime](../api/service.py#L375)，请求开始时才能通过 request.app.state.runtime 取得资源。
+1. [设置模式和模型客户端](../api/service.py#L321)，demo 不创建外部模型客户端。
+2. [加载 Skills 和知识库](../api/service.py#L339)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
+3. [创建 MemoryManager](../api/service.py#L351)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
+4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L363)，knowledge_search 绑定当前知识库。
+5. [启动监控并 yield runtime](../api/service.py#L393)，请求开始时才能通过 request.app.state.runtime 取得资源。
 
 AsyncExitStack 按注册逆序释放资源。初始化中途失败时，已登记的资源也会执行清理。
 
@@ -278,7 +278,7 @@ check(
 check(chat(questions[1])["degraded"], "未标记 Redis 降级")
 ~~~
 
-对应 [Redis 故障注入](../scripts/check_stack.py#L94)。MemoryManager 在 [snapshot](../memory/conversation_memory.py#L192) 读取 Redis 失败时返回有界本地快照，在 [append](../memory/conversation_memory.py#L242) 写入失败时把消息放入 pending。Redis 恢复后再次写入，演练还检查了消息顺序、TTL 和摘要。
+对应 [Redis 故障注入](../scripts/check_stack.py#L94)。MemoryManager 在 [snapshot](../memory/conversation_memory.py#L193) 读取 Redis 失败时返回有界本地快照，在 [append](../memory/conversation_memory.py#L243) 写入失败时把消息放入 pending。Redis 恢复后再次写入，演练还检查了消息顺序、TTL 和摘要。
 
 这不是无限离线队列。进程内快照有大小上限，Redis 恢复前进程如果被杀掉，尚未写回的数据不具备持久性。面试时要把“可降级”与“可丢数据的边界”同时说清楚。
 
@@ -297,11 +297,11 @@ check(chat(questions[1])["degraded"], "未标记 Redis 降级")
   → /search 返回 503
 ~~~
 
-工具管理器只有成功结果才写入缓存，缓存键还包含工具参数、重排参数和 generation。相关代码在 [call](../mcp/tool_manager.py#L200) 和 [search_with_rewrite](../mcp/tool_manager.py#L351)。本次 Nginx 入口实验观察到 cache_hits 增加 1，热查询为 200，冷查询为 503。
+工具管理器只有成功结果才写入缓存，缓存键还包含工具参数、重排参数和 generation。相关代码在 [call](../mcp/tool_manager.py#L210) 和 [search_with_rewrite](../mcp/tool_manager.py#L368)。本次 Nginx 入口实验观察到 cache_hits 增加 1，热查询为 200，冷查询为 503。
 
 ### 5.5 优先路径为什么能转人工和查单
 
-[ChatService._turn](../api/service.py#L222) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.create 写入工单。
+[ChatService._turn](../api/service.py#L242) 先调用 priority_intent。转人工请求不会读取长会话上下文，Pipeline 也会在检索前跳过普通知识检索。Orchestrator 对 escalation 直接返回结果，ChatService 再通过 TicketStore.create 写入工单。
 
 TicketStore 用 active_conversation 唯一索引和 BEGIN IMMEDIATE 保护并发建单。相同用户和会话的两次转人工返回同一工单号。查单请求携带工单号时走 ticket_status，读取 SQLite，不依赖 Chroma。
 

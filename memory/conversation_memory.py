@@ -15,6 +15,7 @@ import redis.asyncio as redis
 from redis.exceptions import RedisError, WatchError
 
 from core.llm_utils import extract_text_content
+from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_ranking import LIMIT, POOL, Episode, select
 
@@ -325,7 +326,7 @@ class MemoryManager:
         raise WatchError("Conversation changed repeatedly")
 
     async def _summarize(self, older):
-        text = "\n".join(f"{m.role.value}: {m.content[:500]}" for m in older)
+        text = "\n".join(f"{m.role.value}: {redact(m.content)[:500]}" for m in older)
         summary = text[:800]
         if self._client:
             try:
@@ -346,7 +347,7 @@ class MemoryManager:
                         }
                     ],
                 )
-                summary = extract_text_content(resp.content).strip()[:800] or summary
+                summary = redact(extract_text_content(resp.content).strip())[:800] or summary
             except Exception:
                 logger.warning("摘要服务不可用，保留截断历史")
         return summary
@@ -429,7 +430,7 @@ class MemoryManager:
         if not self._client:
             return
         messages = await self._get_working_memory(user_id, conv_id)
-        text = "\n".join(m.content for m in messages[-10:] if m.role == MsgRole.USER)
+        text = "\n".join(redact(m.content) for m in messages[-10:] if m.role == MsgRole.USER)
         if not text:
             return
         resp = await self._client.messages.create(
@@ -447,7 +448,7 @@ class MemoryManager:
         prefs = json.loads(extract_text_content(resp.content))["preferences"]
         if not isinstance(prefs, list):
             raise ValueError("preferences must be a list")
-        prefs = [p[:100] for p in prefs if isinstance(p, str)][:5]
+        prefs = [redact(p)[:100] for p in prefs if isinstance(p, str)][:5]
         if prefs:
             await asyncio.to_thread(
                 self._profile.upsert,
