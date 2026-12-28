@@ -50,7 +50,9 @@ def read_corpus(dataset):
         raise ValueError(dataset)
 
 
-def read_queries(dataset):
+def read_queries(dataset, *, split="test"):
+    if split != "test" and (dataset != "fiqa" or split != "dev"):
+        raise ValueError("Unknown split")
     if dataset == "ecom":
         import pyarrow.parquet as pq
 
@@ -60,7 +62,9 @@ def read_queries(dataset):
         with zipfile.ZipFile(checked(FIQA)) as z:
             queries = [json.loads(line) for line in z.open("fiqa/queries.jsonl")]
             labels = list(
-                csv.DictReader(io.StringIO(z.read("fiqa/qrels/test.tsv").decode()), delimiter="\t")
+                csv.DictReader(
+                    io.StringIO(z.read(f"fiqa/qrels/{split}.tsv").decode()), delimiter="\t"
+                )
             )
     else:
         raise ValueError(dataset)
@@ -72,8 +76,8 @@ def read_queries(dataset):
     return [(k, query_text[k], sorted(ids)) for k, ids in relevant.items()]
 
 
-def index_path(dataset, local):
-    flavor = "ngram" if local else "minilm"
+def index_path(dataset, local, encoder=None):
+    flavor = encoder.collection_name if encoder else ("ngram" if local else "minilm")
     return SCRATCH / f"{dataset}-{flavor}-chunks500-v2"
 
 
@@ -103,16 +107,23 @@ def cuda_encoder():
     return encoder
 
 
-def build(dataset, local, cuda=False):
+def build(dataset, local, cuda=False, *, bge_dir=None):
+    bge = None
+    if bge_dir is not None:
+        if local or dataset != "ecom":
+            raise ValueError("Use --neural --bge-dir with the Chinese corpus")
+        from mcp.knowledge_encoder import BgeEncoder
+
+        bge = BgeEncoder(bge_dir, cuda=cuda)
     # Keep source IDs distinct even when two corpus entries contain the same text.
     # The public datasets have no titles. Corpus IDs must never become searchable titles.
-    path = index_path(dataset, local)
+    path = index_path(dataset, local, bge)
     path.mkdir(parents=True, exist_ok=True)
     if cuda and local:
         raise ValueError("--cuda requires --neural")
-    encoder = cuda_encoder() if cuda else None
+    encoder = bge or (cuda_encoder() if cuda else None)
     client = connect_chroma("", 0, path)
-    chunks = collection(client, "knowledge_base", local)
+    chunks = bge.collection(client) if bge else collection(client, "knowledge_base", local)
     existing = chunks.count()
     start = time.perf_counter()
     batch = []
@@ -146,7 +157,7 @@ def build(dataset, local, cuda=False):
             key = f"{doc['_id']}:{idx}"
             meta = {"title": doc["title"].strip(), "chunk_index": idx, "total_chunks": len(parts)}
             batch.append((key, text, meta))
-            if len(batch) >= 256:
+            if len(batch) >= (512 if bge else 256):
                 flush()
     flush()
     if not count or count != chunks.count():
@@ -154,6 +165,8 @@ def build(dataset, local, cuda=False):
     if count >= 1000 and not any(path.glob("*/header.bin")):
         raise RuntimeError("Missing persisted HNSW files. Try an ASCII storage path.")
     info = dict(dataset=dataset, local=local, documents=documents, chunks=count, empty=empty)
+    if bge:
+        info["model_sha256"] = bge.model_sha
     (path / "complete.json").write_text(json.dumps(info), encoding="utf-8")
     print(info, round(time.perf_counter() - start, 2), "s", flush=True)
 
@@ -162,6 +175,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", choices=["ecom", "fiqa"])
     parser.add_argument("--neural", action="store_true", help="Use Chroma's MiniLM embedding")
-    parser.add_argument("--cuda", action="store_true", help="Optional CUDA for MiniLM indexing")
+    parser.add_argument("--cuda", action="store_true", help="Optional CUDA indexing")
+    parser.add_argument("--bge-dir", type=Path, help="Exported BGE model for EcomRetrieval")
     args = parser.parse_args()
-    build(args.dataset, not args.neural, args.cuda)
+    build(args.dataset, not args.neural, args.cuda, bge_dir=args.bge_dir)

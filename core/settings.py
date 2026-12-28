@@ -41,7 +41,8 @@ class Settings(BaseModel):
     memory_retrieval: Literal["semantic", "temporal"] = "temporal"
     memory_summary: Literal["standard", "adaptive"] = "adaptive"
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
-    knowledge_fusion: Literal["rrf", "confidence"] = "confidence"
+    knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic"] = "confidence"
+    knowledge_bge_dir: Path | None = None
     evidence_policy: Literal["legacy", "verified"] = "verified"
     retrieval_routing: Literal["full", "auto", "adaptive"] = "auto"
 
@@ -59,11 +60,14 @@ class Settings(BaseModel):
             )
             and self.mode == "live"
             and self.knowledge_fusion == "confidence"
+            and self.knowledge_bge_dir is None
             and self.evidence_policy == "verified"
         )
 
     @model_validator(mode="after")
     def check_credentials(self):
+        if self.knowledge_bge_dir is not None and self.mode != "live":
+            raise ValueError("BGE is an opt-in Live knowledge index")
         if self.mode == "live":
             if (
                 not self.model.strip()
@@ -161,6 +165,9 @@ class Settings(BaseModel):
             intent_strategy=env.get(
                 "ECHOMIND_INTENT_STRATEGY", cls.model_fields["intent_strategy"].default
             ),
+            knowledge_bge_dir=(env.get("ECHOMIND_KNOWLEDGE_BGE_DIR") or None)
+            if mode == "live"
+            else None,
             knowledge_fusion=env.get(
                 "ECHOMIND_KNOWLEDGE_FUSION", cls.model_fields["knowledge_fusion"].default
             ),

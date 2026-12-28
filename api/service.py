@@ -382,6 +382,11 @@ class Runtime:
             config = dict(api_key="", client=client, model=settings.model)
             runtime.skills = SkillManager(str(settings.skills_dir), settings.max_skill_chars)
             await asyncio.to_thread(runtime.skills.load)
+            encoder = None
+            if settings.knowledge_bge_dir is not None:
+                from mcp.knowledge_encoder import BgeEncoder
+
+                encoder = await asyncio.to_thread(BgeEncoder, settings.knowledge_bge_dir)
             runtime.kb = await asyncio.to_thread(
                 KnowledgeBase,
                 settings.chroma_host,
@@ -390,6 +395,7 @@ class Runtime:
                 client=chroma_client,
                 local=demo,
                 fusion=settings.knowledge_fusion,
+                encoder=encoder,
             )
             stack.callback(runtime.kb.close)
             memory = await asyncio.to_thread(

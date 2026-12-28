@@ -73,6 +73,18 @@ def terms(text: str) -> set[str]:
     return tokens
 
 
+_COMMON_EN = frozenset(
+    "a an the i me my we you your our and or to as of at from by on between over for in with into "
+    "it its this that there is am are be was were been do does did has have had can will would "
+    "should could what why how which where when who if s".split()
+)
+
+
+def content_terms(tokens: set[str]) -> set[str]:
+    """Remove common English function words from the FTS query, preserving all other terms."""
+    return tokens - _COMMON_EN or tokens
+
+
 def concepts(text: str) -> set[str]:
     """Canonical product vocabulary, distinct from incidental bigrams."""
     text = text.lower()

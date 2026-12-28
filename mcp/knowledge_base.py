@@ -9,6 +9,7 @@ import os
 import sqlite3
 import threading
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Dict, List
 
 import chromadb
@@ -16,6 +17,7 @@ import numpy as np
 
 from core.lexicon import (
     concepts,
+    content_terms,
     lexical_terms,
     query_terms,
     required_operations,
@@ -23,6 +25,15 @@ from core.lexicon import (
     terms,
 )
 from core.retrieval_fusion import confidence, rrf
+from mcp.compact_minilm import compact_minilm
+
+# Match the prior to the corpus. Keep the calibrated FAQ policy unchanged.
+RANKERS = {
+    "rrf": rrf,
+    "confidence": confidence,
+    "balanced": partial(confidence, lexical_prior=0.5),
+    "semantic": partial(confidence, lexical_prior=0.25),
+}
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +86,7 @@ def collection(client, name, local):
             embedding_function=LocalEmbedding(),
             metadata={"hnsw:space": "cosine"},
         )
-    return client.get_or_create_collection(name=name)
+    return client.get_or_create_collection(name=name, embedding_function=compact_minilm())
 
 
 class KeywordIndex:
@@ -148,21 +159,41 @@ class KnowledgeBase:
         client=None,
         local=False,
         fusion="confidence",
+        encoder=None,
     ):
-        if fusion not in {"confidence", "rrf"}:
+        if local and encoder is not None:
+            raise ValueError("Use the dedicated local demo collection")
+        if fusion not in RANKERS:
             raise ValueError("unknown retrieval fusion")
         self.fusion = fusion
         self.client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
         self.local = local
-        self._collection = collection(self.client, "knowledge_base", local)
+        self.encoder = encoder
+        self._collection = (
+            encoder.collection(self.client)
+            if encoder is not None
+            else collection(self.client, "knowledge_base", local)
+        )
+        if encoder is not None:
+            from mcp.knowledge_encoder import check_sources
+
+            check_sources(self.client, self._collection)
         self._lock = threading.Lock()
         self._keywords = KeywordIndex()
         self._calibrated = False
-        if not self.doc_count:
-            self._load_default_docs()
-        else:
-            self._load_keywords()
-        if self.doc_count == CALIBRATED_SIZE:
+        try:
+            if not self.doc_count:
+                self._load_default_docs()
+            else:
+                self._load_keywords()
+        except Exception:
+            self._keywords.close()
+            raise
+        if (
+            self.doc_count == CALIBRATED_SIZE
+            and self.encoder is None
+            and self.fusion == "confidence"
+        ):
             ids = self._collection.get(limit=CALIBRATED_SIZE + 1, include=[])["ids"]
             self._calibrated = (
                 hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest() == CALIBRATED_SHA
@@ -217,8 +248,10 @@ class KnowledgeBase:
     def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
         query = query.strip()
         tokens = lexical_terms(query) if self.fusion == "rrf" else query_terms(query)
+        if self.fusion == "semantic":
+            tokens = content_terms(tokens)
         (pool,) = self.candidate_sets(query, top_k, [tokens])
-        return pool.rank(min(max(1, top_k), 20), rrf if self.fusion == "rrf" else confidence)
+        return pool.rank(min(max(1, top_k), 20), RANKERS[self.fusion])
 
     def candidate_sets(
         self, query: str, top_k: int, token_sets: list[set[str]]
@@ -234,7 +267,12 @@ class KnowledgeBase:
         # even when the embedding model ranks them outside its top-k.
         operations = required_operations(query)
         depth = min(count, max(10, k * 3))
-        results = self._collection.query(query_texts=[query], n_results=depth)
+        if self.encoder is not None:
+            results = self._collection.query(
+                query_embeddings=[self.encoder.query(query)], n_results=depth
+            )
+        else:
+            results = self._collection.query(query_texts=[query], n_results=depth)
         documents = {
             key: (body, meta)
             for key, body, meta in zip(
