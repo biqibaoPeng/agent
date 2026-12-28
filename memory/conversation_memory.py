@@ -23,6 +23,7 @@ from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
+from memory.episode_subjects import subject_filter, subject_metadata
 from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
 
 logger = logging.getLogger(__name__)
@@ -110,6 +111,7 @@ class MemoryManager:
         enable_profiles=False,
         memory_retrieval="temporal",
         memory_summary="adaptive",
+        memory_links=False,
     ):
         self._model = model
         if not client and api_key:
@@ -132,6 +134,10 @@ class MemoryManager:
             raise ValueError("Invalid memory retrieval mode")
         if memory_summary not in ("standard", "adaptive"):
             raise ValueError("Invalid memory summary mode")
+        # Remote Chroma servers may implement missing-key filters differently.
+        self._index_subjects = bool(
+            memory_links and not chroma_host and memory_retrieval == "temporal"
+        )
         self.memory_summary = memory_summary
         self.memory_retrieval = memory_retrieval
         self.enable_profiles = enable_profiles
@@ -427,6 +433,7 @@ class MemoryManager:
                         "conv_id": conv,
                         "window_us": int(last.timestamp.timestamp() * 1_000_000),
                         "window_day": last.timestamp.date().isoformat(),
+                        **(subject_metadata(user, summary) if self._index_subjects else {}),
                     }
                 ],
             )
@@ -438,7 +445,7 @@ class MemoryManager:
             # Constrain the DB operation before reading and check ownership again
             # before the join. No unfiltered retry on an error or truncated result.
             rows = self._episodic.get(
-                where={"user_id": user},
+                where=subject_filter(user, value) if self._index_subjects else {"user_id": user},
                 where_document={"$contains": value},
                 limit=MAX_MATCHES + 1,
                 include=["documents", "metadatas"],

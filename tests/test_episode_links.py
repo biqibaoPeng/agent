@@ -12,6 +12,7 @@ from test_provider import OWNER, live_settings, token
 from core.settings import Settings
 from memory.episode_links import MAX_MATCHES, Fact, linked_selection, parse
 from memory.episode_ranking import Episode
+from memory.episode_subjects import subject_filter
 
 ASK = "我上次说的常用门店的取货柜的颜色是什么？"
 ROOT = Episode("- 用户：我的常用门店是星河店。", 6, "2026-05-01")
@@ -160,7 +161,7 @@ async def test_api_scope_and_original_evidence_when_the_other_account_has_newer_
         assert fetch.call_count == 2
         for call, name in zip(fetch.call_args_list, ["星河店", "青鸟柜"], strict=True):
             assert call.kwargs == dict(
-                where={"user_id": "alice"},
+                where=subject_filter("alice", name),
                 where_document={"$contains": name},
                 limit=MAX_MATCHES + 1,
                 include=["documents", "metadatas"],

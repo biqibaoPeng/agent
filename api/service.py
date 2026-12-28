@@ -450,6 +450,9 @@ class Runtime:
                 enable_profiles=settings.enable_profiles,
                 memory_retrieval=settings.memory_retrieval,
                 memory_summary=settings.memory_summary,
+                memory_links=settings.memory_links
+                and not demo
+                and settings.evidence_policy == "verified",
                 chroma=runtime.kb.client,
                 local=demo,
                 **config,
