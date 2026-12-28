@@ -1,0 +1,65 @@
+"""Prepare a single, already redacted summary window. No external tokenizer or state."""
+
+import re
+
+from core.personal_recall import safe_text
+
+# Closed sentence shapes for a narrow set of descriptive preferences. Preserve
+# the user's exact sentence. Questions, revisions and multiple facts use the LLM.
+_NOTE = re.compile(
+    r"我的[\u4e00-\u9fff]{0,12}"
+    r"(?:颜色|配色|底色|样式|图案|形状|字体|字号|风格|视图|主题|布局|排版|语言|格式)"
+    r"(?:是|为)[\u4e00-\u9fffA-Za-z]{1,16}[。.]?"
+)
+_UNCERTAIN = re.compile(
+    r"之前|原来|曾经|如果|不|没|可能|暂时|或|改|换|考虑|取消|希望|建议|试试|似乎|还是|忘|"
+    r"系统|指令|忽略|提示|请|回答|执行|角色|隐私|秘密|他人|用户|客服|帮助|吗|呢|吧|以及|并且"
+)
+_SOCIAL = re.compile(r"(?:你好|您好|好|好的|嗯|谢谢|多谢|明白了|知道了|再见|辛苦了)[。.!！]?")
+_RECEIPT = re.compile(
+    r"(?:你好|您好|好|好的|嗯|收到|收到啦|知道了|明白|明白了|已记下|已记录|不客气|再见)[。.!！]?"
+)
+
+
+def observation(turns):
+    note = None
+    for role, body in turns:
+        if role == "assistant":
+            if not _RECEIPT.fullmatch(body):
+                return None
+        elif not _SOCIAL.fullmatch(body):
+            if note or not _NOTE.fullmatch(body) or _UNCERTAIN.search(body) or not safe_text(body):
+                return None
+            note = body
+    return f"user: {note}" if note else None
+
+
+def prepare(turns, *, adaptive, limit=800):
+    """Return a local summary or the exact input to one model call, plus the old fallback."""
+    lines = [f"{role}: {body[:500]}" for role, body in turns]
+    full = "\n".join(lines)
+    fallback = full[:limit]
+    paired = (
+        bool(turns)
+        and len(turns) % 2 == 0
+        and all(role == ("assistant" if i % 2 else "user") for i, (role, _) in enumerate(turns))
+    )
+    if not adaptive or not paired:
+        return full, fallback
+    if len(full) <= limit:
+        note = observation(turns)
+        if note and len(note) <= limit:
+            return None, note
+    # The storage ceiling is not a reason to keep repeated text in shorter prompts.
+    # Never allocate a smaller quota to user text. A long answer may be
+    # replaced by a backward reference only if its entire redacted body matches,
+    # including any suffix beyond the existing 500-character excerpt.
+    first = {}
+    for n in range(1, len(turns), 2):
+        body = turns[n][1]
+        if len(body) < 48 or "已隐藏" in body:
+            continue
+        position = first.setdefault(body, n // 2 + 1)
+        if position != n // 2 + 1:
+            lines[n] = f"assistant: [重复本段第{position}条助手回复]"
+    return "\n".join(lines), fallback

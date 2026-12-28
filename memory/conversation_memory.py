@@ -18,6 +18,7 @@ from core.llm_utils import extract_text_content
 from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_ranking import LIMIT, POOL, Episode, select
+from memory.summary_budget import prepare
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ class MemoryManager:
         redis_password=None,
         enable_profiles=False,
         memory_retrieval="temporal",
+        memory_summary="adaptive",
     ):
         self._model = model
         if not client and api_key:
@@ -121,6 +123,9 @@ class MemoryManager:
         )
         if memory_retrieval not in ("semantic", "temporal"):
             raise ValueError("Invalid memory retrieval mode")
+        if memory_summary not in ("standard", "adaptive"):
+            raise ValueError("Invalid memory summary mode")
+        self.memory_summary = memory_summary
         self.memory_retrieval = memory_retrieval
         self.enable_profiles = enable_profiles
         self._local_working: OrderedDict[str, WorkingState] = OrderedDict()
@@ -326,9 +331,11 @@ class MemoryManager:
         raise WatchError("Conversation changed repeatedly")
 
     async def _summarize(self, older):
-        text = "\n".join(f"{m.role.value}: {redact(m.content)[:500]}" for m in older)
-        summary = text[:800]
-        if self._client:
+        turns = [(m.role.value, redact(m.content)) for m in older]
+        text, summary = prepare(
+            turns, adaptive=bool(self._client) and self.memory_summary == "adaptive"
+        )
+        if text is not None and self._client:
             try:
                 resp = await self._client.messages.create(
                     model=self._model,
