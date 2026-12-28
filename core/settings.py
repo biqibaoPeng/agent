@@ -39,6 +39,7 @@ class Settings(BaseModel):
     chat_timeout: float = Field(default=45, gt=0, le=120)
     enable_profiles: bool = False
     memory_retrieval: Literal["semantic", "temporal"] = "temporal"
+    memory_links: bool = False
     memory_summary: Literal["standard", "adaptive"] = "adaptive"
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic"] = "confidence"
@@ -177,6 +178,7 @@ class Settings(BaseModel):
             memory_summary=env.get(
                 "ECHOMIND_MEMORY_SUMMARY", cls.model_fields["memory_summary"].default
             ),
+            memory_links=env.get("ECHOMIND_MEMORY_LINKS", "false"),
             memory_retrieval=env.get(
                 "ECHOMIND_MEMORY_RETRIEVAL", cls.model_fields["memory_retrieval"].default
             ),

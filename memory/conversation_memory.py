@@ -17,9 +17,11 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError, WatchError
 from redis.exceptions import TimeoutError as RedisTimeout
 
+from core import personal_recall
 from core.llm_utils import before_deadline, extract_text_content
 from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
+from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
 from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
 
@@ -431,7 +433,36 @@ class MemoryManager:
         except Exception:
             logger.warning("情景记忆归档失败")
 
-    async def _search_episodic(self, user, query):
+    def _linked_history(self, user, query, episodes):
+        def lookup(value):
+            # Constrain the DB operation before reading and check ownership again
+            # before the join. No unfiltered retry on an error or truncated result.
+            rows = self._episodic.get(
+                where={"user_id": user},
+                where_document={"$contains": value},
+                limit=MAX_MATCHES + 1,
+                include=["documents", "metadatas"],
+            )
+            documents = rows["documents"]
+            if len(documents) > MAX_MATCHES:
+                return []
+            result = []
+            for doc, meta in zip(documents, rows["metadatas"], strict=True):
+                if (
+                    not isinstance(doc, str)
+                    or not isinstance(meta, dict)
+                    or meta.get("user_id") != user
+                    or value not in doc
+                    or not personal_recall.safe_text(doc)
+                ):
+                    continue
+                result.append(Episode.from_record(doc, meta))
+            return result
+
+        safe = [episode for episode in episodes if personal_recall.safe_text(episode.text)]
+        return linked_selection(query, safe, lookup)
+
+    async def _search_episodic(self, user, query, *, links=False):
         if not query:
             return []
         try:
@@ -452,6 +483,16 @@ class MemoryManager:
             ]
             if not temporal:
                 return [e.text for e in episodes[:LIMIT]]
+            if links and not user.startswith("guest:") and personal_recall.explicit_question(query):
+                try:
+                    async with asyncio.timeout(0.5):
+                        selected = await asyncio.to_thread(
+                            self._linked_history, user, query, episodes
+                        )
+                    return self._display_windows(selected)
+                except Exception:
+                    # An optional join must not discard the original temporal result.
+                    logger.warning("历史关联查询不可用，使用时间排序")
             selected = [episodes[i] for i in select(query, episodes)]
             return self._display_windows(selected)
         except Exception:
@@ -515,10 +556,10 @@ class MemoryManager:
                 metadatas=[{"user_id": user_id}],
             )
 
-    async def get_context(self, user_id, conv_id, query=""):
+    async def get_context(self, user_id, conv_id, query="", *, links=False):
         reads = [
             self._snapshot(self._wm_key(user_id, conv_id)),
-            self._search_episodic(user_id, query),
+            self._search_episodic(user_id, query, links=links),
         ]
         if self.enable_profiles:
             reads.append(self._get_profile(user_id))

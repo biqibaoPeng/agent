@@ -310,15 +310,25 @@ class ChatService:
         ctx = None
         preference = False
         if priority is None:
-            ctx = await self.memory.get_context(user, conv, query=req.message)
-            self._attach_history(req, ctx)
-            req.memory_degraded = ctx.degraded
-            if (
+            private_recall = (
                 self.settings.mode == "live"
                 and self.settings.memory_retrieval == "temporal"
                 and self.settings.evidence_policy == "verified"
                 and not user.startswith("guest:")
+            )
+            options = {}
+            if (
+                private_recall
+                and self.settings.memory_links
+                and self.pipeline.shipping_workflow is None
+                and personal_recall.explicit_question(req.message)
+                and not knowledge_requirements(req.message)
             ):
+                options["links"] = True
+            ctx = await self.memory.get_context(user, conv, query=req.message, **options)
+            self._attach_history(req, ctx)
+            req.memory_degraded = ctx.degraded
+            if private_recall:
                 if personal_recall.eligible(req.message):
                     req.recall_records = personal_recall.records(ctx)
                 elif self.pipeline.shipping_workflow is None:
