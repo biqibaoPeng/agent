@@ -1,0 +1,269 @@
+{
+  "name": "commerce-boundaries-v1",
+  "intent_cases": [
+    {
+      "message": "支持货到付款吗",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "一般下单之后要几天才能到货？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "你们可以分期付款吗？",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "能把这笔订单分成两批寄吗",
+      "expected_intent": "request"
+    },
+    {
+      "message": "想知道换货的流程和条件",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "你们春季会上新的吗？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "退货运费要客户自己出吗",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "快递一直不给送，已经超时三天了",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "这款商品有什么现货尺寸",
+      "expected_intent": "query"
+    },
+    {
+      "message": "我需要定做一个特殊尺寸",
+      "expected_intent": "request"
+    },
+    {
+      "message": "能按我的预算推荐合适的款式吗",
+      "expected_intent": "query"
+    },
+    {
+      "message": "能不能替我下一单？",
+      "expected_intent": "request"
+    },
+    {
+      "message": "给我讲下预约的规则",
+      "expected_intent": "query"
+    },
+    {
+      "message": "请帮我预约明天到店",
+      "expected_intent": "request"
+    },
+    {
+      "message": "预计还需要多长时间送到",
+      "expected_intent": "query"
+    },
+    {
+      "message": "你知道附近有没有线下门店？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "包裹显示签收但并没有收到",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "请问人工客服几点开始上班",
+      "expected_intent": "query"
+    },
+    {
+      "message": "如何查看工单进度？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "申请转人工有哪些步骤？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "现在请帮我转人工客服",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "我要创建工单，请人工跟进",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "不要转人工，我想修改登录密码",
+      "expected_intent": "account"
+    },
+    {
+      "message": "不用帮我接人工客服，只想核对账单",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "上次设置的密码忘了，怎么重置",
+      "expected_intent": "account"
+    },
+    {
+      "message": "付款界面白屏，一点就闪退",
+      "expected_intent": "technical"
+    },
+    {
+      "message": "服务是真的差，我对这次处理非常失望",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "晚上好",
+      "expected_intent": "greeting"
+    },
+    {
+      "message": "你们的客服服务非常满意",
+      "expected_intent": "feedback"
+    },
+    {
+      "message": "帮我写首诗吧",
+      "expected_intent": "other"
+    },
+    {
+      "message": "那还得再等几天呢？",
+      "expected_intent": "query"
+    },
+    {
+      "message": "那审核后还需要几天？",
+      "expected_intent": "billing",
+      "context": {
+        "history": [
+          {
+            "role": "user",
+            "content": "我想知道退款审核时间"
+          }
+        ]
+      }
+    },
+    {
+      "message": "Could I split this charge into monthly installments?",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "Can your driver collect cash on delivery?",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "Can I exchange a damaged item?",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "I want to know when the money will be refunded.",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "Does your store have a cashmere blanket in stock?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "Please place this order on my behalf.",
+      "expected_intent": "request"
+    },
+    {
+      "message": "Which product would suit a small room? Please suggest a few.",
+      "expected_intent": "query"
+    },
+    {
+      "message": "I need a custom length for this product.",
+      "expected_intent": "request"
+    },
+    {
+      "message": "What are the standard sizes you carry?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "How much does express delivery cost?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "Where is the shipment today?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "My order is already a week overdue.",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "This parcel was supposed to arrive Friday and it still hasn't arrived.",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "I was charged twice. How do I get my money back?",
+      "expected_intent": "billing"
+    },
+    {
+      "message": "Please arrange a call back tomorrow.",
+      "expected_intent": "request"
+    },
+    {
+      "message": "When does your customer support line open?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "What are your agents' hours?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "I need a support agent's contact details.",
+      "expected_intent": "query"
+    },
+    {
+      "message": "How can I reach a human agent later?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "Can you connect me to a live agent please?",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "Please let me speak to a supervisor.",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "I need to talk to your support representative.",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "Transfer me to a live agent.",
+      "expected_intent": "escalation"
+    },
+    {
+      "message": "Can I change the shipping address?",
+      "expected_intent": "request"
+    },
+    {
+      "message": "Please don't transfer me to an agent. I forgot my password.",
+      "expected_intent": "account"
+    },
+    {
+      "message": "Is a delivery slot available tomorrow?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "The app crashes before the home screen loads.",
+      "expected_intent": "technical"
+    },
+    {
+      "message": "How can I verify my email address?",
+      "expected_intent": "account"
+    },
+    {
+      "message": "Can you tell me how to choose between these two models?",
+      "expected_intent": "query"
+    },
+    {
+      "message": "The service is terrible and I am disappointed.",
+      "expected_intent": "complaint"
+    },
+    {
+      "message": "Thanks, that was very helpful!",
+      "expected_intent": "feedback"
+    },
+    {
+      "message": "Could you tell me a bedtime story?",
+      "expected_intent": "other"
+    }
+  ]
+}
