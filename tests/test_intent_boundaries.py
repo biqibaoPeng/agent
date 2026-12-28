@@ -237,3 +237,23 @@ def test_archived_consent_audit_counts_real_writes_and_misses():
     data["after"]["rows"][0]["committed"] = False
     with pytest.raises(ValueError, match="record"):
         validate(data["after"])
+
+
+def test_live_archive_checks_every_request_and_all_committed_tickets():
+    import json
+
+    from scripts.check_handoff_consent import CASES, validate
+
+    data = json.loads((CASES.parents[2] / "docs/evidence/handoff_live.json").read_bytes())
+    assert validate(data["before"])["passed"] == 37
+    assert validate(data["after"])["passed"] == 54
+    for arm in data.values():
+        assert arm["live"]["models"] == [arm["live"]["model"]]
+        assert all(not row["degraded"] for row in arm["rows"])
+    assert data["before"]["live"]["model"] == data["after"]["live"]["model"]
+    assert [data[k]["live"]["completed"] for k in ("before", "after")] == [85, 72]
+    how = [r for r in data["after"]["rows"] if r["case"].startswith("information-")]
+    assert len(how) == 18 and all(r["guidance"] and not r["requests"] for r in how)
+    data["after"]["live"]["requests"] += 1
+    with pytest.raises(ValueError, match="provider"):
+        validate(data["after"])
