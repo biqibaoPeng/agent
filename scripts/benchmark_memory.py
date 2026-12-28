@@ -15,6 +15,7 @@ import httpx
 from api.main import create_app
 from core.settings import ROOT, Settings
 from evaluation.tau_shipping_benchmark import experiment_digest, isolated_chroma
+from memory.episode_subjects import subject_metadata
 from scripts import benchmark_routing as routing
 from scripts.audit_route_transfer import configure_encoder, limit_embedding_threads
 from scripts.memory_reference import require, save, sha
@@ -72,7 +73,7 @@ class ContextClient(routing.PhaseClient):
         return await super().create(**kwargs)
 
 
-def seed(collection, entries, arm):
+def seed(collection, entries, arm, *, subjects=False):
     documents, metadatas, ids = [], [], []
     for n, case in enumerate(entries):
         user = f"{arm}-{n}"
@@ -88,22 +89,25 @@ def seed(collection, entries, arm):
                 "window_us": int(stamp.timestamp() * 1_000_000),
                 "window_day": item["on"],
             }
+            if subjects:
+                meta.update(subject_metadata(owner, item["text"]))
             documents.append(item["text"])
             metadatas.append(meta)
             ids.append(sha(f"case-{n}/{j}"))
     collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
 
 
-async def endpoints(stack, settings, entries):
+async def endpoints(stack, settings, entries, *, arms=ALL_ARMS):
     routes, clients, runtimes = {}, {}, {}
-    for arm in ALL_ARMS:
+    for arm in arms:
         db = stack.enter_context(isolated_chroma())
         users = {f"{arm}-{i}": secrets.token_hex(24) for i in range(len(entries))}
         config = settings.model_copy(
             update={
                 "users": users,
                 "data_dir": settings.data_dir / arm,
-                "memory_retrieval": "temporal" if arm == "reader" else arm,
+                "memory_retrieval": "temporal" if arm in ("reader", "linked") else arm,
+                "memory_links": arm == "linked",
                 "monitor_interval": 3600,
                 "enable_profiles": False,
             }
@@ -121,14 +125,16 @@ async def endpoints(stack, settings, entries):
         if arm == "reader":
             runtime.memory.memory_retrieval = "semantic"
         require(
-            runtime.memory.memory_retrieval == ("semantic" if arm == "reader" else arm)
+            runtime.memory.memory_retrieval
+            == ("semantic" if arm == "reader" else config.memory_retrieval)
+            and runtime.memory._index_subjects == (arm == "linked")
             and runtime.kb.calibrated_corpus(),
             "Wrong service mode",
         )
         limit_embedding_threads(runtime.kb)
         registry = runtime.memory._episodic
         configure_encoder(registry)
-        await asyncio.to_thread(seed, registry, entries, arm)
+        await asyncio.to_thread(seed, registry, entries, arm, subjects="linked" in arms)
         routes[arm] = (http, users)
         clients[arm] = provider
         runtimes[arm] = runtime
