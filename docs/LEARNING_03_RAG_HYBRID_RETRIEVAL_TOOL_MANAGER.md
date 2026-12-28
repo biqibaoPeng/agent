@@ -126,7 +126,7 @@ ChatService._turn → 打包 response、sources、trace、degraded
 
 ### 2.1 先找到 knowledge_search 对应的函数
 
-请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L327)，查看启动时怎样创建 `KnowledgeBase`。接着看 [注册知识工具](../api/service.py#L375)。
+请求里只传了字符串 `"knowledge_search"`。回到 [`Runtime.open`](../api/service.py#L336)，查看启动时怎样创建 `KnowledgeBase`。接着看 [注册知识工具](../api/service.py#L384)。
 
 ~~~python
 runtime.tools = MCPToolManager(**config)
@@ -170,7 +170,7 @@ orch = AgentOrchestrator(**config, skill_manager=runtime.skills)
 
 ### 2.3 新知识怎样入库，重复导入会发生什么
 
-先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L426)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
+先看 [`/knowledge/add` 和 `/knowledge/upload`](../api/main.py#L228)。两者都经过管理员依赖，最终交给 [`Runtime.ingest`](../api/service.py#L435)。批量 JSON 接口使用 `{"documents": [{"title": "...", "content": "..."}]}`，上传 JSON 文件则使用文档数组。上传 Markdown 或纯文本时，文件名去掉扩展名作为标题。
 
 [`BatchDocInput`](../api/schemas.py#L61) 约束每批 1–100 篇，每篇正文最多 20 万字符，整批正文最多 50 万字符。上传文件单独限制在 10 MiB 以内。
 
@@ -412,7 +412,7 @@ if key not in lexical and not tokens.intersection(lexical_terms(source)):
 
 ### 5.2 从两路原始分数算出退款政策的排序分
 
-[`Candidates.rank`](../mcp/knowledge_base.py#L132) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L358) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
+[`Candidates.rank`](../mcp/knowledge_base.py#L132) 调用[融合函数](../core/retrieval_fusion.py)，再给标题重合的片段加 `0.15`。检索配置通过 [`Runtime.open`](../api/service.py#L367) 传入。下面用实验 A 的“申请退款 那多久能到账？”走一遍 `confidence` 分支。
 
 1. 每一路独立做 min-max 归一化。对每个分数减去本路最小值，再除以极差加 `1e-12`。原始列表保留了未通过操作检查的候选，归一化后只有通过检查的片段可以返回。
 2. 看每一路前两名的分差。词项分差约为 `1`，向量分差约为 `0.416125`。温度为 2 的 softmax 得到约 `0.57247` 和 `0.42753`。单条或全同分的列表分差记为 0，随后把命中的贡献恢复为 1，保留仅凭标题就能找到的资料。
@@ -503,7 +503,7 @@ background = json.dumps(
 ### 7.2 接口里哪些字段能证明走过哪一步
 
 
-[`ChatService._turn`](../api/service.py#L301) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
+[`ChatService._turn`](../api/service.py#L310) 最后组装响应。以下 JSON 只摘录示例中的部分字段，省略了正文、来源 ID 和耗时等信息。
 
 ~~~json
 {
@@ -983,7 +983,7 @@ finally:
 <details>
 <summary>展开 PowerShell 代码与实际输出</summary>
 
-用 [测试夹具](../tests/conftest.py#L17) 启动隔离应用，工单放在临时目录。故障注入只替换当前测试对象的向量查询方法。先调用 `invalidate()`，以免缓存命中掩盖模拟故障。
+用 [测试夹具](../tests/conftest.py#L40) 启动隔离应用，工单放在临时目录。故障注入只替换当前测试对象的向量查询方法。先调用 `invalidate()`，以免缓存命中掩盖模拟故障。
 
 ~~~powershell
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -1054,7 +1054,7 @@ asyncio.run(main())
 | [融合打分](../mcp/knowledge_base.py#L132) | `scores`、`title_hits`、`value` | 单步算出两路贡献和标题奖励 |
 | [mcp/tool_manager.py 第 438 行](../mcp/tool_manager.py#L438) | `candidates`、`top_k`、`self._client` | 判断本次会不会真的调用重排模型 |
 | [agents/agent_orchestrator.py 第 204 行](../agents/agent_orchestrator.py#L204) | `docs`、`req.knowledge` | 观察账单 Agent 如何选中退款条款 |
-| [api/service.py 第 315 行](../api/service.py#L315) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
+| [api/service.py 第 324 行](../api/service.py#L324) | `req.knowledge`、`req.trace` | 为什么返回两条来源，回答只引用其中一篇 |
 
 如果断点没有进 `KnowledgeBase.search`，先检查 `skip` 和 `call` 是否命中缓存。`search` 在工作线程执行，调试时也要允许进入线程。需要仔细看融合逻辑时，直接在实验 A 的同步 `kb.search` 上断点可以避开聊天超时。
 
@@ -1151,4 +1151,4 @@ $tests = @(
 
 [评测报告](RELATED_RETRIEVAL.md)对比六组检索结果，并使用真实 API 单独检验阅读效果。这个扩展需要明确指定一份固定公共语料。日常退款问答仍在本讲原流程中执行。
 
-**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 252 行](../api/service.py#L252)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L518) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L239) 怎样把本轮问答写回工作记忆。
+**接着读 [第四讲 · Redis、多层记忆与上下文管理](LEARNING_04_REDIS_MEMORY_CONTEXT.md)**　回到 [`ChatService._turn` 第 253 行](../api/service.py#L253)，沿 [`MemoryManager.get_context`](../memory/conversation_memory.py#L518) 找出“申请退款”这条历史消息从哪里读出，再跟踪 [`add_turn`](../memory/conversation_memory.py#L239) 怎样把本轮问答写回工作记忆。

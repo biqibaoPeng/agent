@@ -2,6 +2,8 @@
 
 EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求生命周期、数据一致性、故障降级、可观测性和评测闭环。
 
+面试准备可先读[九个方向的优化对照](docs/OPTIMIZATION_SUMMARY.md)，再看[14 轮真实模型客服对话](docs/SUPPORT_JOURNEY.md)。后者保留了两次未通过的记录、修复过程和最终逐轮验收结果。
+
 ## 能力边界
 
 - FastAPI 接口覆盖对话、知识库、Skills、工单、监控、指标和评测
@@ -200,6 +202,6 @@ python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
 
 ## 安全和维护提醒
 
-仓库历史曾跟踪过 `.env`。如果其中出现过真实凭据，应在供应商控制台撤销并重新生成。当前工作树已经停止跟踪 `.env`、示例旧配置和本地 Chroma 数据库文件，但不会替用户清理 Git 历史。
+仓库历史曾跟踪过 `.env`。如果其中出现过真实凭据，应在供应商控制台撤销并重新生成。当前版本仅跟踪配置模板 `.env.example`，不跟踪 `.env`、旧配置 `.env.example.env` 和本地数据库 `data/chroma/chroma.sqlite3`。取消跟踪不会从历史提交中清除这些内容。
 
 生产配置应明确 CORS 来源、认证策略、TLS、限流、备份恢复和数据保留期限。备份脚本只对全新 Compose 项目执行恢复，恢复前仍需按实际数据库和合规要求做演练。

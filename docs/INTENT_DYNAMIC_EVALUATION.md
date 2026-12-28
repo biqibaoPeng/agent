@@ -2,7 +2,7 @@
 
 **保留原流程为默认配置。** 在项目自带的 27 条中文模板下，完整方案把中文综合准确率从 81% 提高到 84%，只检索相似示例就达到 87%。完整方案在两个英文公开集上分别下降 7.00 和 7.19 个百分点，同时把模型调用次数翻倍。给英文测试配入同域训练示例后，只检索在两份公开集上合计提高 50.23 个百分点，额外细化又降低 2.43 个百分点。建议优先用脱敏中文样本验证只检索策略。
 
-这里使用同一台机器上的 Qwen2.5-1.5B-Instruct，对比同一条请求经过 [EchoMind 意图识别入口](../core/intent_recognizer.py#L180)后的最终标签。基线为[改造前自研版本 b96c0a2](https://github.com/biqibaoPeng/agent/commit/b96c0a2a9bf8c77ffa83e7a61e0e54b63a2a4e87)对应的静态流程。可直接[复核逐题结果](#如何复核)。
+这里使用同一台机器上的 Qwen2.5-1.5B-Instruct，对比同一条请求经过 [EchoMind 意图识别入口](../core/intent_recognizer.py#L331)后的最终标签。基线为[改造前自研版本 b96c0a2](https://github.com/biqibaoPeng/agent/commit/b96c0a2a9bf8c77ffa83e7a61e0e54b63a2a4e87)对应的静态流程。可直接[复核逐题结果](#如何复核)。
 
 ## 原有模板下的结果
 
@@ -41,7 +41,7 @@
 两份英文集共 659 题。按题数合并，原流程为 189/659（28.68%），只检索为 520/659（78.91%），检索并细化为 504/659（76.48%）。与静态方案比较，完整方案提高 47.80 个百分点。与只检索比较，完整方案净少答对 16 题，降低 2.43 个百分点。
 
 - FineEC-10 的 200 题中，检索已带来 46 个百分点的准确率增益。额外的标签细化改对 11 条、改错 9 条，净多答对 2 条。相比无模型 demo 的 87%，完整方案高 2 个百分点。
-- CureKart 的 459 题中，细化让操作请求从 36 条答对增至 52 条，查询从 275 条降至 243 条，账单从 22 条降至 20 条。相对只检索，准确率下降 3.92 个百分点，固定类别 Macro-F1 提高 1.81 个百分点。只检索的准确率与全部猜查询相同，但固定类别 Macro-F1 为 58.91%，全部猜查询只有 14.28%。三组的转人工正确数均为 0/14。逐条检查发现这 14 条均未命中优先规则，普通规则都返回 `other`。为避免擅自转人工，[识别器会撤回只有模型或向量支持的升级判断](../core/intent_recognizer.py#L229)。单独改标签无法跨过这条业务约束。
+- CureKart 的 459 题中，细化让操作请求从 36 条答对增至 52 条，查询从 275 条降至 243 条，账单从 22 条降至 20 条。相对只检索，准确率下降 3.92 个百分点，固定类别 Macro-F1 提高 1.81 个百分点。只检索的准确率与全部猜查询相同，但固定类别 Macro-F1 为 58.91%，全部猜查询只有 14.28%。三组的转人工正确数均为 0/14。逐条检查发现这 14 条均未命中优先规则，普通规则都返回 `other`。为避免擅自转人工，[识别器会撤回只有模型或向量支持的升级判断](../core/intent_recognizer.py#L388)。单独改标签无法跨过这条业务约束。
 
 补充实验只说明给这些英文基准配入同域示例后的结果。没有将英文示例自动装入客服服务。中文场景仍需在真实脱敏样本上确认收益。
 
@@ -83,7 +83,7 @@ CureKart 补充实验中，动态组 457 次细化里有 58 次回退。细化�
 
 ### 与项目原有评测器核对
 
-将同一批逐题预测回放给 [IntentEvaluator.evaluate](../evaluation/evaluator.py#L149)，每组正确数与主表一致。下表给出原评测器的 Macro-F1 百分数，括号里是它实际参与平均的类别数。主表的固定类别口径便于同集比较。以加入英文示例的 FineEC-10 为例，两组各有 4 条预测超出真值的 5 个类别。只检索组的 4 条落在 2 个额外类别，细化组落在 3 个额外类别，因此原评测器的平均分母从 7 增到 8。
+将同一批逐题预测回放给 [IntentEvaluator.evaluate](../evaluation/evaluator.py#L190)，每组正确数与主表一致。下表给出原评测器的 Macro-F1 百分数，括号里是它实际参与平均的类别数。主表的固定类别口径便于同集比较。以加入英文示例的 FineEC-10 为例，两组各有 4 条预测超出真值的 5 个类别。只检索组的 4 条落在 2 个额外类别，细化组落在 3 个额外类别，因此原评测器的平均分母从 7 增到 8。
 
 | 示例库与数据集 | 原流程 | 只检索 | 检索＋细化 |
 |---|---:|---:|---:|
@@ -98,10 +98,10 @@ CureKart 补充实验中，动态组 457 次细化里有 58 次回退。细化�
 
 思路来自 Park 等的 [ACL 2025 短文 Dynamic Label Name Refinement for Few-Shot Dialogue Intent Classification](https://aclanthology.org/2025.acl-short.3/)。[作者实现](https://github.com/lilabgyutae/Dyanmic/blob/b0665e615cc59d4bc90211a395dc9bae02ccfba2/scripts/model.py#L213-L244)先检索相似样本，按原意图分组并改名，分类后再映射回来。仓库用 Git 子模块固定作者版本。开发时调用了上游的分组提示词和映射解析函数。下面的项目指标由 EchoMind 自己的识别器生成。
 
-1. [应用运行时](../api/service.py#L263)把同一个配置传给聊天编排器和独立的评测编排器。两边使用各自的识别器和缓存。默认 `ECHOMIND_INTENT_STRATEGY=static`。可选 `retrieval` 或 `dynamic`。无模型客户端时两条新路径均跳过。
-2. [识别入口](../core/intent_recognizer.py#L180)先查上下文缓存、判断工单和人工请求、处理追问及物流退款规则。命中高优先级分支会跳过模型，仍计入总样本数。这些规则在三组中相同。
-3. [构造示例](../core/intent_recognizer.py#L262)时，原流程取每类第一条模板。只检索组复用项目的 256 维字符 n-gram 向量，按余弦相似度取前 20 条，保留原标签。动态组继续将这 20 条[按意图分组](../core/intent_recognizer.py#L369)，多请求一次模型生成临时英文名。细化请求只含示例组，用户的当前消息和对话历史仅进入最终分类请求。
-4. 临时名称保留大类前缀，例如 `billing_payment_support`。程序只接受本次映射和稳定枚举，重复名称、未知键和空映射等触发原提示词回退。临时失败不写缓存。全部保留原名的响应单独计数。最终分类失败走已有兜底。别名还原后继续使用[原有加权投票](../core/intent_recognizer.py#L632)，模型、字符向量、规则分别占 0.7、0.2、0.1。
+1. [应用运行时](../api/service.py#L388)把同一个配置传给聊天编排器和独立的评测编排器。两边使用各自的识别器和缓存。该轮实验默认 `ECHOMIND_INTENT_STRATEGY=static`，可选 `retrieval` 或 `dynamic`。[当前项目默认值](../core/settings.py#L43)已按[后续真实模型对照](INTENT_LIVE_BENCHMARK.md)调整为 `retrieval`。无模型客户端时两条新路径均跳过。
+2. [识别入口](../core/intent_recognizer.py#L331)先查上下文缓存、判断工单和人工请求、处理追问及物流退款规则。命中高优先级分支会跳过模型，仍计入总样本数。这些规则在三组中相同。
+3. [构造示例](../core/intent_recognizer.py#L438)时，原流程取每类第一条模板。只检索组复用项目的 256 维字符 n-gram 向量，按余弦相似度取前 20 条，保留原标签。动态组继续将这 20 条[按意图分组](../core/intent_recognizer.py#L570)，多请求一次模型生成临时英文名。细化请求只含示例组，用户的当前消息和对话历史仅进入最终分类请求。
+4. 临时名称保留大类前缀，例如 `billing_payment_support`。程序只接受本次映射和稳定枚举，重复名称、未知键和空映射等触发原提示词回退。临时失败不写缓存。全部保留原名的响应单独计数。最终分类失败走已有兜底。别名还原后继续使用[原有加权投票](../core/intent_recognizer.py#L830)，模型、字符向量、规则分别占 0.7、0.2、0.1。
 
 用[上游源码核验](../scripts/verify_intent_evidence.py)固定两侧使用项目字符向量与内置模板，直接调用作者的 `retrieve_similar_examples` 和 `get_intent_renaming_prompt`。100 条中文题的前 20 条示例集合、逐位相似度和意图分组一致。98 条顺序完全一样，另 2 条只在相同分数内换位。该检查只验证固定特征后的检索和分组。
 
@@ -111,7 +111,7 @@ CureKart 补充实验中，动态组 457 次细化里有 58 次回退。细化�
 
 - [中文综合](../evaluation/datasets/intent_support_zh.json)为本次人工构造的 100 条回归题，10 类各 10 条，其中 5 条含历史。[中文物流](../evaluation/datasets/shipping.json)为既有的 10 条意图题。两组之间没有完全相同的问题，与内置模板也没有规范化后完全相同的文本。二者均不能代表线上真实分布。
 - [FineEC-10](https://github.com/Liangchenrui/FineEC-10/tree/352079069bb49ca27f97cde99ef6a1f27de1320b)保留 200 条测试题，按[现有映射](../evaluation/intent_benchmark.py#L16)将 10 类合并到 5 类。旧规则的开发参考过这一基准，因此结果用于项目回归，不能视为独立盲测。
-- [作者仓库中的 HINT3 CureKart](https://github.com/lilabgyutae/Dyanmic/tree/b0665e615cc59d4bc90211a395dc9bae02ccfba2/datasets/Hint3)保留测试文件的全部 459 行，规范化后有 455 个不同问题。测试中出现 20 个原标签，按[项目映射](../evaluation/dynamic_label_benchmark.py#L26)合并到 6 类。查询类包含商品推荐等问题，类别分布明显偏斜。
+- [作者仓库中的 HINT3 CureKart](https://github.com/lilabgyutae/Dyanmic/tree/b0665e615cc59d4bc90211a395dc9bae02ccfba2/datasets/Hint3)保留测试文件的全部 459 行，规范化后有 455 个不同问题。测试中出现 20 个原标签，按[项目映射](../evaluation/dynamic_label_benchmark.py#L30)合并到 6 类。查询类包含商品推荐等问题，类别分布明显偏斜。
 - [评测器](../evaluation/dynamic_label_benchmark.py)按数据源顺序对三组分别创建识别器。只有输入及已有历史可用于预测。补充实验中的训练示例来自各自的训练文件，仅调用 `learn()` 更新内存模板，不训练模型权重。先折叠空白和大小写，再排除与测试文本相同的训练题。FineEC-10 使用 300/300 条，CureKart 使用 592/599 条。
 - 准确率为正确数除以全部题数。Macro-F1 固定对该集合真值中出现的类别取算术平均。预测到集合外的标签记错，不增加平均的分母。现有 `/eval/run` 及旧单组脚本使用真值和预测标签的并集，两种口径的 Macro-F1 不能直接混用。这里的百分点变化均从未舍入的结果计算。
 - [本地模型适配器](../scripts/intent_local_model.py)使用 [Qwen2.5-1.5B-Instruct 固定版本](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/tree/989aa7980e4cf806f80c7fef2b1adb7bc71aa306)，Windows Python 3.11.9、RTX 4060 Laptop、PyTorch 2.11.0+cu128、Transformers 5.27.1、BF16。用聊天模板贪心解码，随机种子 42，每批最多 16 条，每次生成最多 256 个新 token。模型文件 SHA-256 为 `dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee`。硬件、批次和依赖变化可能影响边界预测。
@@ -156,4 +156,4 @@ $env:HF_HUB_OFFLINE = "1"
 
 Windows Python 3.11.9 与断网 Linux 容器 Python 3.12.16 分别通过 174 项测试，行覆盖率均为 90.64%，其中识别器为 94.5%。两端均通过依赖检查、Ruff 检查与格式检查。Compose 配置校验通过。两端使用 `-W default` 时各有 113 条 Chroma 访问 Pydantic 弃用属性的警告。
 
-[请求级测试](../tests/test_provider.py#L185)通过模拟供应商检查聊天和独立评测配置，[OpenAI Responses 测试](../tests/test_openai_responses.py)检查两次请求及标签还原。另在断网容器启动完整 demo，设置 `dynamic` 后默认评测 8/8、物流评测 14/14，退款追问、复合路由、并发建单、版本冲突和已结单查询均通过。独立物流验证 13/13 轮命中关键词，无模型请求。
+[请求级测试](../tests/test_provider.py#L252)通过模拟供应商检查聊天和独立评测配置，[OpenAI Responses 测试](../tests/test_openai_responses.py)检查两次请求及标签还原。另在断网容器启动完整 demo，设置 `dynamic` 后默认评测 8/8、物流评测 14/14，退款追问、复合路由、并发建单、版本冲突和已结单查询均通过。独立物流验证 13/13 轮命中关键词，无模型请求。

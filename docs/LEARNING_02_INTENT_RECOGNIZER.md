@@ -135,7 +135,7 @@ self.cache_misses += 1
 
 优先规则命中后，分类分数直接取 `1.0`。优先查询强制使用 `LOW`，所以“查询转人工的紧急工单”虽然有“紧急”和“转人工”，仍会进入 [`_ticket_query`](../agents/agent_orchestrator.py#L544)。查不到合适的编号时会请用户补充，查询分支不创建新工单。
 
-优先分类跳过意图模型和知识检索。[回执里的固定指令](../core/handoff.py#L6)直接用当前用户身份查库。Live 下带完整编号的自然语言查询仍可能通过 [`ticket_status` 工具](../agents/agent_orchestrator.py#L254)让模型组织回答。工具调用失败时，后端会尝试直接查状态。明确转人工则可以直接进入建单流程。两条路径最后都可以写本轮记忆。
+优先分类跳过意图模型和知识检索。[回执里的固定指令](../core/handoff.py#L7)直接用当前用户身份查库。Live 下带完整编号的自然语言查询仍可能通过 [`ticket_status` 工具](../agents/agent_orchestrator.py#L254)让模型组织回答。工具调用失败时，后端会尝试直接查状态。明确转人工则可以直接进入建单流程。两条路径最后都可以写本轮记忆。
 
 ### 4.1 三个看似相近的词，后果不同
 
@@ -334,7 +334,7 @@ if intent == IntentCategory.ESCALATION:
 
 **第二处，编排器产生升级建议。** [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L483) 会处理明确升级和紧急请求，也会检查回答建议、执行失败等情况。因此 `intent != escalation` 的请求仍可能产生 `escalated=True`。工单查询走独立的只读分支。
 
-**第三处，业务层检查并执行。** [`Pipeline.run`](../api/service.py#L140) 对用户明确拒绝人工、且升级原因不属于 `urgent` 或 `requested` 的情况撤销自动升级。最后由 [`ChatService._turn`](../api/service.py#L274) 调用 [`TicketStore.register`](../tools/tickets.py#L75)。数据库可以返回已有的活动工单号。`trace` 中的 `create_ticket` 表示调用了建单逻辑，并不保证新插入一行，更不代表已有人工坐席接听。
+**第三处，业务层检查并执行。** [`Pipeline.run`](../api/service.py#L140) 对用户明确拒绝人工、且升级原因不属于 `urgent` 或 `requested` 的情况撤销自动升级。最后由 [`ChatService._turn`](../api/service.py#L283) 调用 [`TicketStore.register`](../tools/tickets.py#L75)。数据库可以返回已有的活动工单号。`trace` 中的 `create_ticket` 表示调用了建单逻辑，并不保证新插入一行，更不代表已有人工坐席接听。
 
 **跟一次网关中断。** 如果启用了自适应检索，且没有绑定订单工作流，全部回答尝试失败时，业务层会撤销由失败触发的自动建单。此时 `trace` 中出现 `answer_unavailable`，`degraded=true`，`ticket_id` 为空，候选文档也不会展示。请用户稍后重试，用户主动要求转人工后才能进入对应的快速通道。拒绝转人工时不会再次提示。紧急请求、部分协作成功、模型主动建议升级等分支另行处理。旧的 `full` 模式仍可在全部失败时自动建单。用 [503 对照测试](../tests/test_retrieval_deadline.py) 同时核对响应和 SQLite。
 

@@ -20,6 +20,32 @@
 - `static` 到 `retrieval` 改对 229 条、改错 38 条。双语提示、示例检索与投票仲裁同时变化，18.69 个百分点不能全部归功于其中一项，也不能当作本次默认值切换的收益。
 - 物流第 3 条“我想改一下收货地址”在旧分支得到 `account`，检索分支得到 `request`。中文客服第 81 条追问“那还需要几天呢？”在检索分支的模型判断为 `query`，融合后变成了错误的 `request`。模型与最终决策均保留在 JSON 内。
 
+## 切换默认值的收益是否显著
+
+对五份脱敏记录调用[项目的逐题配对统计](../evaluation/dynamic_label_benchmark.py#L165)，不剔除有模型请求失败的样本。以同一题上旧策略答错、新策略答对为改善，反方向为退步。
+
+| 策略切换 | 改善 | 退步 | 都正确 | 都错误 | 双侧精确 McNemar p |
+| --- | --- | --- | --- | --- | --- |
+| adaptive → retrieval | 5 | 2 | 843 | 172 | 0.453125 |
+| retrieval → dynamic | 1 | 0 | 848 | 173 | 1.000000 |
+
+两次切换都缺乏稳定准确率增长的证据。保留 Retrieval 的依据是同样的逻辑调用数下少量净收益、无需按输入语言切分，以及动态标签额外的调用成本。按两组都没有失败请求的题目作敏感性分析，第一组比较为 4 个改善、2 个退步，p = 0.6875。不能用这次筛选替换原评测结果。
+
+从项目根目录用 PowerShell 离线复算。
+
+```powershell
+@'
+from scripts.verify_live_intent import load_reports, paired
+cases = list(load_reports().values())
+gold = [v for case in cases for v in case["gold"]]
+def labels(arm):
+    return [v for case in cases for v in case["systems"][arm]["predictions"]]
+
+for a,b in [("adaptive", "retrieval"), ("retrieval", "dynamic")]:
+    print(a, b, paired(gold, labels(a), labels(b)))
+'@ | python -X utf8 -
+```
+
 ## 计分与溯源
 
 [评测器](../evaluation/live_intent_benchmark.py)每题每组创建独立识别器，同题完全相同的模型输入才复用请求，失败也共享。按项目的最终路由标签计分，规则命中、失败回退均保留。共记录 2,114 次去重请求，其中 2,075 次完成，39 次未完成。没有用补测替换首轮。此前发出停止指令时，只核对了 CureKart 304/459 断点，未确认后台任务退出。之后旧任务仍写入了 848 次请求，最后一次落盘在 2026-12-21 12:51:46 UTC。本报告复核现存文件，没有为此重新请求模型。

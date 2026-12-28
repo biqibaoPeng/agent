@@ -2,7 +2,7 @@
 
 本文按代码真实执行顺序学习 EchoMind，先覆盖启动入口、运行时组装、/chat 请求链路和 AgentOrchestrator。
 
-**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L244) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L63) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L468) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L272)。下文的片段只摘录与当前步骤有关的分支。
+**建议先下四个断点。** 第一个放在 [`lifespan`](../api/main.py#L71) 看资源如何创建，第二个放在 [`ChatService._turn`](../api/service.py#L244) 看用户和会话，第三个放在 [`Pipeline.run`](../api/service.py#L63) 看问法和检索条件，第四个放在 [`AgentOrchestrator.run`](../agents/agent_orchestrator.py#L468) 看分发结果。完成回答后继续到 [`_turn` 的建单与记忆写入](../api/service.py#L283)。下文的片段只摘录与当前步骤有关的分支。
 
 ## 相关文件
 
@@ -113,7 +113,7 @@ AsyncExitStack 按逆序释放资源
 
 ## 4. Runtime.open 组装模块
 
-入口在 [`Runtime.open`](../api/service.py#L327)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
+入口在 [`Runtime.open`](../api/service.py#L336)。它 在 demo 中禁用模型，在 live 中按 provider 构造共享客户端或接收调用方传入的客户端。chroma_client 可用于注入隔离测试存储。接着依次组装业务模块。
 
 ~~~python
 runtime.skills = SkillManager(...)
@@ -321,7 +321,7 @@ async with asyncio.timeout(self.settings.chat_timeout) as timer:
 
 这里有两个关键设计。
 
-第一是整轮对话的总超时，默认 45 秒，超时后路由层返回 504。[自适应条件](../core/settings.py#L49)满足时，服务从同一个时钟计算可选步骤的截止时间。意图模型、改写和重排共用前 30 秒。比如前两步已用 24 秒，重排只剩不到 6 秒。不管之前花了多久，总时限都不会重置。
+第一是整轮对话的总超时，默认 45 秒，超时后路由层返回 504。[自适应条件](../core/settings.py#L49)满足时，服务从同一个时钟计算可选步骤的截止时间。在允许自适应检索的业务管道中，意图模型、改写和重排共用前 30 秒。专属 Agent 失败后的可选备用回答也不能越过这个截止时间。比如前两步已用 24 秒，重排只剩不到 6 秒。不管之前花了多久，总时限都不会重置。
 
 第二是同会话串行化。`ChatService` 预先创建 128 个锁，通过用户和会话 ID 的哈希选择锁。同一实例内，同一会话的读写串行执行，等待锁的时间也计入超时。不同会话可能落在同一个锁上，多进程之间不会共享这些锁。
 
@@ -342,6 +342,8 @@ req.memory_degraded = ctx.degraded
 ~~~
 
 进入 [`_attach_history`](../api/service.py#L224)。demo 继续使用本地短历史和格式化上下文。Live 的普通业务请求只允许必要的上一问主题和有限的表达偏好。独立新问题通常拿不到任何旧消息，`has_prior_context` 仍能阻止后续轮次被当成无历史的首问。本人偏好查询另用经过筛选的只读资料，见[第四讲](LEARNING_04_REDIS_MEMORY_CONTEXT.md#context)。
+
+[陈述偏好](../api/service.py#L256)和询问偏好有不同的执行路径。已登录的 Live 用户启用时间检索和证据核验，且没有绑定订单工作流时，“我的常用日历视图是周视图”可以直接得到“收到。”。只匹配范围很窄的陈述，跳过业务问答，保留普通写回。“我的常用日历视图是什么”仍要凭历史记录作答。优先请求在这一步之前已经分流。
 
 之后注入受控工单查询函数。
 
@@ -421,7 +423,7 @@ if result.reranked:
 result = await self.orch.run(req)
 ~~~
 
-`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L136)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L274) 的结果。
+`Pipeline` 在编排前准备检索和意图，在编排后还会[检查升级原因](../api/service.py#L136)。`AgentOrchestrator` 负责选择与执行 Agent。工单是否真的写入数据库，要再看 [`ChatService._turn`](../api/service.py#L283) 的结果。
 
 ## 10. AgentOrchestrator 数据结构
 
@@ -583,7 +585,10 @@ if (
 ):
     fallback = self._best_agent(AgentType.GENERAL)
     if fallback:
-        response = await fallback.handle(req)
+        retry = await before_deadline(req.optional_retrieval_until, fallback.handle, req)
+        if retry is not None:
+            return retry
+        req.trace.append("fallback_budget_exhausted")
 ~~~
 
 流程是：
@@ -591,12 +596,14 @@ if (
 ~~~text
 技术 Agent 失败
   ↓
-尝试 GeneralAgent
+剩余时间允许时尝试 GeneralAgent
   ↓
-仍然失败
+备用回答失败或超时
   ↓
 返回人工升级或不可用结果
 ~~~
+
+[受控慢响应实验](../tests/test_agent_retry_budget.py)把总时限缩为 1.8 秒，备用调用的截止点为 1.2 秒。首次回答如果一直阻塞，外层依然返回 504。首次回答失败后若没有时间再次请求，`before_deadline` 直接跳过调用。如果重试已经发出，则取消本次等待。这样写回还有时间执行。取消本地等待不能保证上游也已停止计费。
 
 **面试时把三种结果分开讲。** 如果用户主动转人工或发出最高紧急度请求，业务层登记工单。如果专属 Agent 失败而通用 Agent 成功，仍可返回答案，`degraded=true`。如果所有回答尝试都失败，旧的 `full` 路径可能因 `reason="failed"` 自动建单。自适应启用且未绑定订单工作流时，当前服务会清除这类升级和未获采纳的来源，返回 `answer_unavailable`，并允许用户稍后重试。部分协作成功和模型给出的升级建议还要单独看 `run_parallel` 与 `declined_handoff`。可用 [503 故障测试](../tests/test_retrieval_deadline.py) 比较响应与 SQLite 中的实际行数。
 
@@ -621,9 +628,9 @@ resp = await self._client.messages.create(**params)
 
 ## 14. 受控工单工具
 
-先看[回执生成器](../core/handoff.py#L6)和 [AgentOrchestrator._ticket_query](../agents/agent_orchestrator.py#L544)。同一个查询意图有三条分支。
+先看[回执生成器](../core/handoff.py#L12)和 [AgentOrchestrator._ticket_query](../agents/agent_orchestrator.py#L544)。同一个查询意图有三条分支。
 
-1. 对整行 `查询工单 <编号>`，后端直接执行 [ChatService 绑定的读取函数](../api/service.py#L264)，用真实用户身份和唯一编号查 SQLite。成功时追踪为 `intent → ticket_status`，`agents` 为空，模型调用为零。
+1. 对整行 `查询工单 <编号>`，后端直接执行 [ChatService 绑定的读取函数](../api/service.py#L267)，用真实用户身份和唯一编号查 SQLite。成功时追踪为 `intent → ticket_status`，`agents` 为空，模型调用为零。
 2. 对“请问工单〈编号〉的进度如何”这类自然语言，Live 模式仍会把只读的 [ticket_status 工具](../agents/agent_orchestrator.py#L254)交给模型。函数参数只准使用本轮给出的那个编号。后端再次检查工具名、字段集合和编号。工具失败时尝试查库，标记 `ticket_lookup_fallback` 与降级。
 3. 编号缺失或一次出现多个编号时，请用户补充一个完整编号，不读任何工单。
 

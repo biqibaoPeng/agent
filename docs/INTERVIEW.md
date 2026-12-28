@@ -36,6 +36,7 @@ Agent 岗先讲一条能复查的因果链。一题需要比较两部电影导�
 python -m scripts.verify_sirerag --case 3538d5329c9d5309a2e6
 python -m scripts.verify_sirerag --case 98d94a62a849a0d3839f
 python -m scripts.verify_memory --case m07
+python -m scripts.check_support_journey
 python -m scripts.verify_lightmem --case repeat-01
 python -m scripts.verify_lightmem --case mixed-07
 python -m scripts.verify_privacy --case follow-refund-02
@@ -81,6 +82,8 @@ HTTP
 ### 故障降级
 
 工具调用有参数校验、超时和熔断。Redis 断连时读取有界本地快照并保留待确认写入，恢复后和远端数据合并。Chroma 或模型不可用时，显式人工请求和工单查询仍走后端只读或写入路径，普通问答返回 degraded。
+
+**现场讲一次跨模块失败。** [三次连续对话](SUPPORT_JOURNEY.md)使用相同的 14 个问题。第一次查单状态正确，仍因两次等待模型失败而降级。精确查单指令改为按登录身份直接读库后，第二次又出现普通追问超时。少一轮写回，意味着第八次提问还凑不够压缩需要的 16 条消息。把备用回答纳入同一个截止时间后，受控慢响应测试从 2/4 变为 4/4，第三次真实运行完整通过。必要的首次回答如果始终没有返回，服务仍会超时。
 
 ### Agent 安全
 

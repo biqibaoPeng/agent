@@ -86,15 +86,15 @@ prometheus 独立启动 ──────────────────�
 
 ### 2.2 Python 入口
 
-[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L327) 真正打开资源。
+[Dockerfile 最后一行](../Dockerfile#L85) 执行 uvicorn api.main:app。模块导入会执行 [app = create_app()](../api/main.py#L305)，进入 lifespan 后才由 [Runtime.open](../api/service.py#L336) 真正打开资源。
 
 建议按这个顺序打断点。
 
-1. [设置模式和模型客户端](../api/service.py#L331)，demo 不创建外部模型客户端。
-2. [加载 Skills 和知识库](../api/service.py#L349)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
-3. [创建 MemoryManager](../api/service.py#L361)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
-4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L374)，knowledge_search 绑定当前知识库。
-5. [启动监控并 yield runtime](../api/service.py#L404)，请求开始时才能通过 request.app.state.runtime 取得资源。
+1. [设置模式和模型客户端](../api/service.py#L340)，demo 不创建外部模型客户端。
+2. [加载 Skills 和知识库](../api/service.py#L358)，远程 Chroma 使用 chromadb:8000，demo 使用本地嵌入配置。
+3. [创建 MemoryManager](../api/service.py#L370)，工作记忆可连接 Redis，情景集合复用 Chroma 客户端。
+4. [打开工单、工具和 AgentOrchestrator](../api/service.py#L383)，knowledge_search 绑定当前知识库。
+5. [启动监控并 yield runtime](../api/service.py#L413)，请求开始时才能通过 request.app.state.runtime 取得资源。
 
 AsyncExitStack 按注册逆序释放资源。初始化中途失败时，已登记的资源也会执行清理。
 
