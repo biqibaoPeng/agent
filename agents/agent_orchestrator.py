@@ -121,6 +121,7 @@ class Request:
     has_prior_context: bool = False
     uncovered_policy: bool = False
     recall_target: tuple[int, str] | None = field(default=None, repr=False)
+    missing_recall_path: bool = False
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -227,6 +228,9 @@ class BaseAgent:
             }
         ]
         if req.recall_records is not None:
+            if req.missing_recall_path:
+                req.trace.extend(["memory_missing_path", "memory_insufficient"])
+                return "不清楚"
             response = await self._client.messages.create(
                 model=self._model,
                 max_tokens=256,

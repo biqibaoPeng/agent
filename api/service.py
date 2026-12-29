@@ -27,7 +27,7 @@ from evaluation.evaluator import EndToEndEvaluator
 from mcp.knowledge_base import KnowledgeBase
 from mcp.tool_manager import MCPToolManager, Tool
 from memory.conversation_memory import MemoryManager
-from memory.episode_subjects import linked_target
+from memory.episode_subjects import linked_target, requested_path
 from memory.summary_budget import SummaryBudget, is_preference_statement
 from monitor.performance_monitor import PerformanceMonitor
 from tools.tickets import TicketStore
@@ -334,6 +334,15 @@ class ChatService:
                     req.recall_records = personal_recall.records(ctx)
                     if options.get("links"):
                         req.recall_target = linked_target(req.message, req.recall_records)
+                        if (
+                            requested_path(req.message)
+                            and not ctx.recent_messages
+                            and not req.recall_target
+                        ):
+                            # Do not expose unrelated archive records or ask a model to
+                            # complete a missing property from a different object.
+                            req.recall_records = []
+                            req.missing_recall_path = True
                 elif self.pipeline.shipping_workflow is None:
                     preference = is_preference_statement(req.message)
 

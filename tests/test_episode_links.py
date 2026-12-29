@@ -158,8 +158,9 @@ async def test_api_scope_and_original_evidence_when_the_other_account_has_newer_
             "memory_supported",
         ]
         assert not row["ticket_id"] and not row["sources"] and not row["degraded"]
-        assert fetch.call_count == 2
-        for call, name in zip(fetch.call_args_list, ["星河店", "青鸟柜"], strict=True):
+        collection.query.assert_not_called()
+        assert fetch.call_count == 3
+        for call, name in zip(fetch.call_args_list, ["常用门店", "星河店", "青鸟柜"], strict=True):
             assert call.kwargs == dict(
                 where=subject_filter("alice", name),
                 where_document={"$contains": name},

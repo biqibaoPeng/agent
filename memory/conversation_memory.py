@@ -23,7 +23,7 @@ from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
-from memory.episode_subjects import subject_filter, subject_metadata
+from memory.episode_subjects import exact_history, requested_path, subject_filter, subject_metadata
 from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
 
 logger = logging.getLogger(__name__)
@@ -135,6 +135,7 @@ class MemoryManager:
         if memory_summary not in ("standard", "adaptive"):
             raise ValueError("Invalid memory summary mode")
         # Remote Chroma servers may implement missing-key filters differently.
+        self._explicit_paths = memory_links and memory_retrieval == "temporal"
         self._index_subjects = bool(
             memory_links and not chroma_host and memory_retrieval == "temporal"
         )
@@ -440,7 +441,7 @@ class MemoryManager:
         except Exception:
             logger.warning("情景记忆归档失败")
 
-    def _linked_history(self, user, query, episodes):
+    def _linked_history(self, user, query, episodes, *, fields=()):
         def lookup(value):
             # Constrain the DB operation before reading and check ownership again
             # before the join. No unfiltered retry on an error or truncated result.
@@ -466,6 +467,8 @@ class MemoryManager:
                 result.append(Episode.from_record(doc, meta))
             return result
 
+        if fields:
+            return exact_history(fields, lookup)
         safe = [episode for episode in episodes if personal_recall.safe_text(episode.text)]
         return linked_selection(query, safe, lookup)
 
@@ -474,6 +477,20 @@ class MemoryManager:
             return []
         try:
             temporal = self.memory_retrieval == "temporal"
+            if links and temporal and self._explicit_paths and not user.startswith("guest:"):
+                fields = requested_path(query)
+                if fields:
+                    # One scoped root lookup replaces the vector search, with at most
+                    # two further lookups under the existing shared deadline.
+                    try:
+                        async with asyncio.timeout(0.5):
+                            selected = await asyncio.to_thread(
+                                self._linked_history, user, query, (), fields=fields
+                            )
+                        return self._display_windows(selected)
+                    except Exception:
+                        logger.warning("精确历史查询不可用，使用时间排序")
+                        links = False
             rows = await asyncio.to_thread(
                 self._episodic.query,
                 query_texts=[query],

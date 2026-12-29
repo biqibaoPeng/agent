@@ -16,7 +16,7 @@ _HISTORY = re.compile(
 )
 _SELF = re.compile(r"我|\b(?:my|me|i)\b", re.I)
 _QUESTION = re.compile(
-    r"什么|哪个|哪种|哪家|哪一|哪里|在哪|哪位|多少|多久|[?？]|回忆|记得|告诉我|提醒我|复述|说一下|\b(?:what|which|where|when)\b",
+    r"什么|哪个|哪种|哪家|哪一|哪里|在哪|哪位|哪天|哪年|哪月|何时|多少|多久|几点|星期几|周几|礼拜几|[?？]|回忆|记得|告诉我|提醒我|复述|说一下|\b(?:what|which|where|when)\b",
     re.I,
 )
 _BUSINESS = re.compile(
@@ -79,7 +79,7 @@ _OTHER_TOPIC = re.compile(
     re.I,
 )
 _RECALL_QUERY = re.compile(
-    r"什么|哪|多少|多久|几天|何时|几号|谁|叫啥|回忆|记得|告诉我|复述|提醒我|"
+    r"什么|哪|多少|多久|几天|何时|几号|几点|星期几|周几|礼拜几|谁|叫啥|回忆|记得|告诉我|复述|提醒我|"
     r"\b(?:what|which|where|when|who|how many|do you remember)\b",
     re.I,
 )
