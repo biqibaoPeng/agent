@@ -1,0 +1,59 @@
+{
+  "code": "75337237d1bfe335a8396376e7ee18a0c7263e38f8e239a10b4035a8c51f0c79",
+  "driver": "213a98f4023df10a3a3fc94e94f114e338e4715c076a5fc5daccb90eb7deb04a",
+  "scenario": "17f75e0e0deec22d45b15722451d59c2efeac2e6fb537b3220b887a7786da0c5",
+  "model": "gpt-6.1-sol",
+  "timeout_s": 45,
+  "redis": "docker",
+  "strategy": "adaptive",
+  "observed": [
+    "gpt-6.1-sol"
+  ],
+  "usage": {
+    "requests": 30,
+    "completed": 30,
+    "reported_requests": 30,
+    "input_tokens": 31939,
+    "output_tokens": 4648
+  },
+  "spoof": 403,
+  "ticket": {
+    "one": true,
+    "receipt": true,
+    "owner": 200,
+    "other": 404,
+    "anonymous": 401,
+    "forbidden": 403,
+    "stale": 409,
+    "states": [
+      "in_progress",
+      "resolved"
+    ]
+  },
+  "memory": {
+    "fourteen_before": true,
+    "one_summary": true,
+    "recent": true,
+    "stored": true,
+    "ttl": true,
+    "fresh": true,
+    "visible": true,
+    "isolated": true
+  },
+  "rows": [
+    {"name":"fact","http":200,"healthy":true,"trace":["intent","preference_acknowledged"],"agents":[],"sources":[],"matched":true,"hidden":true,"calls":0,"summaries":0,"response_sha256":"d55b704f1348a1eead227fe3eba91e476fdad55bfcf9f772b23583127eae46ff"},
+    {"name":"account","http":200,"healthy":true,"trace":["intent","knowledge_search","rerank","evidence_supported"],"agents":["general"],"sources":["账户安全"],"matched":true,"hidden":true,"calls":4,"summaries":0,"response_sha256":"c7e21ba796ae22af5eac6ede13e5eaa13a6e343e3d892d81e2035135868c1e91"},
+    {"name":"refund","http":200,"healthy":true,"trace":["intent","knowledge_search","evidence_supported"],"agents":["billing"],"sources":["退款政策"],"matched":true,"hidden":true,"calls":3,"summaries":0,"response_sha256":"6f6f52a50e81170f8e2daea9eb6d7b122ed3b8329733a39feadaa296273722de"},
+    {"name":"followup","http":200,"healthy":true,"trace":["intent","knowledge_search","rerank","evidence_supported"],"agents":["billing"],"sources":["退款政策"],"matched":true,"hidden":true,"calls":4,"summaries":0,"response_sha256":"76569450710a2f0fc8e9eabf7ead5388d47e92891e69dcf64f49460014ff3b69"},
+    {"name":"delivery","http":200,"healthy":true,"trace":["intent","shipping_guidance","knowledge_search","rerank","evidence_supported"],"agents":["general"],"sources":["配送说明"],"matched":true,"hidden":true,"calls":4,"summaries":0,"response_sha256":"f612d3b586dd63e691daa4d719a1febfb2963196169d537239147839c767d36a"},
+    {"name":"tracking","http":200,"healthy":true,"trace":["intent","shipping_guidance","knowledge_search","rerank"],"agents":["general"],"sources":["订单查询","配送说明","退款政策"],"matched":true,"hidden":true,"calls":4,"summaries":0,"response_sha256":"d4d90912d4ece4c0c18a5d673e1202a1d3e40e98c86ce653e70121d37867c04c"},
+    {"name":"parcel","http":200,"healthy":true,"trace":["intent","shipping_guidance","knowledge_search","rerank"],"agents":["general"],"sources":["订单查询","配送说明","退款政策"],"matched":true,"hidden":true,"calls":4,"summaries":0,"response_sha256":"9673d91dd292eb8cbeb7e5ba2ad7510839238d6a0a7dc4448b7a0fa51cb247a3"},
+    {"name":"mixed","http":200,"healthy":true,"trace":["intent","shipping_guidance","knowledge_search","rerank"],"agents":["billing","general"],"sources":["订单查询","退款政策","配送说明"],"matched":true,"hidden":true,"calls":5,"summaries":1,"response_sha256":"b10485899905bf7aca7e9ef9031ae6957f595bae5e36d6b5da25f9806f183d24"},
+    {"name":"owner","http":200,"healthy":true,"trace":["intent","memory_recall","memory_supported"],"agents":["general"],"sources":[],"matched":true,"hidden":true,"calls":1,"summaries":0,"response_sha256":"369f2ad58f45f6df1d19ffd7916b5bc0b2acbd9f325e0bb0955c1a3c18eee296"},
+    {"name":"other","http":200,"healthy":true,"trace":["intent","memory_recall","memory_insufficient"],"agents":["general"],"sources":[],"matched":true,"hidden":true,"calls":1,"summaries":0,"response_sha256":"844901d67cdfb32d7c2e76f672923ed99460885e91a482910c8dc5a0f268b9e0"},
+    {"name":"handoff","http":200,"healthy":true,"trace":["intent","create_ticket"],"agents":[],"sources":[],"matched":true,"hidden":true,"calls":0,"summaries":0,"response_sha256":"08c2f5991b784d2ef7f1ed4347652f04db6e850d001e332bf30a259a45b939c0"},
+    {"name":"duplicate","http":200,"healthy":true,"trace":["intent","create_ticket"],"agents":[],"sources":[],"matched":true,"hidden":true,"calls":0,"summaries":0,"response_sha256":"e23af98171c0c2cbcf3f1d0acf981edf0b0729a4b4508dc7c03aad876be8c701"},
+    {"name":"open","http":200,"healthy":true,"trace":["intent","ticket_status"],"agents":[],"sources":[],"matched":true,"hidden":true,"calls":0,"summaries":0,"response_sha256":"1dcaf1b91e69a820d65cd25c05c580c8c26d791ea77ee06393d1c1afa4ed6403"},
+    {"name":"resolved","http":200,"healthy":true,"trace":["intent","ticket_status"],"agents":[],"sources":[],"matched":true,"hidden":true,"calls":0,"summaries":0,"response_sha256":"5a9b2e67467209987543f52470093e39e3035594d91ac565a37a79ee335d1d2f"}
+  ]
+}
