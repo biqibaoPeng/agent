@@ -120,6 +120,7 @@ class Request:
     recall_records: list[str] | None = None
     has_prior_context: bool = False
     uncovered_policy: bool = False
+    recall_target: tuple[int, str] | None = field(default=None, repr=False)
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -230,11 +231,12 @@ class BaseAgent:
                 model=self._model,
                 max_tokens=256,
                 temperature=0,
-                system=personal_recall.INSTRUCTION,
+                system=personal_recall.INSTRUCTION
+                + (personal_recall.LINK_INSTRUCTION if req.recall_target else ""),
                 messages=messages,
             )
             value, event = personal_recall.checked_answer(
-                extract_text_content(response.content), req.recall_records
+                extract_text_content(response.content), req.recall_records, target=req.recall_target
             )
             req.trace.append(event)
             req.provider_failed |= event == "memory_invalid"

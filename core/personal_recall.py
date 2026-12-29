@@ -156,6 +156,22 @@ def records(context):
     return result
 
 
+LINK_INSTRUCTION = """
+用户在问自己以前记录的内容。按序核对每一条关系，前一条的值应当等于下一条描述的对象。
+如果链条完整、没有冲突而且最后的属性正是用户所问，返回最后一条的序号和其中逐字记录的属性值。
+个人记录里的名称、偏好或日程只表示用户当时的说法，不能用来证明实际的营业安排或服务承诺。
+链条不全、同名有歧义或涉及敏感信息、业务规则和操作时，仍然只返回 {"index":null,"value":""}。
+"""
+
+
+def archived_body(item: str) -> str:
+    header = _WINDOW.match(item)
+    if not header:
+        return ""
+    body = item[header.end() :]
+    return body if safe_text(body) else ""
+
+
 def render(items):
     return "\n".join(f"[{i}] {text}" for i, text in enumerate(items))
 
@@ -166,12 +182,14 @@ class Selection(BaseModel):
     value: str = Field(max_length=64)
 
 
-def checked_answer(raw, items):
+def checked_answer(raw, items, *, target: tuple[int, str] | None = None):
     try:
         parsed = Selection.model_validate_json(raw)
         value = parsed.value.strip()
         if parsed.index is None and not value:
             return "不清楚", "memory_insufficient"
+        if target is not None and (parsed.index, value) != target:
+            return "不清楚", "memory_invalid"
         if parsed.index is not None and parsed.index < len(items):
             text = _WINDOW.sub("", items[parsed.index]).removeprefix("[最近对话] ")
             if value and value in text and value.isprintable() and safe_text(value):

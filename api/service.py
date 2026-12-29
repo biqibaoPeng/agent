@@ -27,6 +27,7 @@ from evaluation.evaluator import EndToEndEvaluator
 from mcp.knowledge_base import KnowledgeBase
 from mcp.tool_manager import MCPToolManager, Tool
 from memory.conversation_memory import MemoryManager
+from memory.episode_subjects import linked_target
 from memory.summary_budget import SummaryBudget, is_preference_statement
 from monitor.performance_monitor import PerformanceMonitor
 from tools.tickets import TicketStore
@@ -331,6 +332,8 @@ class ChatService:
             if private_recall:
                 if personal_recall.eligible(req.message):
                     req.recall_records = personal_recall.records(ctx)
+                    if options.get("links"):
+                        req.recall_target = linked_target(req.message, req.recall_records)
                 elif self.pipeline.shipping_workflow is None:
                     preference = is_preference_statement(req.message)
 
