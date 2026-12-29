@@ -5,6 +5,8 @@
 !.coveragerc
 !ruff.toml
 !tests/
+!docs/evidence/*.json
+!docs/evidence/**/*.json
 !scripts/
 !agents/
 !api/

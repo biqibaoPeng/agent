@@ -6,7 +6,7 @@ services:
   # ── Redis 缓存（工作记忆）────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    command: ["sh", "-c", "if [ -n \"$REDIS_PASSWORD\" ]; then exec redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\"; else exec redis-server --appendonly yes; fi"]
+    command: ["sh", "-c", "if [ -n \"$$REDIS_PASSWORD\" ]; then exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\"; else exec redis-server --appendonly yes; fi"]
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     volumes:
@@ -17,7 +17,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - 'if [ -n "${REDIS_PASSWORD}" ]; then REDISCLI_AUTH="${REDIS_PASSWORD}" redis-cli ping; else redis-cli ping; fi'
+        - 'if [ -n "$$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping; else redis-cli ping; fi'
       interval: 10s
       timeout: 5s
       retries: 5
@@ -88,6 +88,7 @@ services:
       CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-}"
       ENABLE_PROFILES: "${ENABLE_PROFILES:-false}"
       ECHOMIND_MEMORY_RETRIEVAL: "${ECHOMIND_MEMORY_RETRIEVAL:-temporal}"
+      ECHOMIND_MEMORY_LINKS: "${ECHOMIND_MEMORY_LINKS:-false}"
       ECHOMIND_MEMORY_SUMMARY: "${ECHOMIND_MEMORY_SUMMARY:-adaptive}"
       ECHOMIND_INTENT_STRATEGY: "${ECHOMIND_INTENT_STRATEGY:-retrieval}"
       ECHOMIND_KNOWLEDGE_FUSION: "${ECHOMIND_KNOWLEDGE_FUSION:-confidence}"

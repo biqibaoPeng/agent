@@ -53,7 +53,25 @@ jobs:
           --first docs/evidence/tau_shipping_chat_live_first.json
           --second docs/evidence/tau_shipping_chat_live_second.json
       - run: python -m evaluation.retrieval
+      - name: Check paired module results without API calls or model downloads
+        run: |
+          python -m evaluation.intent_boundary_benchmark
+          python -m evaluation.retrieval_development
+          python -m evaluation.retrieval_profiles
+          python -m scripts.check_minilm_batches
+          python -m scripts.check_policy_scope
+          python -m scripts.benchmark_service_revision policy
+          python -m scripts.benchmark_service_revision memory
+          python -m evaluation.episode_links_benchmark
+          python -m scripts.benchmark_episode_subjects
+          python -m scripts.read_episode_links
+          python -m scripts.read_indexed_episodes
+          python -m scripts.benchmark_linked_recall
+          python -m scripts.verify_service_journeys
       - run: docker compose --env-file .env.example config --quiet
+      - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.bge.yml config --quiet
+        env:
+          ECHOMIND_KNOWLEDGE_BGE_DIR: ./tests
       - run: for f in *.sh; do bash -n "$f"; done
 
   compose:

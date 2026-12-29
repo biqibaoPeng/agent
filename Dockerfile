@@ -46,6 +46,7 @@ RUN pip install -r requirements-dev.txt && pip check
 COPY --from=sources /app/ ./
 COPY scripts/ ./scripts/
 COPY tests/ ./tests/
+COPY docs/evidence/ ./docs/evidence/
 
 RUN mkdir -p /app/data/chroma /app/logs /app/config /app/tests && \
     chown -R 1000:1000 /app/data /app/logs
@@ -71,6 +72,7 @@ COPY --from=dependencies --chown=echomind:echomind /root/.cache/chroma /home/ech
 
 # 复制应用代码
 COPY --from=sources --chown=echomind:echomind /app/ ./
+COPY --chown=echomind:echomind scripts/reindex_knowledge.py ./scripts/
 
 # 创建必要目录，只调整运行期需要写入的目录权限，避免递归 chown 整个应用。
 RUN mkdir -p /app/data/chroma /app/logs /app/config && \

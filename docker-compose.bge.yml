@@ -1,0 +1,12 @@
+# Opt-in for an exported and indexed model. The base Compose file keeps MiniLM.
+services:
+  echomind:
+    environment:
+      ECHOMIND_KNOWLEDGE_BGE_DIR: /models/knowledge
+    volumes:
+      - type: bind
+        source: "${ECHOMIND_KNOWLEDGE_BGE_DIR:?Set ECHOMIND_KNOWLEDGE_BGE_DIR to the exported model directory}"
+        target: /models/knowledge
+        read_only: true
+        bind:
+          create_host_path: false
