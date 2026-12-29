@@ -133,6 +133,9 @@ def test_no_unreviewed_overrides(message, initial):
 def test_consent_threshold_and_direction_of_correction():
     assert Vote("query", 0.65, 0.55).resolve("Leather boots", "other") == "query"
     assert Vote("query", 0.84, 1).resolve("Leather boots", "request") == "request"
+    assert Vote("query", 0.70, 1).resolve("I want to buy leather boots", "request") == "request"
+    assert Vote("billing", 0.65, 0.55).resolve("Why was I charged?", "query") == "billing"
+    assert Vote("complaint", 0.64, 0.8).resolve("Delivery was late", "query") == "query"
     assert Vote("query", 1, 0.54).resolve("Leather boots", "other") == "other"
     assert Vote("escalation", 1, 1).resolve("I am waiting", "query") == "query"
     assert Vote("request", 1, 1).resolve("Which item can I buy?", "query") == "query"

@@ -687,6 +687,15 @@ Return only this JSON object with the values filled in. Keep the keys exactly as
         )
         if shipping and refund:
             return IntentCategory.BILLING, 0.96
+        if re.search(
+            r"\b(?:fraud(?:ulent)?|unauthorized|suspicious|security|hack(?:ed|ing)?|"
+            r"someone else|not safe|protect my account)\b|盗用|盗号|安全验证",
+            text,
+            re.I,
+        ):
+            return IntentCategory.ACCOUNT, 0.96
+        if re.search(r"\b(?:checkout|payment method|charged|debited|billing)\b", text, re.I):
+            return IntentCategory.BILLING, 0.94
         return None
 
     def _pattern_recognize(self, message: str) -> Dict[str, Any]:

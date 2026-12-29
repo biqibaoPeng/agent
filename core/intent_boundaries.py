@@ -130,6 +130,7 @@ _NON_PAYMENT = re.compile(
 _DELAY = re.compile(
     r"\b(?:delay(?:ed|s)?|overdue|(?:is|arrived|arriving|running) (?:very )?late|"
     r"missed (?:the )?delivery|past due|taking (?:so|too) long|delivery date has passed|"
+    r"delivery time has passed|time has passed|lost|slow|"
     r"still (?:waiting|not (?:here|delivered|arrived))|"
     r"(?:not|never|haven't|hasn't|didn't|havent|hasnt|didnt|yet to) "
     r"(?:yet )?(?:receiv(?:e|ed)|arriv(?:e|ed)|deliver(?:ed)?|got|get my))\b"

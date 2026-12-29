@@ -18,6 +18,12 @@ K = 8
 TEMPERATURE = 0.08
 SOURCE = {"other", "request", "query", "technical"}
 TARGET = {"billing", "complaint", "account", "request", "query", "technical"}
+# Confusion pairs have different evidence requirements. The lower values apply
+# only after the safeguards below have accepted the message.
+PAIR_SHARE = {
+    ("query", "billing"): 0.65,
+    ("query", "complaint"): 0.65,
+}
 # A service contact or a hypothetical, negative or conditional action needs its
 # own interpretation. The classifier already handles these before and after voting.
 _PROTECTED = re.compile(
@@ -64,11 +70,12 @@ class Vote:
 
     def resolve(self, message: str, original: str) -> str:
         """Require stronger consensus to contradict an existing business category."""
+        threshold = PAIR_SHARE.get((original, self.label), 0.65 if original == "other" else 0.85)
         if (
             self.label == original
             or self.label not in TARGET
             or self.similarity < 0.55
-            or self.share < (0.65 if original == "other" else 0.85)
+            or self.share < threshold
             or (original == "technical" and self.label != "account")
             or not eligible(message, original)
         ):

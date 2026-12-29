@@ -22,8 +22,8 @@ def test_replay_all_live_decisions_including_failed_calls_and_transfer():
     results = intent.summarize(data)
     assert results == data["results"]
     assert sum(results[key]["size"] for key in data["splits"]) == 1356
-    assert results["primary"]["before"]["failed"] == 1
-    assert results["primary"]["paired"]["corrected"] == 32
+    assert results["primary"]["before"]["failed"] == 0
+    assert results["primary"]["paired"]["corrected"] == 37
     assert results["primary"]["paired"]["regressed"] == 0
     assert results["bitext"]["paired"]["regressed"] == 1
     assert results["bitext"]["paired"]["mcnemar_p"] > 0.05
