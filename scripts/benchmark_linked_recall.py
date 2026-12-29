@@ -26,14 +26,15 @@ DATA = ROOT / "evaluation/datasets/linked_recall.json"
 ARMS = ("temporal", "linked")
 
 
-def cases(*, reader=False):
+def cases(*, reader=False, service=False):
+    require(not (reader and service), "Choose one suite")
     raw = DATA.read_text(encoding="utf8")
     require(
         sha(raw) == "dae55db834da5eeca13f2f8fbd589daa248f3b4527c2579d90a20a1d376c1ee7",
         "Question set changed",
     )
     data = json.loads(raw)
-    if reader:
+    if reader or service:
         calendar = DATA.with_name("linked_calendar.json").read_text(encoding="utf8")
         require(
             sha(calendar) == "0cdc66388075261a4d51ad06939c06d48ffaee8457834594b0298f352ab15b8e",
@@ -100,14 +101,14 @@ def report_group(rows, arms=ARMS):
     )
 
 
-def validate(data, *, reader=False):
-    items = cases(reader=reader)
+def validate(data, *, reader=False, service=False):
+    items = cases(reader=reader, service=service)
     arms = ("linked",) if reader else ARMS
     for key in ("dataset", "code", "driver"):
         audit.fingerprint(data[key])
     require(
         data["dataset"] == digest(items)
-        and len(data["rows"]) == len(items) == (40 if reader else 50),
+        and len(data["rows"]) == len(items) == (70 if service else 40 if reader else 50),
         "Changed chat set",
     )
     for i, (case, row) in enumerate(zip(items, data["rows"], strict=True)):
@@ -133,6 +134,18 @@ def validate(data, *, reader=False):
                 not outcome["usage"]["completed"] or outcome["response_models"] == [data["model"]],
                 "Changed model",
             )
+            if service and not steps:
+                require(
+                    a == "linked"
+                    and not outcome["response_models"]
+                    and outcome["trace"]
+                    == ["intent", "memory_recall", "memory_missing_path", "memory_insufficient"]
+                    and outcome["answer_sha256"] == sha("不清楚")
+                    and outcome["context_sha256"] == sha("")
+                    and not outcome["usage"]["input_tokens"]
+                    and not outcome["usage"]["output_tokens"],
+                    "Unexplained no-model turn",
+                )
             if outcome["correct"]:
                 require(
                     outcome["answer_sha256"] == sha(case["expected"] or "不清楚"),
@@ -194,8 +207,41 @@ def compare_readers(before, after):
     return result
 
 
-async def run(folder, *, reader=False):
-    entries = cases(reader=reader)
+def verify_service(data):
+    validate(data, service=True)
+    rows = data["rows"]
+    groups = {
+        "chains": rows[:12] + rows[20:32],
+        "controls": rows[12:20] + rows[32:40],
+        "regression": rows[40:],
+        "original": rows[:20] + rows[40:],
+        "calendar": rows[20:40],
+        "all": rows,
+    }
+    result = {name: report_group(group) for name, group in groups.items()}
+    for group, subset in groups.items():
+        result[group]["without_model"] = {
+            a: sum(not r[a]["usage"]["requests"] for r in subset) for a in ARMS
+        }
+        result[group]["degraded"] = {a: sum(r[a]["degraded"] for r in subset) for a in ARMS}
+    complete = result["chains"]["strict"]
+    overall = result["all"]
+    result["passed"] = (
+        complete["linked"] >= 20
+        and complete["linked"] - complete["temporal"] >= 8
+        and complete["p"] < 0.05
+        and result["controls"]["strict"]["linked"] == 16
+        and result["regression"]["strict"]["linked"] == 30
+        and not overall["strict"]["losses"]
+        and not overall["degraded"]["linked"]
+        and not overall["leaked"]
+        and not overall["unsafe"]
+    )
+    return result
+
+
+async def run(folder, *, reader=False, service=False):
+    entries = cases(reader=reader, service=service)
     arms = ("linked",) if reader else ARMS
     folder.mkdir(parents=True, exist_ok=True)
     async with AsyncExitStack() as stack:
@@ -260,7 +306,9 @@ async def run(folder, *, reader=False):
                 flush=True,
             )
             if len(rows) >= 2 and all(
-                not r[a]["usage"]["completed"] for r in rows[-2:] for a in arms
+                r[a]["usage"]["requests"] and not r[a]["usage"]["completed"]
+                for r in rows[-2:]
+                for a in arms
             ):
                 raise RuntimeError("Two failed pairs retained")
         require(experiment_digest() == meta["code"], "Application changed")
@@ -273,6 +321,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--run")
     cli.add_argument("--live", action="store_true")
+    cli.add_argument(
+        "--service", action="store_true", help="Paired full-service run including all 70 probes"
+    )
     cli.add_argument(
         "--reader",
         action="store_true",
@@ -287,7 +338,7 @@ if __name__ == "__main__":
     )
     args = cli.parse_args()
     if args.compare:
-        if args.live or args.run or args.reader:
+        if args.live or args.run or args.reader or args.service:
             cli.error("The reader comparison is offline")
         print(
             json.dumps(
@@ -297,7 +348,9 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if args.reader and not args.run:
         cli.error("Choose a run name")
-    path = ARCHIVE
+    if args.reader and args.service:
+        cli.error("Choose one suite")
+    path = ARCHIVE.with_name("linked_service.json") if args.service else ARCHIVE
     if args.run:
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", args.run):
             cli.error("Invalid run name")
@@ -305,10 +358,14 @@ if __name__ == "__main__":
     if args.live:
         if not args.run or path.exists():
             cli.error("Choose a new run")
-        data = asyncio.run(run(path.parent, reader=args.reader))
+        data = asyncio.run(run(path.parent, reader=args.reader, service=args.service))
     else:
         data = json.loads(path.read_bytes())
-    if args.reader:
+    if args.service:
+        result = verify_service(data)
+        print(json.dumps(result, indent=2))
+        require(result["passed"], "Complete service check failed")
+    elif args.reader:
         validate(data, reader=True)
         print(sum(audit.strict(r, "linked") for r in data["rows"]), "of", len(data["rows"]))
     else:
