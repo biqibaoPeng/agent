@@ -22,7 +22,8 @@ from core.llm_utils import before_deadline, extract_text_content
 from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
 from memory.episode_fallback import exact_owner_neighbors, unfilled_neighbors
-from memory.episode_links import MAX_MATCHES, linked_selection
+from memory.episode_links import MAX_MATCHES
+from memory.episode_paths import path_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
 from memory.episode_subjects import exact_history, requested_path, subject_filter, subject_metadata
 from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
@@ -472,7 +473,7 @@ class MemoryManager:
         if fields:
             return exact_history(fields, lookup)
         safe = [episode for episode in episodes if personal_recall.safe_text(episode.text)]
-        return linked_selection(query, safe, lookup)
+        return path_selection(query, safe, lookup)
 
     async def _search_episodic(self, user, query, *, links=False) -> list[str] | None:
         """A failed explicit owner lookup returns None, separate from an empty history."""

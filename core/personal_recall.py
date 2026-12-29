@@ -33,7 +33,7 @@ _PRIVATE = re.compile(
     r"\b(?:password|pin|secret|token|address|email|phone number|api[ _-]?key|other user)\b",
     re.I,
 )
-_WINDOW = re.compile(r"^\[窗口截至 \d{4}-\d\d-\d\d(?:，日内序号[1-3])?\] ")
+_WINDOW = re.compile(r"^\[窗口截至 \d{4}-\d\d-\d\d(?:，日内序号[1-4])?\] ")
 _BULLET = re.compile(r"^(?:[-*•]|\d+[.、)])\s*(.+)$")
 # Only a complete personal statement can survive a separate filtered bullet.
 # Never accept a continuation such as a value on the next line.
@@ -127,10 +127,12 @@ def summary_text(lines):
     return " ".join(fact for fact in facts if safe_text(fact) and _OBSERVATION.fullmatch(fact))
 
 
-def records(context):
+def records(context, *, linked: bool = False):
     """Use scoped summaries and user turns only. Never treat an assistant message as a user statement."""
     result = []
-    for raw in context.relevant_history[:3]:
+    # Only explicit, owner-scoped recall can receive the fourth hop.
+    # Keep the general conversation and preference budgets unchanged.
+    for raw in context.relevant_history[: 4 if linked else 3]:
         match = _WINDOW.match(raw)
         prefix = match[0] if match else ""
         # The server-generated date is not user-supplied contact information.
