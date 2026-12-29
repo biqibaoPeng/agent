@@ -5,12 +5,15 @@ from collections import Counter
 from pathlib import Path
 
 from scripts import benchmark_linked_recall as bench
+from scripts import check_support_journey as mixed
 from scripts import verify_memory as audit
 from scripts.evidence_benchmark import digest
 from scripts.memory_reference import require, sha
 
 # Logical content hashes are independent of line endings and JSON key order.
 PINNED = {
+    "mixed_first": "f9f2bf1078bb3c29e10cc0c3585ce5a2dc7007ef49d44466e2c55fc3dc291a41",
+    "mixed_repeat": "e9b9df85605de3fc3b8b84459e0e1a1ed5e07c81a059f9adcdae415cce5f1d95",
     "reliability_service": "4b6196c2ef0c86be8c511cce62a0323eec7e21f53603fdfdd2658e2d03dc7bca",
     "neighbor_recovery": "8a3de45a8d13cb2350e474d95a3cc72a2ea2c7317d275148602cfbcca5b65a96",
     "reliability_reader_service": "189caf728db5ea2c2994b27cfc97a447e1137e33c51fb4182c3974f06cac4a24",
@@ -204,6 +207,34 @@ def check_receipts(folder: Path, data, *, service=False):
             require(bench.project(case, raw) == row[arm], "Receipt does not match report")
 
 
+def journeys(reference):
+    """Report both independent mixed runs, including unavailable upstream calls."""
+    reports = {}
+    for tag in ("first", "repeat"):
+        data = load("mixed_" + tag)
+        require(
+            data["code"] == reference["code"]
+            and data["model"] == reference["model"]
+            and data["observed"] == [data["model"]]
+            and data["redis"] == "docker"
+            and data["driver"] == sha(Path(mixed.__file__).read_text(encoding="utf8")),
+            "Journey source or provider mismatch",
+        )
+        audit.validate_usage(data["usage"], False)
+        for row in data["rows"]:
+            audit.fingerprint(row["response_sha256"])
+        result = mixed.score(data)
+        failures = result.pop("failures")
+        reports[tag] = {
+            **result,
+            "failed_turns": [t for t in failures if t in mixed.NAMES],
+            "failed_checks": [t for t in failures if t not in mixed.NAMES],
+            "http_504": [r["name"] for r in data["rows"] if r["http"] == 504],
+            "archive_stored": data["memory"]["stored"],
+        }
+    return reports
+
+
 def summary():
     old = load("linked_service")
     before = load("reliability_before")
@@ -240,6 +271,7 @@ def summary():
         "reader_full": metrics(extended["rows"]),
         "values_full": metrics(values["rows"]),
         "graph_recovery": graph_recovery(),
+        "mixed_journeys": journeys(final),
         "after": metrics(original_rows(final)),
         "full_70": metrics(final["rows"]),
         "linked_paired": compare(before, final, original=True),
