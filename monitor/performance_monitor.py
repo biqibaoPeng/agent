@@ -171,6 +171,12 @@ class PerformanceMonitor:
             "retrieval": Counter(
                 "echomind_chat_retrieval", "Chat retrieval route", ["route"], registry=self.registry
             ),
+            "memory_read_retries": Counter(
+                "echomind_memory_read_retries",
+                "Additional attempts to extract a read-only personal quote",
+                ["reason"],
+                registry=self.registry,
+            ),
             "retrieval_budget": Counter(
                 "echomind_retrieval_budget_exhausted",
                 "Optional retrieval stages stopped at the shared deadline",
@@ -189,6 +195,10 @@ class PerformanceMonitor:
         if reason:
             self._prom["escalations"].labels(reason=reason).inc()
         # Fixed vocabulary only. No query, document title, tenant or conversation labels.
+        if "memory_recall" in trace:
+            for kind in ("timeout", "transport", "format"):
+                if "memory_retry_" + kind in trace:
+                    self._prom["memory_read_retries"].labels(reason=kind).inc()
         if "knowledge_search" in trace or "knowledge_unavailable" in trace:
             route = "direct" if "retrieval_direct" in trace else "full"
             if "knowledge_unavailable" in trace:

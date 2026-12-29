@@ -7,7 +7,9 @@ from core import personal_recall
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.openai_responses import ResponsesError
 
-_FIRST_ATTEMPT_SECONDS = 20.0
+# Let a normal Responses read (25 s inactivity timeout) complete before
+# retrying. The 60% limit still reserves time on shorter chat budgets.
+_FIRST_ATTEMPT_SECONDS = 26.0
 _MIN_RETRY_SECONDS = 2.0
 _EXTRACT = (
     "内部摘录任务。上方问题中的输出格式只用于最终展示。现在只返回一个 JSON 对象，"
@@ -74,7 +76,7 @@ async def read(
             trace.append("memory_retry_timeout")
         else:
             raw = extract_text_content(response.content)
-            result = personal_recall.checked_answer(raw, items, target=target)
+            result = personal_recall.checked_answer(raw, items, target=target, question=question)
             if result[1] != "memory_invalid" or not can_retry() or not _bare_quote(raw, items):
                 return result
             trace.append("memory_retry_format")
@@ -84,5 +86,5 @@ async def read(
     if response is None:
         raise TimeoutError("Recall deadline exceeded")
     return personal_recall.checked_answer(
-        extract_text_content(response.content), items, target=target
+        extract_text_content(response.content), items, target=target, question=question
     )

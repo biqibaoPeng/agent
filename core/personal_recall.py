@@ -187,7 +187,37 @@ def record_body(item: str) -> str:
     return _WINDOW.sub("", item).removeprefix("[最近对话] ")
 
 
-def checked_answer(raw, items, *, target: tuple[int, str] | None = None):
+# Narrow a verified, single owner statement to its literal field value. A quote
+# from part of a longer record is never sufficient to establish this shape.
+_DECLARATION = re.compile(
+    r"(?:我的|本人的|用户的)([\u3400-\u9fffA-Za-z0-9]{2,24}?)(?:是|为|设为|改为|换成|[:：=])"
+    r"([\u3400-\u9fffA-Za-z0-9][\u3400-\u9fffA-Za-z0-9 +/#-]{0,39})[。.]?"
+)
+_KEEP_QUOTE = re.compile(r"原文|原话|整句|原句|逐字|复述|完整|全文|分别|对比|变化")
+_UNCERTAIN_OR_LIST = re.compile(
+    r"可能|也许|如果|或者|还是|以及|同时|并且|不是|不再|请|和|或|与|是|为"
+)
+
+
+def _literal_value(question: str, body: str, quote: str) -> str:
+    if not question or body.rstrip("。.") != quote.rstrip("。."):
+        return quote
+    match = _DECLARATION.fullmatch(body)
+    if not match or _KEEP_QUOTE.search(question) or not explicit_question(question):
+        return quote
+    field, value = match.groups()
+    # Allow the same two literal nouns in possessive order, e.g. 手写笔颜色
+    # and 什么颜色的手写笔. Never guess a value or use fuzzy synonyms.
+    field = field.replace("的", "")
+    mentioned = field in question.replace("的", "") or any(
+        field[i:] + "的" + field[:i] in question for i in range(2, len(field) - 1)
+    )
+    if len(field) < 2 or not mentioned or _UNCERTAIN_OR_LIST.search(value):
+        return quote
+    return value.strip()
+
+
+def checked_answer(raw, items, *, target: tuple[int, str] | None = None, question: str = ""):
     try:
         parsed = Selection.model_validate_json(raw)
         value = parsed.value.strip()
@@ -198,6 +228,8 @@ def checked_answer(raw, items, *, target: tuple[int, str] | None = None):
         if parsed.index is not None and parsed.index < len(items):
             text = record_body(items[parsed.index])
             if value and value in text and value.isprintable() and safe_text(value):
+                if target is None:
+                    value = _literal_value(question, text, value)
                 if _UNSET.fullmatch(unicodedata.normalize("NFKC", value)):
                     return "不清楚", "memory_insufficient"
                 return value, "memory_supported"
