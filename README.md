@@ -205,3 +205,5 @@ python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
 仓库历史曾跟踪过 `.env`。如果其中出现过真实凭据，应在供应商控制台撤销并重新生成。当前版本仅跟踪配置模板 `.env.example`，不跟踪 `.env`、旧配置 `.env.example.env` 和本地数据库 `data/chroma/chroma.sqlite3`。取消跟踪不会从历史提交中清除这些内容。
 
 生产配置应明确 CORS 来源、认证策略、TLS、限流、备份恢复和数据保留期限。备份脚本只对全新 Compose 项目执行恢复，恢复前仍需按实际数据库和合规要求做演练。
+
+本轮可复核结果、失败项和复现命令见 [第二轮优化报告](docs/OPTIMIZATION_V2_RESULTS.md)。

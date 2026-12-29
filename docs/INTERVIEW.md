@@ -132,3 +132,5 @@ docker compose --env-file .env.example -p echomindreview up -d --build --wait
 .\.venv-win\Scripts\python.exe scripts/check_stack.py --project echomindreview --exercise-recovery
 docker compose --env-file .env.example -p echomindreview down
 ```
+
+面试时应以 [OPTIMIZATION_V2_RESULTS.md](OPTIMIZATION_V2_RESULTS.md) 的真实口径说明收益、失败和下一步，不把关键词检查替代模型评分。

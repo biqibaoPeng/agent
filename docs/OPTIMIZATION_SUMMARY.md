@@ -62,3 +62,5 @@ python -m scripts.verify_sirerag --case 3538d5329c9d5309a2e6
 ```
 
 进一步准备可读[面试速查](INTERVIEW.md)、[主讲稿](INTERVIEW_MASTER_GUIDE.md)和[完整验收记录](MODULE_OPTIMIZATION_PROGRESS.md)。
+
+最新一轮的精确指标、Live 口径和未通过项见 [OPTIMIZATION_V2_RESULTS.md](OPTIMIZATION_V2_RESULTS.md)。
