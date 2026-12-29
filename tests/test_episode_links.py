@@ -167,7 +167,10 @@ async def test_api_scope_and_original_evidence_when_the_other_account_has_newer_
                 include=["documents", "metadatas"],
             )
         client.messages.create.assert_awaited_once()
-        assert "按序核对" in client.messages.create.call_args.kwargs["system"]
+        from core import personal_recall
+
+        assert client.messages.create.call_args.kwargs["system"] == personal_recall.LINK_INSTRUCTION
+        assert "琥珀色" not in personal_recall.LINK_INSTRUCTION
         raw = json.dumps(client.messages.create.call_args.kwargs, ensure_ascii=False)
         assert all(e.text in raw for e in (ROOT, MIDDLE, LAST))
         assert (

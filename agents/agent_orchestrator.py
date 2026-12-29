@@ -231,8 +231,11 @@ class BaseAgent:
                 model=self._model,
                 max_tokens=256,
                 temperature=0,
-                system=personal_recall.INSTRUCTION
-                + (personal_recall.LINK_INSTRUCTION if req.recall_target else ""),
+                system=(
+                    personal_recall.LINK_INSTRUCTION
+                    if req.recall_target
+                    else personal_recall.INSTRUCTION
+                ),
                 messages=messages,
             )
             value, event = personal_recall.checked_answer(
