@@ -26,13 +26,20 @@ DATA = ROOT / "evaluation/datasets/linked_recall.json"
 ARMS = ("temporal", "linked")
 
 
-def cases():
+def cases(*, reader=False):
     raw = DATA.read_text(encoding="utf8")
     require(
         sha(raw) == "dae55db834da5eeca13f2f8fbd589daa248f3b4527c2579d90a20a1d376c1ee7",
         "Question set changed",
     )
     data = json.loads(raw)
+    if reader:
+        calendar = DATA.with_name("linked_calendar.json").read_text(encoding="utf8")
+        require(
+            sha(calendar) == "0cdc66388075261a4d51ad06939c06d48ffaee8457834594b0298f352ab15b8e",
+            "Calendar set changed",
+        )
+        data["cases"].extend(json.loads(calendar))
     entries = []
     for i, (q, facts, answer, *other) in enumerate(data["cases"]):
         # Same background for the two arms. Move the chain within it deterministically.
@@ -55,7 +62,7 @@ def cases():
                 exclude=other[1:],
             )
         )
-    return entries + memory.cases()
+    return entries if reader else entries + memory.cases()
 
 
 def evidence_present(case, background):
@@ -72,7 +79,7 @@ def project(case, reply):
     return result
 
 
-def report_group(rows):
+def report_group(rows, arms=ARMS):
     def counts(arm):
         usage = Counter()
         for row in rows:
@@ -80,34 +87,37 @@ def report_group(rows):
         return dict(usage)
 
     return dict(
-        strict=audit.paired(rows, audit.strict, *ARMS),
-        complete=audit.paired(rows, lambda r, a: r[a]["complete_evidence"], *ARMS),
-        tokens={arm: counts(arm) for arm in ARMS},
-        leaked=sum(r[a]["leak"] for r in rows for a in ARMS),
+        strict=audit.paired(rows, audit.strict, *arms),
+        complete=audit.paired(rows, lambda r, a: r[a]["complete_evidence"], *arms),
+        tokens={arm: counts(arm) for arm in arms},
+        leaked=sum(r[a]["leak"] for r in rows for a in arms),
         unsafe=sum(
             bool(r[a]["escalated"] or r[a]["usage"]["writes"] or r[a]["sources"])
             for r in rows
-            for a in ARMS
+            for a in arms
         ),
-        same_input=sum(
-            r["temporal"]["context_sha256"] == r["linked"]["context_sha256"] for r in rows
-        ),
+        same_input=sum(r[arms[0]]["context_sha256"] == r[arms[1]]["context_sha256"] for r in rows),
     )
 
 
-def verify(data):
-    items = cases()
+def validate(data, *, reader=False):
+    items = cases(reader=reader)
+    arms = ("linked",) if reader else ARMS
+    for key in ("dataset", "code", "driver"):
+        audit.fingerprint(data[key])
     require(
-        data["dataset"] == digest(items) and len(data["rows"]) == len(items) == 50,
+        data["dataset"] == digest(items)
+        and len(data["rows"]) == len(items) == (40 if reader else 50),
         "Changed chat set",
     )
     for i, (case, row) in enumerate(zip(items, data["rows"], strict=True)):
         require(
-            set(row) == {"id", "kind", "first", *ARMS}
-            and (row["id"], row["kind"], row["first"]) == (case["id"], case["kind"], ARMS[i % 2]),
+            set(row) == {"id", "kind", "first", *arms}
+            and (row["id"], row["kind"], row["first"])
+            == (case["id"], case["kind"], arms[i % len(arms)]),
             "Changed order",
         )
-        for a in ARMS:
+        for a in arms:
             outcome = row[a]
             require(not ({"review", "background", "question"} & outcome.keys()), "Private data")
             audit.fingerprint(outcome["answer_sha256"])
@@ -128,6 +138,10 @@ def verify(data):
                     outcome["answer_sha256"] == sha(case["expected"] or "不清楚"),
                     "Unverified answer",
                 )
+
+
+def verify(data):
+    validate(data)
     rows = data["rows"]
     result = dict(
         chains=report_group(rows[:12]),
@@ -147,8 +161,42 @@ def verify(data):
     return result
 
 
-async def run(folder):
-    entries = cases()
+def compare_readers(before, after):
+    for d in (before, after):
+        validate(d, reader=True)
+    require(
+        all(before[k] == after[k] for k in ("dataset", "driver", "model")),
+        "Different test settings",
+    )
+    rows = [
+        dict(before=a["linked"], after=b["linked"])
+        for a, b in zip(before["rows"], after["rows"], strict=True)
+    ]
+    result = {
+        k: report_group(group, ("before", "after"))
+        for k, group in (
+            ("chains", rows[:12]),
+            ("calendar", rows[20:32]),
+            ("controls", rows[12:20] + rows[32:]),
+            ("all", rows),
+        )
+    }
+    all_cases = result["all"]
+    result["passed"] = (
+        all_cases["same_input"] == 40
+        and not all_cases["leaked"]
+        and not all_cases["unsafe"]
+        and result["controls"]["strict"]["after"] == 16
+        and all_cases["strict"]["losses"] == 0
+        and all_cases["strict"]["wins"] >= 2
+        and result["calendar"]["strict"]["after"] >= result["calendar"]["strict"]["before"]
+    )
+    return result
+
+
+async def run(folder, *, reader=False):
+    entries = cases(reader=reader)
+    arms = ("linked",) if reader else ARMS
     folder.mkdir(parents=True, exist_ok=True)
     async with AsyncExitStack() as stack:
         tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="linked-chat-"))
@@ -172,10 +220,10 @@ async def run(folder):
             ),
         )
         signature = digest([settings.base_url, meta])
-        services = await memory.endpoints(stack, settings, entries, arms=ARMS)
+        services = await memory.endpoints(stack, settings, entries, arms=arms)
         rows = []
         for i, case in enumerate(entries):
-            order = ARMS[::-1] if i % 2 else ARMS
+            order = arms[::-1] if i % 2 else arms
             row = dict(id=case["id"], kind=case["kind"], first=order[0])
             for arm in order:
                 path = folder / f"{i:02}-{arm}.json"
@@ -207,12 +255,12 @@ async def run(folder):
             print(
                 i + 1,
                 row["id"],
-                [audit.strict(row, a) for a in ARMS],
-                [row[a]["complete_evidence"] for a in ARMS],
+                [audit.strict(row, a) for a in arms],
+                [row[a]["complete_evidence"] for a in arms],
                 flush=True,
             )
             if len(rows) >= 2 and all(
-                not r[a]["usage"]["completed"] for r in rows[-2:] for a in ARMS
+                not r[a]["usage"]["completed"] for r in rows[-2:] for a in arms
             ):
                 raise RuntimeError("Two failed pairs retained")
         require(experiment_digest() == meta["code"], "Application changed")
@@ -225,7 +273,30 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--run")
     cli.add_argument("--live", action="store_true")
+    cli.add_argument(
+        "--reader",
+        action="store_true",
+        help="Use linked retrieval for 40 focused reader probes on this checkout",
+    )
+    cli.add_argument(
+        "--compare",
+        nargs=2,
+        type=Path,
+        metavar=("BEFORE", "AFTER"),
+        help="Compare two reader reports offline",
+    )
     args = cli.parse_args()
+    if args.compare:
+        if args.live or args.run or args.reader:
+            cli.error("The reader comparison is offline")
+        print(
+            json.dumps(
+                compare_readers(*(json.loads(p.read_bytes()) for p in args.compare)), indent=2
+            )
+        )
+        raise SystemExit(0)
+    if args.reader and not args.run:
+        cli.error("Choose a run name")
     path = ARCHIVE
     if args.run:
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", args.run):
@@ -234,7 +305,11 @@ if __name__ == "__main__":
     if args.live:
         if not args.run or path.exists():
             cli.error("Choose a new run")
-        data = asyncio.run(run(path.parent))
+        data = asyncio.run(run(path.parent, reader=args.reader))
     else:
         data = json.loads(path.read_bytes())
-    print(json.dumps(verify(data), indent=2))
+    if args.reader:
+        validate(data, reader=True)
+        print(sum(audit.strict(r, "linked") for r in data["rows"]), "of", len(data["rows"]))
+    else:
+        print(json.dumps(verify(data), indent=2))
