@@ -1,5 +1,7 @@
 # 从本人记录沿实体补齐历史证据
 
+[最近一次记忆复测](MEMORY_RELIABILITY.md)逐题比较了旧结果、引用格式修复、单字段提取和 HNSW 查询故障回退。下文保留试验前约定的判分条件和历史实验。
+
 ## 在写候选代码之前确定的验收方法
 
 基线为 [588f3f7](https://github.com/biqibaoPeng/agent/commit/588f3f7f84a5484cca572feb26e335a49f9ec72e)，保留按日期和字段选最近记录的 temporal。上一版[记忆评测](MEMORY_EVALUATION.md)中，MemoryAgentBench 的 400 道多跳题只有 30 题在前三条记录中出现答案，6k 的十道固定 Live 阅读题全错。单跳前三条已经达到 395/400。对新方案有两个独立要求，能补足相关记录，也要控制补错记录的风险。

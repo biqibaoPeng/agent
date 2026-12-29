@@ -93,6 +93,8 @@ python -m scripts.report_routing --folder docs/evidence/routing/release --case r
 
 ### 会话记忆与写回
 
+[第二轮记忆复测](docs/MEMORY_RELIABILITY.md)给出按题对照、模型失败和 HNSW 故障注入结果。运行 `python -m scripts.verify_memory_reliability` 可离线复核各版结果。运行 `python -m scripts.check_memory_neighbors` 可在隔离 Chroma 库中验证备用查询，`--neural` 需要已缓存的 MiniLM。
+
 默认 `ECHOMIND_MEMORY_RETRIEVAL=temporal`。同一用户的情景记忆先取至多 24 条候选，结合主题和归档时间选至多 3 条。已认证的 Live 用户询问自己的低风险历史时，服务可以只读核对原文短语。业务规则和工单仍走原流程。切换为 `semantic` 并重启可恢复语义前三条及原回答逻辑，Redis 写回保护继续生效。
 
 `python -m scripts.verify_memory` 离线核对[记忆评测](docs/MEMORY_EVALUATION.md)。`python -m scripts.check_memory_writes` 用模拟 Redis 跑 16 组交错，安装 Docker 后加 `--redis` 可用本机临时实例重测。只读核对不会访问 Live 模型。

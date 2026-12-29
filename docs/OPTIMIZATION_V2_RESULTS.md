@@ -1,92 +1,98 @@
 # EchoMind 第二轮优化结果与复现记录
 
-更新时间：2026-12-29。代码分支为 `codex/module-optimization-checkpoint`，最新提交会在最终同步后补充。
+更新于 2026-12-29，分支为 `codex/module-optimization-checkpoint`。[验收方案](OPTIMIZATION_V2_PLAN.md)记录各轮对照设计，[记忆失败样本与复测](MEMORY_RELIABILITY.md)记录这次修复和逐题核验方法。
 
-## 结论
+## 本次结论
 
-本轮取得了三类可复核收益。
+**原来失败的 16 道记忆题在最终 Live 复测中全部通过。** [修复前](evidence/memory/reliability_before.json)和[最终版](evidence/memory/reliability_service.json)都启用关联检索，原 50 题严格通过率从 68% 升至 100%，提高 32 个百分点，没有新增失分。最终 70 题中，24 道关系链、16 道缺链及跨账号对照、30 道历史题全部通过。16 道控制题无需调用模型，其余 54 次模型请求全部完成。
 
-| 模块 | 改动 | 结果 |
-|---|---|---|
-| 意图识别 | 保留 Retrieval，在边界冲突处增加动态细化与转人工同意校验 | 主集 1,022 题准确率 83.37% → 86.69%，+3.3268 个百分点。Macro-F1 79.1195% → 81.2448%，+2.1252 个百分点。纠正 38，退步 4，McNemar 精确 p=5.65e-8 |
-| 知识检索 | 保留默认 MiniLM，增加可选 BGE-small-zh ONNX 索引和重排配置 | EcomRetrieval Hit@1 29.6% → 39.8%，Recall@10 58.2% → 72.1%，nDCG@10 0.4314 → 0.5554。FiQA Hit@1 22.53% → 34.26%，Recall@10 36.66% → 41.38%。两组配对检验 p<1.2e-11 |
-| MiniLM 批处理 | 按 token 长度选择 32、96、256 桶，共享一份 ONNX 模型，保持单条路径不变 | 4,081 条输入、132 批向量逐项完全相同，编码累计 149.505 秒 → 20.892 秒，约 7.2 倍。这里只代表编码阶段 |
-| 个人记忆关联 | owner-scoped subject key、最多两跳、最多三条原始证据、失败回退到时间检索 | 旧 50 题 39/50 → 48/50，纠正 9、退步 0，p=0.00390625。12 道链题 1/12 → 12/12，8 道控制和 30 道回归保持全对 |
-| 引文安全 | 完整关系才允许逐字引用，缺失、冲突、业务问题和敏感信息拒答 | 关联证据不完整时不自动补值。新增 40 题固定旧输入重放得到 31/40 → 32/40，纠正 3、退步 2，p=1.0，因此未把这项称为统计显著优化 |
-| 物流和端到端 | 物流 Skill 的未覆盖海外配送指引，物流状态评测、混合服务和 Redis 恢复 | 物流独立意图 10/10，14 轮对话模型评分 13/13。14 轮端到端 Redis+SQLite 流程通过，30 次请求全部完成 |
-| 转人工 | 区分明确转人工、仅询问信息、拒绝和普通问题 | Live 85/85 → 72/72，误建单 16 → 0，漏转 1 → 0 |
-| 部署 | 测试镜像复制证据文件，生产镜像不复制 tests、scripts、.env，BGE 以只读可选挂载 | Linux Python 3.12 生产镜像以 UID 1000 运行。五服务栈健康，Redis 中断后 ready=503 且 chat.degraded=true，恢复后上下文和 TTL 正常 |
+这组题是项目自编回归集，历史版本也曾一次达到 70/70。不能由此推断线上准确率或稳定性。原 50 题的 P95 从 10.757 秒升至 13.954 秒。端到端混合流程首次只通过 8/14 轮，同一代码在独立 Redis 上复测为 14/14。首轮故障和后续成功均已归档。
 
-意图、物流、公开检索和 50 题记忆结果使用了真实 Responses 网关配置的冻结记录。没有把本地生成模型的结果混入 Live 指标。
+## 模块改进和验证结果
 
-## 关键设计
+下表中除本次记忆复测和部署验收外，均为该模块此前冻结的实验结果。本次重新运行离线核验命令，新发起的 Live 对照集中在记忆和跨模块混合流程。向量编码和公开检索指标不使用生成模型。
 
-### 精确个人历史读取
+| 模块 | 出发点和处理方法 | 可复核结果与限制 |
+| --- | --- | --- |
+| 意图识别 | 默认保留 Retrieval，在容易混淆的边界细化判定。对同题交替先后顺序并复用相同请求，保留调用失败 | 主集 852/1,022 → 886/1,022，准确率 83.37% → 86.69%，Macro-F1 79.12% → 81.24%。纠正 38 题、退步 4 题，配对 p = 5.65×10⁻⁸。新增 34 个净正确中的 26 个来自 SofMattress。中文客服 96/100 → 97/100，物流维持 10/10 |
+| 转人工与工单 | 区分明确授权、了解流程、拒绝和一般提问。检查 SQLite 工单与事件表 | [同一批 54 题](evidence/handoff_live.json)通过 37 → 54，误建单 16 → 0，漏转 1 → 0。85 → 72 是模型请求数 |
+| 知识检索 | 中文与英文使用固定语料及可选的 BGE 索引与重排配置。默认保留 MiniLM，避免无新索引时切换 | [EcomRetrieval](evidence/rag/v2/ecom_profiles.json) 1,000 题 Hit@1 为 29.6% → 39.8%，Recall@10 为 58.2% → 72.1%，nDCG@10 为 0.4314 → 0.5554。[FiQA](evidence/rag/v2/fiqa_profiles.json) 648 题 Hit@1 为 22.53% → 34.26%，Recall@10 为 36.66% → 41.38%。两组 Hit@1 配对 p 均小于 1.2×10⁻¹¹ |
+| 批量编码 | 将短文本按 32、96、256 token 分桶，减少填充，共用 ONNX 模型，保留单条编码路径 | [4,081 个输入、132 批](evidence/rag/v2/minilm_batches.json)的向量逐项相同。累计编码耗时 149.505 秒 → 20.892 秒，约 7.2 倍。该倍率只适用于这次批量编码 |
+| 个人记忆检索 | 时间排序处理当前值和指定日期。遇到多跳关系时，在同一用户的记录中最多补两跳，用至多三条原文作证据 | 公开 MemoryAgentBench 多跳迁移子集 300 题的 Any@3 为 19 → 169，去重后 18/274 → 153/274。单跳迁移 295/300 不变。LongMemEval 419 题为 383/419 不变 |
+| 个人记忆作答 | 将检索到的关联记录交给模型，独立核验最终答案是否正确 | 公开多跳读取实验 60 题精确匹配 1 → 30。该实验是既有阅读器对照，和下面自编中文服务集各自计分。公开集仍有 30 题未精确答对 |
+| 物流 Skill 与服务集成 | 独立检查意图、回答、工单回读及跨模块状态，避免总分掩盖单项退步 | [物流](evidence/round2_shipping.json)意图 10/10、对话评审 13/13，原始关键词 11/13，模型请求 110 次。[混合旅程](evidence/round2_journey.json)为 14/14 轮，30/30 次模型请求完成 |
 
-默认 `ECHOMIND_MEMORY_LINKS=false)。打开后，用户必须是认证用户，且问题明确表示回忆自己的记录。对类似“我之前说的志愿小组的例会是哪天”这种明确字段路径，系统先从本人 owner-scoped Chroma 记录中逐字段查找。
+意图主集另含 FineEC 185/200 → 185/200，CureKart 372/459 → 379/459，SofMattress 189/253 → 215/253。去重后合并为 847/1,017 → 881/1,017。含 64 题边界诊断的完整实验发出 1,060 次模型请求，完成 1,059 次。中文和物流收益有限，不能把总提升直接推广到生产客服。
 
-`memory/episode_subjects.py` 的 `requested_path` 只接受两到三段明确字段。 `exact_history` 对每一段执行同一用户过滤、字面字段匹配、最新记录选择和冲突检测。缺证据时 `api/service.py` 设置 `missing_recall_path`，`AgentOrchestrator` 在调用模型前返回“不清楚”。完整证据才交给 `core/personal_recall.py` 的 JSON 摘录提示，并由 `checked_answer` 检验序号和值必须逐字匹配。
+## 记忆评测的时间线
 
-旧的向量关联逻辑仍保留用于不满足精确路径的英文或普通问题。任何二级查询失败都回退到原有时间排序。
+| 实验 | 指标 | 结论 |
+| --- | --- | --- |
+| [早期 50 题](evidence/memory/linked_chat.json) | temporal 39 → linked 48，纠正 9、退步 0，p = 0.003906 | 12 道关系链的答案严格正确 1 → 10，完整证据 1 → 12。另有 8 道控制和 30 道常规题 |
+| [旧输入重放](EPISODE_LINKS.md) | 同一份 40 题上下文，31 → 32，纠正 3、退步 2，p = 1 | 没通过零退步要求，无法据此认定单改提示有效 |
+| [精确查找的历史记录](evidence/memory/linked_service.json) | temporal 46/70 → linked 70/70，24 道关系链 1 → 24，16 个缺链控制不调用模型 | 同版代码重跑时原 50 题的 linked 仅 34/50。历史满分没有稳定复现 |
+| [读出分离](evidence/memory/reliability_reader.json) | 同为 linked，34/50 → 46/50。纠正 13、退步 1，50 题检索上下文相同 | 4 道整句引用与所问的字段值不一致。该版[独立 70 题](evidence/memory/reliability_reader_service.json)为 63/70 |
+| [单字段展示](evidence/memory/reliability_value_service.json) | 69/70，原 50 题为 49/50 | 唯一失败的 `m08` 出现了历史查询异常 |
+| [最终验收](evidence/memory/reliability_service.json) | 默认时间排序 44/70，开启关联检索 70/70 | 差距包括 23 道关系题和 3 道默认配置下请求未完成的控制题。固定 linked 对比 34/50 → 50/50，双侧精确 McNemar p = 0.00003052 |
+| [HNSW 备用读取](evidence/memory/neighbor_recovery.json) | 6 次独立建库，旧版在 144 次有答案的检索中覆盖 130 次，修复版为 144 次 | 对 24 道题反复建库，在相同索引上比较前后代码。最终 Live 对照未触发该备用路径，单独列出存储测试 |
 
-### 检索和模型边界
+50 题和 70 题均为仓库自编的中文合成测试。70 题包含原 50 题和 20 道日程题。不能将不同运行的样本数量直接相加，也不能拿检索覆盖率代替回答正确率。跨版本比较固定 linked 配置，同一版本内才比较 temporal 和 linked。
 
-BGE 只负责知识向量，不负责生成回答。默认配置继续使用 MiniLM。切换 BGE 需要先用 `scripts/export_knowledge_encoder.py` 导出固定 revision，再用 `scripts/reindex_knowledge.py` 建新 collection，不覆盖旧 collection。生产 Compose 的 `docker-compose.bge.yml` 以只读目录挂载。
+## 运行条件和失败回退
 
-### 测试策略
+- 默认使用 `ECHOMIND_INTENT_STRATEGY=retrieval`、`ECHOMIND_MEMORY_RETRIEVAL=temporal`、`ECHOMIND_EVIDENCE_POLICY=verified`。关联检索默认关闭。完整对照中的 linked 需要打开 `ECHOMIND_MEMORY_LINKS=true`，并使用认证用户和 Live 模式。单条引用核验与字段提取也适用于默认时间检索的本人回忆请求。
+- [记忆读取](../api/service.py)先核对问题类型、用户范围及数据来源。[路径查找](../memory/episode_subjects.py)只允许字面关系完整、无歧义的路径。明确缺链且没有最近对话可用时，返回“不清楚”。[摘录](../core/recall_reader.py)不携带工具或业务文档，[引用校验](../core/personal_recall.py)保留序号、正文和链尾精确匹配。检索出错时仍可降级，业务操作不能借回忆绕过权限。
+- 知识库启用 BGE 时，先用 `scripts/export_knowledge_encoder.py` 导出固定版本，再用 `scripts/reindex_knowledge.py` 建独立索引。Compose 的 BGE 叠加配置将目录只读挂载。原 MiniLM 索引保留，切换失败可以回退。
 
-离线测试包含单元、权限、负面样本、评测归档指纹和 Docker 配置校验。Live 测试记录 provider、model、请求完成数、token 和响应摘要哈希，不提交 API 密钥或模型正文。所有长实验都有 checkpoint，可以从中断处继续。
+## 本次工程验收
 
-## 已验证命令
+应用快照为 [da0bcad](https://github.com/biqibaoPeng/agent/commit/da0bcadec62776d68f74ea78a24f5dbcc52acd62)。[1f19163](https://github.com/biqibaoPeng/agent/commit/1f19163c6a46f2188b2aca86314c447e8646f07e) 补齐两轮混合流程归档及中断测试，生产应用未变。下表记录最后一次本机运行结果。
 
-在仓库根目录执行：
+| 环境或项目 | 结果 | 验证范围 |
+| --- | --- | --- |
+| Windows，Python 3.11 | 1,263 项通过，覆盖率 90.81%，155.72 秒 | pytest 全集，覆盖率门槛 85% |
+| Linux 容器，Python 3.12.16 | 1,263 项通过，覆盖率 91.06%，90.73 秒 | 由同一提交构建，禁用外网执行 pytest 全集 |
+| 代码与离线证据 | 198 个 Python 文件通过 Ruff 检查与格式验收，37/37 条离线命令通过 | [CI 配置](../.github/workflows/ci.yml)列出的 Python 模块，包括意图、路由、知识、记忆、权限、物流和状态化工具 |
+| 本机临时 Redis | 16/16 组并发写回，16/16 组同时间戳场景，336 条记录丢失 0 条 | 消息顺序、隔离、归档、重试、TTL |
+| 真实模型混合流程 | [首次](evidence/memory/mixed_first.json)为 8/14 轮，调用完成 18/25 次。[独立复测](evidence/memory/mixed_repeat.json)为 14/14 轮，调用完成 29/29 次 | 两轮均保留。首次出现一次 HTTP 504，会话没到压缩阈值，后续跨会话读取缺少证据。复测使用同一代码和全新存储 |
+| Docker 与监控 | 五个服务健康，标准和 BGE 两份配置校验通过 | 应用、Nginx、Redis、Chroma、Prometheus。生产镜像使用 UID 1000，未包含密钥、测试或评测归档，脚本目录只保留重建知识索引所需文件 |
+
+两端均将资源泄漏和未处理的析构异常视为失败。仍有 Chroma 调用 Pydantic 旧接口产生的弃用告警。Windows 记录 303 条，Linux 记录 7,263 条，告警过滤参数和平台不同，计数不可直接比较。
+
+在临时五服务栈内，应用重启后可以读取工单和知识索引。停止 Redis 时存活检查返回 200、就绪检查返回 503，聊天标记为降级。恢复后保留前三轮，8 轮后生成摘要并保留最近 6 条消息，TTL 有效。停止 Chroma 后知识查询降级，仍可创建和查询工单，Prometheus 采集到降级事件。结束后移除了临时服务和卷。
+
+本机热缓存演示模式经应用端口发送 48 个请求，并发 4，中位 19.5 毫秒，P95 为 26.2 毫秒，吞吐 208.3 请求/秒。这里没有计入外部模型推理。此前 Nginx 并发突发访问触发过 429，网关限流和服务吞吐应分开解释。
+
+## 复核方法
+
+从仓库根目录执行下列命令即可检查单元测试和已归档证据。完整 Live 重测的命令与用量见[记忆复测报告](MEMORY_RELIABILITY.md)。真实 Redis 验证需要 Docker。
 
 ```powershell
-python -m pytest -q --cov --cov-fail-under=85
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -q --cov --cov-report=term --cov-fail-under=85 -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
+python -m scripts.verify_memory_reliability
+python -m scripts.verify_memory
+python -m scripts.check_memory_neighbors
+python -m scripts.benchmark_linked_recall --service
 python -m scripts.verify_live_intent --details retrieval
-python -m scripts.verify_handoff_consent
-python -m scripts.verify_service_journeys
-python -m scripts.check_memory_writes --redis
-python -m scripts.verify_tau_evidence --first docs/evidence/tau_shipping_chat_live_first.json --second docs/evidence/tau_shipping_chat_live_second.json
-python -m evaluation.retrieval --neural
+python -m evaluation.intent_boundary_benchmark
+python -m scripts.check_handoff_consent
+python -m evaluation.retrieval_profiles
 python -m scripts.check_minilm_batches
-python -m scripts.replay_linked_reader
+python -m scripts.benchmark_episode_subjects
+python -m scripts.read_indexed_episodes
+python -m scripts.verify_service_journeys
+python -m scripts.verify_tau_evidence --first docs/evidence/tau_shipping_chat_live_first.json --second docs/evidence/tau_shipping_chat_live_second.json
+python -m scripts.check_memory_writes --redis
+python -m scripts.check_memory_identity --redis
 docker compose --env-file .env.example config --quiet
-docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.bge.yml config --quiet
 ```
 
-Live 物流使用：
+`scripts.benchmark_linked_recall --service` 不加运行名时读取旧的 70 题存档。本次各轮的分组分数、实际调用和失败题由 `scripts.verify_memory_reliability` 独立重算。
 
-```powershell
-python -m scripts.verify_shipping --live
-```
+## 简历和面试中如何说明
 
-它要求同一组 `ECHOMIND_OPENAI_BASE_URL`、`ECHOMIND_OPENAI_MODEL`、`ECHOMIND_OPENAI_API_KEY`，不会将 key 写入报告。
+可以在项目经历中写“针对多轮客服中的记忆误答与引用失效，实现用户隔离的关联检索、可验证摘录及近邻查询异常回退。基于自建 50 题配对回归，严格通过率从 68% 提升至 100%，同时增加跨用户、超时和工单副作用测试。”
 
-## 局限和下一步
-
-- 公开数据和自编日程题都不是全新盲测。50 题记忆对照复用了已冻结输入，新增 20 道日程题只用于回归，不能代表真实用户分布。
-- 物流关键词 11/13，模型独立评分 13/13。关键词未命中包含合法改写，因此两种口径必须分开。
-- 固定历史输入的 40 题重放为 31/40 → 32/40，安全校验引起两道降级，尚未达到既定“零退步”门槛。精确路径改造已经加入 70 题完整服务验收，但新的 Live 70 题运行仍在最后的核验阶段，报告不会提前填入未完成数字。
-- Nginx 默认每个来源 10 请求/秒、burst 20。压测突发 48 请求时出现 429，这是保护行为。应用随机端口的 48 请求、并发 4 为中位 17.4 ms、P95 25.0 ms、217.6 req/s。
-- Docker 镜像构建首次因禁网无法下载基础 apt 包，恢复标准网络后构建成功。Linux 测试镜像专项 45/45，覆盖率 90.93% 的全量测试曾发现旧归档与当前共享依赖的固定指纹差异，现已修正复现逻辑并通过专项回归。
-
-面试表述应强调“保留回退、先冻结输入、严格校验、分离检索与生成、按失败样本继续定位”，不要把自编回归题或单机延迟写成线上 SLA。
-
-## 精确个人历史读取的最终 Live 结果
-
-在加入 `requested_path` 和 `exact_history` 后，冻结 `exact-service-src` 对 70 道完整服务题进行两套独立服务对照。每道题都走认证 HTTP `/chat`，两臂交替先后，模型仍为 `gpt-6.1-sol`。
-
-| 组别 | temporal | linked | 纠正 | 退步 | McNemar p |
-|---|---:|---:|---:|---:|---:|
-| 24 道完整关系链 | 1/24 | 24/24 | 23 | 0 | 2.38e-7 |
-| 20 道日程题 | 8/20 | 20/20 | 12 | 0 | 4.88e-4 |
-| 16 道缺失、无关和跨账号控制 | 16/16 | 16/16 | 0 | 0 | 1 |
-| 30 道既有历史回归 | 29/30 | 30/30 | 1 | 0 | 1 |
-| 全部 70 道 | 46/70 | 70/70 | 24 | 0 | 1.19e-7 |
-
-两臂历史输入完全按各自检索结果记录。linked 组 16 道控制题在证据不足时没有调用模型，最终回答“不清楚”，没有降级、泄漏或业务写入。这个结果来自自编合成回归集，不代表公开盲测，公开 50 题结果仍按原报告中的 39/50 → 48/50 记录。
-
-## 最终回归与部署验收
-
-精确路径改动后的 Windows 全量回归为 1,160 passed，覆盖率 90.65%，运行时间 376 秒。Linux Python 3.12 镜像中的专项回归为 45 passed。生产镜像构建成功，UID 1000 运行，四个固定 digest 依赖镜像均可用。独立五服务 Compose 栈通过健康检查、Nginx 访问、48 请求应用端口压测、Chroma 检索、工单乐观锁、Redis 重启恢复、Chroma 停止降级和 Prometheus 采集，随后脚本移除了本次创建的容器和卷。Nginx 的 48 次并发突发请求触发了预期的 429 限流，应用端口同样 48 请求并发 4 的中位 17.4 ms、P95 25.0 ms、217.6 req/s 已单独记录。
+面试时可以用一条失败样本展开。用户问的是浏览器名称，模型却引用了包含浏览器名称的整个句子。后端先确认序号和正文，再对明确的单字段声明提取原文字段值。随后说明数据存储也会影响答题结果，例如 HNSW 在用户过滤后偶尔返回不足。只在识别出该异常且本人分区规模受控时，才做限定范围的精确向量排序。最后交代证据覆盖、端到端正确率和网关完成率各自的分母。
