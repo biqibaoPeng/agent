@@ -19,7 +19,7 @@ from evaluation import episode_links_benchmark as base
 from evaluation.tau_shipping_benchmark import isolated_chroma
 from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_ranking import Episode
-from memory.episode_subjects import SCHEMA, subject_filter, subject_metadata
+from memory.episode_subjects import SCHEMA, subject_filter, subject_key, subject_metadata
 from scripts.evaluate_memory import covered_positions, examples
 from scripts.memory_reference import official_mab, require, save, sha
 
@@ -48,6 +48,7 @@ class SubjectLookup:
     def __init__(self, collection, owner, episodes):
         self.collection, self.owner, self.episodes = collection, owner, episodes
         self.indexed = False
+        self.where = None
         self.sizes, self.timings = [], []
         self.by_subject = defaultdict(list)
 
@@ -59,7 +60,7 @@ class SubjectLookup:
                 self.by_subject[meta["link_subject"]].append(i)
             self.indexed = True
         begin = time.perf_counter_ns()
-        where = subject_filter(self.owner, value)
+        where = self.where(value) if self.where else subject_filter(self.owner, value)
         found = self.collection.get(
             where=where,
             where_document={"$contains": value},
@@ -75,7 +76,7 @@ class SubjectLookup:
             )
             if value in text:
                 positions.append(m["position"])
-        key = where["$and"][1]["$or"][0]["link_subject"]
+        key = subject_key(self.owner, value)
         wanted = [i for i in self.by_subject[key] if value in self.episodes[i].text]
         self.sizes.append(len(found["ids"]))
         if len(found["ids"]) > MAX_MATCHES:

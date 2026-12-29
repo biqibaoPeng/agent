@@ -25,7 +25,7 @@ from memory.episode_fallback import exact_owner_neighbors, unfilled_neighbors
 from memory.episode_links import MAX_MATCHES
 from memory.episode_paths import path_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
-from memory.episode_subjects import exact_history, requested_path, subject_filter, subject_metadata
+from memory.episode_subjects import RequestFilter, exact_history, requested_path, subject_metadata
 from memory.summary_budget import SummaryBudget, failure_excerpt, prepare
 
 logger = logging.getLogger(__name__)
@@ -445,11 +445,13 @@ class MemoryManager:
             logger.warning("情景记忆归档失败")
 
     def _linked_history(self, user, query, episodes, *, fields=()):
+        where = RequestFilter(self._episodic, user, query, indexed=self._index_subjects)
+
         def lookup(value):
             # Constrain the DB operation before reading and check ownership again
             # before the join. No unfiltered retry on an error or truncated result.
             rows = self._episodic.get(
-                where=subject_filter(user, value) if self._index_subjects else {"user_id": user},
+                where=where(value),
                 where_document={"$contains": value},
                 limit=MAX_MATCHES + 1,
                 include=["documents", "metadatas"],

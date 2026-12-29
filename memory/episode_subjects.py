@@ -122,6 +122,35 @@ def linked_target(question: str, items: list[str]) -> tuple[int, str] | None:
     return len(items) - 1, facts[-1].value
 
 
+class RequestFilter:
+    """Lazy same-owner filter. Discard its schema check after each recall."""
+
+    def __init__(self, collection, user: str, question: str, *, indexed: bool):
+        self.collection = collection
+        self.user = user
+        self.indexed = indexed
+        self.checked = False
+        self.current_only = False if re.search(r"[\u3400-\u9fff]", question) else None
+
+    def __call__(self, value: str) -> dict:
+        if not self.indexed:
+            return {"user_id": self.user}
+        if self.current_only is None:
+            # Check legacy rows just once. Fetch at most one ID and no content.
+            result = self.collection.get(
+                where={"$and": [{"link_schema": {"$ne": SCHEMA}}, {"user_id": self.user}]},
+                limit=1,
+                include=[],
+            )
+            self.checked = True
+            self.current_only = isinstance(result, dict) and result.get("ids") == []
+        if self.current_only:
+            return {
+                "$and": [{"link_subject": subject_key(self.user, value)}, {"user_id": self.user}]
+            }
+        return subject_filter(self.user, value)
+
+
 def subject_filter(user: str, value: str) -> dict:
     # Embedded Chroma 0.6.3 includes missing metadata in $ne. Restrict BOTH
     # branches to the owner. A legacy or previous-schema record is still a

@@ -11,12 +11,16 @@ from evaluation.tau_shipping_benchmark import isolated_chroma
 from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_paths import MAX_PATH, path_selection
 from memory.episode_ranking import LIMIT, Episode
+from memory.episode_subjects import RequestFilter
 from scripts import benchmark_episode_subjects as subjects
 from scripts.evaluate_memory import INDEX, covered_positions, examples
 from scripts.evidence_benchmark import digest
 from scripts.memory_reference import ROOT, official_mab, require, save, sha
 
 ARCHIVE = subjects.ARCHIVE.with_name("path_retrieval.json")
+RELEASE = ARCHIVE.with_name("path_release.json")
+# The original Live inputs must stay verifiable after a selector change.
+FIRST_RUN = "9365e94509a44694eb9692f80db6fa370a7e3d0524811b65a740e7a65f6c8d82"
 ARMS = ("baseline", "fixed", "adaptive")
 BUDGETS = {"baseline": (LIMIT, 2), "fixed": (LIMIT, 2), "adaptive": (MAX_PATH, MAX_PATH)}
 
@@ -41,6 +45,11 @@ def retrieve(query, initial, lookup, positions):
     result = {}
     for name in ARMS:
         lookup.sizes, lookup.timings = [], []
+        lookup.where = (
+            RequestFilter(lookup.collection, lookup.owner, query, indexed=True)
+            if name == "adaptive"
+            else None
+        )
         if name == "baseline":
             records = linked_selection(query, initial, lookup)
         else:
@@ -48,6 +57,8 @@ def retrieve(query, initial, lookup, positions):
         result[name] = dict(
             indices=[positions[id(e)] for e in records], sizes=lookup.sizes, micros=lookup.timings
         )
+        if lookup.where:
+            result[name]["probes"] = int(lookup.where.checked)
     return result
 
 
@@ -91,7 +102,14 @@ def evaluate():
 
 
 def checked_entry(entry, arm, count):
-    require(set(entry) == {"indices", "sizes", "micros"}, "Unexpected retrieval fields")
+    required = {"indices", "sizes", "micros"}
+    if arm == "adaptive" and "probes" in entry:
+        required.add("probes")
+        require(
+            type(entry["probes"]) is int and 0 <= entry["probes"] <= min(1, len(entry["sizes"])),
+            "Invalid schema probe count",
+        )
+    require(set(entry) == required, "Unexpected retrieval fields")
     ids, sizes, times = entry["indices"], entry["sizes"], entry["micros"]
     limit, reads = BUDGETS[arm]
     require(
@@ -111,7 +129,7 @@ def checked_entry(entry, arm, count):
 def joined(report):
     require(
         set(report) == {"selector", "chromadb", "rows"}
-        and report["selector"] == selector()
+        and (report["selector"] == selector() or digest(report) == FIRST_RUN)
         and report["chromadb"] == chromadb.__version__,
         "Selector or store changed",
     )
@@ -153,6 +171,9 @@ def summarize(rows):
             records=sum(len(r[arm]) for r in rows),
             fourth=sum(len(r[arm]) == 4 for r in rows),
             reads=sum(len(r["stats"][arm]["sizes"]) for r in rows),
+            probes=sum(r["stats"][arm].get("probes", 0) for r in rows),
+            over_500ms=sum(t > 500_000 for t in reads),
+            p95_lookup_us=sorted(reads)[(95 * len(rows) - 1) // 100],
             capped=sum(any(v > MAX_MATCHES for v in r["stats"][arm]["sizes"]) for r in rows),
             median_lookup_us=statistics.median(reads),
         )
@@ -184,10 +205,17 @@ def verify(report):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--output", type=Path, help="Recompute offline, using the pinned public index")
+    cli.add_argument(
+        "--release", action="store_true", help="Verify the subsequent service revision"
+    )
     args = cli.parse_args()
     if args.output and args.output.exists():
         cli.error("Choose an unused output file")
-    report = evaluate() if args.output else json.loads(ARCHIVE.read_bytes())
+    report = (
+        evaluate()
+        if args.output
+        else json.loads((RELEASE if args.release else ARCHIVE).read_bytes())
+    )
     result = verify(report)
     if args.output:
         save(args.output, report)

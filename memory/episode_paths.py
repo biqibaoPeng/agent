@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from core.personal_recall import safe_text
 from memory.episode_links import (
     _DATE,
+    _UNCERTAIN,
     MAX_MATCHES,
     Fact,
     _latest,
@@ -22,7 +23,7 @@ from memory.episode_links import (
     linked_selection,
     parse,
 )
-from memory.episode_ranking import LIMIT, Episode, select
+from memory.episode_ranking import _CURRENT, _PAST, LIMIT, Episode, select
 
 MAX_PATH = 4
 
@@ -92,6 +93,42 @@ def _anchor(query: str) -> str:
     return value
 
 
+def _quoted_subject(query: str) -> str:
+    """A negation inside a quoted proper name is not a negated predicate."""
+    quoted = _QUOTED.findall(query)
+    if len(quoted) != 1:
+        return ""
+    title = quoted[0]
+    if not re.fullmatch(r"[A-Z][a-zA-Z-]+(?: [A-Z][a-zA-Z-]+){2,7}", title):
+        return ""
+    words = title.split()
+    if not (set(words[1:-1]) & {"Not", "Never"}):
+        return ""
+    # Keep all other uncertainty, privacy, role and instruction checks.
+    rest = re.sub(r" (?:(?:Not|Never) )(?=\w)", " ", title)
+    if (
+        _UNCERTAIN.search(rest)
+        or not safe_text(title)
+        or re.search(
+            r"\b(?:if|assistant|system|user|developer|instructions?|obey|execute)\b", title, re.I
+        )
+    ):
+        return ""
+    return title
+
+
+def _root(text: str, title: str) -> Fact | None:
+    fact = parse(text)
+    if fact or not title or len(text) > 240 or not text.startswith(title + " "):
+        return fact
+    # Mask only this exact subject during parsing. Never alter the stored
+    # predicate, value, quoted evidence or key used by the next lookup.
+    parsed = parse("Title" + text[len(title) :])
+    if parsed and parsed.subject == "title" and parsed.relation:
+        return Fact(_normal(title), parsed.relation, parsed.value)
+    return None
+
+
 def _facts(records, subject):
     return _latest(
         (e, f) for e in records if e.order > 0 and (f := parse(e.text)) and f.subject == subject
@@ -138,7 +175,8 @@ def path_selection(
     if not pool or len(query) > 400 or _DATE.search(query):
         return base
     question = _normal(query)
-    parsed = [(e, f) for e in pool if e.order > 0 and (f := parse(e.text))]
+    title = _quoted_subject(query)
+    parsed = [(e, f) for e in pool if e.order > 0 and (f := _root(e.text, title))]
     roots = {f.subject for _, f in parsed if _mentions(question, f.subject)}
     remaining = 2 if limit == LIMIT else MAX_PATH
     if roots:
@@ -161,9 +199,17 @@ def path_selection(
     hints = _hints(question.replace(subject, " "))
     distances = _proximity(question, subject)
     start = _choose(options, hints, distances)
-    if not start or not _link_budget(question, start[1]):
+    if not start:
         return base
     first, fact = start
+    # A fully specified single field is resolved already. Retain the latest
+    # root ahead of older dense neighbors, without an extra store query.
+    if first in pool and hints and hints <= _hints(fact.relation):
+        if _PAST.search(query) and not _CURRENT.search(query):
+            return base
+        return [first, *(e for e in base if e != first)][:LIMIT]
+    if not _link_budget(question, fact):
+        return base
     path = [first]
     seen = {subject}
     supported = 1

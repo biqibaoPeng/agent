@@ -70,6 +70,12 @@ jobs:
           python -m scripts.benchmark_episode_subjects
           python -m scripts.read_episode_links
           python -m scripts.read_indexed_episodes
+          python -m scripts.benchmark_episode_paths
+          python -m scripts.benchmark_episode_paths --release
+          python -m scripts.read_episode_paths
+          python -m scripts.recheck_episode_paths
+          python -m scripts.audit_episode_paths --selection docs/evidence/memory/path_release.json
+          python -m scripts.benchmark_path_latency
           python -m scripts.benchmark_linked_recall
           python -m scripts.benchmark_linked_recall --service
           python -m scripts.check_handoff_consent
