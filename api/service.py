@@ -261,6 +261,9 @@ class ChatService:
                 # Optional retrieval and a specialist retry share an absolute deadline.
                 # Reserve the last third for required answering and storage.
                 # Waiting for the conversation lock counts against both deadlines.
+                # A read-only recall may retry once. Lock contention and fetching history
+                # consume the same budget. Leave a margin for recording the turn.
+                req.recall_until = timer.when() - min(1.0, self.settings.chat_timeout / 10)
                 if self.settings.adaptive_retrieval:
                     req.optional_retrieval_until = timer.when() - self.settings.chat_timeout / 3
                 async with self._locks[hash((req.user_id, req.conv_id)) % len(self._locks)]:

@@ -182,6 +182,11 @@ class Selection(BaseModel):
     value: str = Field(max_length=64)
 
 
+def record_body(item: str) -> str:
+    """Only the user-authored body can be cited, excluding server metadata."""
+    return _WINDOW.sub("", item).removeprefix("[最近对话] ")
+
+
 def checked_answer(raw, items, *, target: tuple[int, str] | None = None):
     try:
         parsed = Selection.model_validate_json(raw)
@@ -191,7 +196,7 @@ def checked_answer(raw, items, *, target: tuple[int, str] | None = None):
         if target is not None and (parsed.index, value) != target:
             return "不清楚", "memory_invalid"
         if parsed.index is not None and parsed.index < len(items):
-            text = _WINDOW.sub("", items[parsed.index]).removeprefix("[最近对话] ")
+            text = record_body(items[parsed.index])
             if value and value in text and value.isprintable() and safe_text(value):
                 if _UNSET.fullmatch(unicodedata.normalize("NFKC", value)):
                     return "不清楚", "memory_insufficient"

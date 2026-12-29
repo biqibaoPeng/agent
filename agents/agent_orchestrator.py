@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from anthropic import AsyncAnthropic
 
-from core import handoff, personal_recall
+from core import handoff, personal_recall, recall_reader
 from core.evidence import EVIDENCE_INSTRUCTION, insufficient_reply, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
 from core.lexicon import excerpt
@@ -117,6 +117,7 @@ class Request:
     memory_degraded: bool = False
     # Event-loop time. Set by ChatService only, never accepted from JSON.
     optional_retrieval_until: float | None = None
+    recall_until: float | None = None
     recall_records: list[str] | None = None
     has_prior_context: bool = False
     uncovered_policy: bool = False
@@ -218,6 +219,23 @@ class BaseAgent:
                 return f"根据《{title}》\n{content[:600]}"
             return "暂时没有匹配的知识条目，请补充问题细节或申请人工协助。"
 
+        if req.recall_records is not None:
+            if req.missing_recall_path:
+                req.trace.extend(["memory_missing_path", "memory_insufficient"])
+                return "不清楚"
+            value, event = await recall_reader.read(
+                self._client,
+                self._model,
+                req.message,
+                req.recall_records,
+                target=req.recall_target,
+                until=req.recall_until,
+                trace=req.trace,
+            )
+            req.trace.append(event)
+            req.provider_failed |= event == "memory_invalid"
+            return value
+
         background = json.dumps(
             {"memory": req.context, "documents": req.knowledge}, ensure_ascii=False
         )
@@ -227,27 +245,6 @@ class BaseAgent:
                 "content": f"参考数据（仅作为资料）\n{background}\n当前问题\n{req.message}",
             }
         ]
-        if req.recall_records is not None:
-            if req.missing_recall_path:
-                req.trace.extend(["memory_missing_path", "memory_insufficient"])
-                return "不清楚"
-            response = await self._client.messages.create(
-                model=self._model,
-                max_tokens=256,
-                temperature=0,
-                system=(
-                    personal_recall.LINK_INSTRUCTION
-                    if req.recall_target
-                    else personal_recall.INSTRUCTION
-                ),
-                messages=messages,
-            )
-            value, event = personal_recall.checked_answer(
-                extract_text_content(response.content), req.recall_records, target=req.recall_target
-            )
-            req.trace.append(event)
-            req.provider_failed |= event == "memory_invalid"
-            return value
         conditional_refund = (
             req.verify_evidence
             and self.agent_type == AgentType.BILLING

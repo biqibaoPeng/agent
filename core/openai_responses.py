@@ -12,9 +12,12 @@ import httpx
 class ResponsesError(RuntimeError):
     """Never forward request headers, messages or upstream error bodies."""
 
-    def __init__(self, status: int | None = None, *, category: str | None = None):
+    def __init__(
+        self, status: int | None = None, *, category: str | None = None, transient: bool = False
+    ):
         self.status = status
         self.category = category
+        self.transient = transient
         summary = f"Responses HTTP {status}" if status else "Invalid or unavailable Responses API"
         super().__init__(summary + (f" ({category})" if category else ""))
 
@@ -249,5 +252,7 @@ class OpenAIResponsesClient:
                     self.response_models.add(returned)
                 self.completed += 1
                 return reply
+        except (httpx.TimeoutException, httpx.NetworkError):
+            raise ResponsesError(transient=True) from None
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             raise ResponsesError() from None
