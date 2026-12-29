@@ -42,8 +42,11 @@ class Settings(BaseModel):
     memory_links: bool = False
     memory_summary: Literal["standard", "adaptive"] = "adaptive"
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
+    intent_support_path: Path | None = None
     knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic"] = "confidence"
     knowledge_bge_dir: Path | None = None
+    knowledge_reranker_dir: Path | None = None
+    knowledge_reranker_device: Literal["cpu", "cuda"] = "cpu"
     evidence_policy: Literal["legacy", "verified"] = "verified"
     retrieval_routing: Literal["full", "auto", "adaptive"] = "auto"
 
@@ -62,11 +65,15 @@ class Settings(BaseModel):
             and self.mode == "live"
             and self.knowledge_fusion == "confidence"
             and self.knowledge_bge_dir is None
+            # Only auto requires the KB's calibration check on every shortcut.
+            and (self.knowledge_reranker_dir is None or self.retrieval_routing == "auto")
             and self.evidence_policy == "verified"
         )
 
     @model_validator(mode="after")
     def check_credentials(self):
+        if self.intent_support_path is not None and self.intent_strategy != "retrieval":
+            raise ValueError("Intent support requires the retrieval strategy")
         if self.knowledge_bge_dir is not None and self.mode != "live":
             raise ValueError("BGE is an opt-in Live knowledge index")
         if self.mode == "live":
@@ -166,9 +173,12 @@ class Settings(BaseModel):
             intent_strategy=env.get(
                 "ECHOMIND_INTENT_STRATEGY", cls.model_fields["intent_strategy"].default
             ),
+            intent_support_path=env.get("ECHOMIND_INTENT_SUPPORT_PATH") or None,
             knowledge_bge_dir=(env.get("ECHOMIND_KNOWLEDGE_BGE_DIR") or None)
             if mode == "live"
             else None,
+            knowledge_reranker_dir=env.get("ECHOMIND_KNOWLEDGE_RERANKER_DIR") or None,
+            knowledge_reranker_device=env.get("ECHOMIND_KNOWLEDGE_RERANKER_DEVICE", "cpu"),
             knowledge_fusion=env.get(
                 "ECHOMIND_KNOWLEDGE_FUSION", cls.model_fields["knowledge_fusion"].default
             ),

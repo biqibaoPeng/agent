@@ -8,7 +8,7 @@ import math
 import os
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Dict, List
 
@@ -26,6 +26,7 @@ from core.lexicon import (
 )
 from core.retrieval_fusion import confidence, rrf
 from mcp.compact_minilm import compact_minilm
+from mcp.knowledge_reranker import cross_rank, select_sources
 
 # Match the prior to the corpus. Keep the calibrated FAQ policy unchanged.
 RANKERS = {
@@ -143,6 +144,7 @@ class Candidates:
     dense: dict[str, float]
     documents: dict[str, dict]
     title_hits: set[str]
+    sources: dict[str, str] = field(default_factory=dict)
 
     def rank(self, top_k: int, fusion=confidence) -> list[dict]:
         scores = fusion(self.lexical, self.dense)
@@ -164,6 +166,7 @@ class KnowledgeBase:
         local=False,
         fusion="confidence",
         encoder=None,
+        reranker=None,
     ):
         if local and encoder is not None:
             raise ValueError("Use the dedicated local demo collection")
@@ -173,6 +176,7 @@ class KnowledgeBase:
         self.client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
         self.local = local
         self.encoder = encoder
+        self.reranker = reranker
         self._collection = (
             encoder.collection(self.client)
             if encoder is not None
@@ -246,10 +250,15 @@ class KnowledgeBase:
         rows = {}
         for doc in documents:
             title = doc["title"].strip()
-            chunks = self._chunk_text(doc["content"].strip())
+            content = doc["content"].strip()
+            chunks = self._chunk_text(content)
+            source = chunk_id(title, -1, content) if len(chunks) > 1 else None
             for i, chunk in enumerate(chunks):
                 key = chunk_id(title, i, chunk)
-                rows[key] = (chunk, {"title": title, "chunk_index": i, "total_chunks": len(chunks)})
+                meta = {"title": title, "chunk_index": i, "total_chunks": len(chunks)}
+                if source:
+                    meta["source_id"] = source
+                rows[key] = (chunk, meta)
         added = 0
         with self._lock:
             keys = list(rows)
@@ -268,13 +277,61 @@ class KnowledgeBase:
                     added += len(ids)
         return added
 
-    def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
-        query = query.strip()
+    def ranking_enabled(self) -> bool:
+        # Keep the fingerprinted FAQ's first-hit calibration until an import.
+        return self.reranker is not None and not self.calibrated_corpus()
+
+    def _recall(self, query: str, top_k: int):
         tokens = lexical_terms(query) if self.fusion == "rrf" else query_terms(query)
         if self.fusion == "semantic":
             tokens = content_terms(tokens)
         (pool,) = self.candidate_sets(query, top_k, [tokens])
-        return pool.rank(min(max(1, top_k), 20), RANKERS[self.fusion])
+        k = min(max(1, top_k), 20)
+        depth = max(10, k * 3) if self.ranking_enabled() else k
+        return pool.rank(depth, RANKERS[self.fusion]), pool.sources
+
+    def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
+        query = query.strip()
+        hits, sources = self._recall(query, top_k)
+        k = min(max(1, top_k), 20)
+        if not self.ranking_enabled() or len(hits) < 2:
+            return hits[:k]
+        try:
+            return self._rank(query, hits, sources, k)
+        except Exception as exc:
+            logger.warning("知识重排回退 %s", type(exc).__name__)
+            return hits[:k]
+
+    def _rank(self, query, hits, sources, k):
+        ranked = cross_rank(hits, self.reranker.score(query, hits))
+        return select_sources(query, ranked, sources, k)
+
+    async def candidate_handler(self, params, context):
+        """A rewrite branch recalls only. It never spends its own inference budget."""
+        hits, _ = await asyncio.to_thread(self._recall, params["query"].strip(), params["top_k"])
+        return hits
+
+    def rank_merged(self, query, hits, k):
+        # Look up the parents of the bounded merged set. Keep source metadata
+        # out of tool responses and model prompts, including on failures.
+        info = self._collection.get(ids=[hit["id"] for hit in hits], include=["metadatas"])
+        sources = {
+            key: self._source_id(key, meta or {})
+            for key, meta in zip(info["ids"], info["metadatas"], strict=True)
+        }
+        return self._rank(query, hits, sources, k)
+
+    @staticmethod
+    def _source_id(key, meta):
+        # Older imports use <source>:<ordinal>. Never group by title alone.
+        source = meta.get("source_id")
+        if isinstance(source, str) and source:
+            return source
+        if meta.get("total_chunks", 1) != 1:
+            prefix, sep, index = key.rpartition(":")
+            if prefix and sep and index == str(meta.get("chunk_index")):
+                return prefix
+        return key
 
     def candidate_sets(
         self, query: str, top_k: int, token_sets: list[set[str]]
@@ -328,6 +385,7 @@ class KnowledgeBase:
 
         accepted = {}
         title_hits = set()
+        sources = {}
         for key, (doc, meta) in documents.items():
             meta = meta or {}
             title = meta.get("title", "")
@@ -340,13 +398,16 @@ class KnowledgeBase:
                 continue
             if tokens.intersection(lexical_terms(title)):
                 title_hits.add(key)
+            source = self._source_id(key, meta)
+            if source != key:
+                sources[key] = source
             accepted[key] = {
                 "id": key,
                 "title": title,
                 "content": doc,
                 "chunk": meta.get("chunk_index", 0),
             }
-        return Candidates(lexical, dense, accepted, title_hits)
+        return Candidates(lexical, dense, accepted, title_hits, sources)
 
     @property
     def doc_count(self):

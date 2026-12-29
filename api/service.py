@@ -19,6 +19,7 @@ from core.intent_recognizer import (
     declined_handoff,
     follow_up_context,
 )
+from core.intent_support import IntentSupport
 from core.lexicon import knowledge_requirements, supports_operation
 from core.openai_responses import OpenAIResponsesClient
 from core.shipping import shipping_guide
@@ -52,6 +53,7 @@ def knowledge_tool(kb, *, require_calibration=False):
         cache_ttl=300,
         timeout_s=5,
         supports_rerank=True,
+        local_ranker=kb if getattr(kb, "reranker", None) is not None else None,
         routing_ready=kb.calibrated_corpus if require_calibration else None,
         confirmed_gap=kb.confirmed_policy_gap if require_calibration else None,
         # Keep policy constraints from the original query through model rewrites.
@@ -450,6 +452,15 @@ class Runtime:
                 from mcp.knowledge_encoder import BgeEncoder
 
                 encoder = await asyncio.to_thread(BgeEncoder, settings.knowledge_bge_dir)
+            reranker = None
+            if settings.knowledge_reranker_dir is not None:
+                from mcp.knowledge_reranker import BgeReranker
+
+                reranker = await asyncio.to_thread(
+                    BgeReranker,
+                    settings.knowledge_reranker_dir,
+                    device=settings.knowledge_reranker_device,
+                )
             runtime.kb = await asyncio.to_thread(
                 KnowledgeBase,
                 settings.chroma_host,
@@ -459,6 +470,7 @@ class Runtime:
                 local=demo,
                 fusion=settings.knowledge_fusion,
                 encoder=encoder,
+                reranker=reranker,
             )
             stack.callback(runtime.kb.close)
             memory = await asyncio.to_thread(
@@ -482,10 +494,16 @@ class Runtime:
             runtime.tools.register(
                 knowledge_tool(runtime.kb, require_calibration=settings.retrieval_routing == "auto")
             )
+            runtime.intent_support = (
+                await asyncio.to_thread(IntentSupport.load, settings.intent_support_path)
+                if settings.intent_support_path
+                else None
+            )
             orch = AgentOrchestrator(
                 **config,
                 skill_manager=runtime.skills,
                 intent_strategy=settings.intent_strategy,
+                intent_support=runtime.intent_support,
                 evidence_policy=settings.evidence_policy,
             )
             runtime.monitor = PerformanceMonitor(
@@ -516,6 +534,7 @@ class Runtime:
             **self.config,
             skill_manager=self.skills,
             intent_strategy=self.settings.intent_strategy,
+            intent_support=self.intent_support,
             evidence_policy=self.settings.evidence_policy,
         )
         tools = MCPToolManager(**self.config)

@@ -13,7 +13,7 @@ import time
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Protocol, Tuple
 from weakref import WeakValueDictionary
 
 from anthropic import AsyncAnthropic
@@ -124,6 +124,14 @@ class CircuitBreaker:
 # ── 工具定义 ──────────────────────────────────────────────────────────────────
 
 
+class LocalRanker(Protocol):
+    def ranking_enabled(self) -> bool: ...
+
+    async def candidate_handler(self, params, context) -> list[dict]: ...
+
+    def rank_merged(self, query: str, hits: list[dict], k: int) -> list[dict]: ...
+
+
 @dataclass
 class Tool:
     name: str
@@ -142,6 +150,7 @@ class Tool:
     allowed_roles: frozenset[str] | None = None
     # Only a complete calibrated corpus may rule out every possible rewrite.
     confirmed_gap: Callable[[str], bool] | None = None
+    local_ranker: LocalRanker | None = None
 
     # 运行时状态（不参与构造）
     stats: ToolStats = field(default_factory=ToolStats, init=False)
@@ -218,6 +227,7 @@ class MCPToolManager:
         *,
         caller_role: str | None = None,
         use_cache: bool = True,
+        candidate_pool: bool = False,
         rerank_top_k: int = 0,  # >0 时对结果重排，取 Top-K
     ) -> ToolResult:
         """Only context-free cacheable calls share work within a generation."""
@@ -225,6 +235,10 @@ class MCPToolManager:
         if not tool:
             return ToolResult(success=False, data=None, tool_name=name, error=f"工具不存在: {name}")
 
+        if candidate_pool and (
+            tool.allowed_roles is not None or tool.local_ranker is None or rerank_top_k
+        ):
+            return ToolResult(False, None, name, error="工具不支持候选集")
         if tool.allowed_roles is not None:
             if type(caller_role) is not str or caller_role not in tool.allowed_roles:
                 return ToolResult(False, None, name, error="工具未授权")
@@ -239,23 +253,26 @@ class MCPToolManager:
         cacheable = use_cache and tool.cache_ttl > 0 and context is None
         version = self._generation
         k = rerank_top_k if rerank_top_k > 0 and tool.supports_rerank else 0
+        # The wider first-stage list must never satisfy a normal top-k request.
+        handler = tool.local_ranker.candidate_handler if candidate_pool else tool.handler
+        cache_k = -1 if candidate_pool else k
         if not cacheable:
-            return await self._execute(tool, params, context, k)
+            return await self._execute(tool, params, context, k, handler)
         # A waiting caller can be cancelled without cancelling the running lookup.
-        key = f"{version}:{self._cache_key(name, params, k)}"
+        key = f"{version}:{self._cache_key(name, params, cache_k)}"
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
-            if (cached := self._get_cache(name, params, k)) is not None:
+            if (cached := self._get_cache(name, params, cache_k)) is not None:
                 tool.stats.cache_hits += 1
                 return ToolResult(True, deepcopy(cached[0]), name, cached=True, reranked=cached[1])
-            result = await self._execute(tool, params, context, k)
+            result = await self._execute(tool, params, context, k, handler)
             if result.success and not result.error and version == self._generation:
                 self._set_cache(
-                    name, params, deepcopy(result.data), tool.cache_ttl, k, result.reranked
+                    name, params, deepcopy(result.data), tool.cache_ttl, cache_k, result.reranked
                 )
             return result
 
-    async def _execute(self, tool: Tool, params, context, k: int) -> ToolResult:
+    async def _execute(self, tool: Tool, params, context, k: int, handler) -> ToolResult:
         name = tool.name
         if not tool.breaker.allow():
             tool.stats.circuit_rejections += 1
@@ -263,9 +280,7 @@ class MCPToolManager:
         generation = tool.breaker.generation
         t0 = time.perf_counter()
         try:
-            data = await asyncio.wait_for(
-                self._invoke(tool.handler, params, context), tool.timeout_s
-            )
+            data = await asyncio.wait_for(self._invoke(handler, params, context), tool.timeout_s)
         except asyncio.CancelledError:
             if (
                 tool.breaker.state == CircuitState.HALF_OPEN
@@ -385,10 +400,17 @@ class MCPToolManager:
         if tool is not None and tool.allowed_roles is not None:
             return ToolResult(False, None, tool_name, error="工具未授权")
         recall_k = max(top_k, 5)
-        if not self.routing_ready(tool_name):
+        ranker = tool.local_ranker if tool is not None else None
+        if ranker is not None and not ranker.ranking_enabled():
+            ranker = None
+        if ranker is not None or not self.routing_ready(tool_name):
             probe_original, optional_until = False, None
 
         async def recall(text):
+            if ranker is not None:
+                return await self.call(
+                    tool_name, {"query": text, "top_k": top_k}, context, candidate_pool=True
+                )
             return await self.call(
                 tool_name, {"query": text, "top_k": recall_k}, context, use_cache=True
             )
@@ -444,7 +466,23 @@ class MCPToolManager:
             return ToolResult(
                 False, [], tool_name, error="知识检索不可用", budget_stage=budget_stage
             )
-        if budget_stage is None and allow_generation:
+        if ranker is not None and len(candidates) >= 2:
+            # Score once against the user's original intent, after filtering every
+            # branch. Reserve original hits so rewrite scores cannot crowd them out.
+            original_hits = self._merge_hits(tool_name, query, recalls[:1]) or []
+            reserved = original_hits[:top_k]
+            keys = {self._hit_key(hit) for hit in reserved}
+            pool = reserved + [hit for hit in candidates if self._hit_key(hit) not in keys]
+            try:
+                ranked = await asyncio.wait_for(
+                    asyncio.to_thread(ranker.rank_merged, query, pool[: max(10, 3 * top_k)], top_k),
+                    timeout=tool.timeout_s,
+                )
+                return ToolResult(True, ranked, tool_name, reranked=True)
+            except Exception as exc:
+                logger.warning("知识重排回退 %s", type(exc).__name__)
+                return ToolResult(True, pool[:top_k], tool_name)
+        if ranker is None and budget_stage is None and allow_generation:
             deadline = optional_until if len(candidates) > top_k else None
             ranking = await before_deadline(deadline, self._rerank, query, candidates, top_k)
             if ranking is not None:

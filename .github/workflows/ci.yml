@@ -60,11 +60,14 @@ jobs:
         run: |
           python -m scripts.verify_live_intent --details retrieval
           python -m evaluation.intent_boundary_benchmark
+          python -m evaluation.intent_consensus
           python -m evaluation.retrieval_development
           python -m evaluation.retrieval_profiles
+          python -m evaluation.cross_retrieval
           python -m scripts.check_minilm_batches
           python -m scripts.check_policy_scope
           python -m scripts.benchmark_service_revision policy
+          python -m scripts.benchmark_service_revision policy --expanded
           python -m scripts.benchmark_service_revision memory
           python -m evaluation.episode_links_benchmark
           python -m scripts.benchmark_episode_subjects

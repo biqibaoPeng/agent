@@ -56,14 +56,17 @@ def both(rows):
     )
 
 
-def run():
+def run(reranker=None, *, disable_calibration=False):
     client = chromadb.EphemeralClient(settings=chromadb.Settings(anonymized_telemetry=False))
     results = {}
     for mode in ("ngram", "minilm"):
-        kb = KnowledgeBase(client=client, local=mode == "ngram")
+        kb = KnowledgeBase(client=client, local=mode == "ngram", reranker=reranker)
         try:
             if kb.doc_count != 6 or not kb.calibrated_corpus():
                 raise ValueError("The policy audit requires only the six original articles")
+            if disable_calibration:
+                # Ablate the shortcut only in this disposable, fingerprinted test store.
+                kb._calibrated = False
             limit_embedding_threads(kb)
             entries = {}
             for name, cases in suites():
@@ -93,11 +96,23 @@ def run():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--reranker-dir", type=Path)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--disable-calibration", action="store_true")
     args = parser.parse_args()
+    if args.disable_calibration and not args.reranker_dir:
+        parser.error("Calibration ablation requires --reranker-dir")
+    if args.reranker_dir and not args.output:
+        parser.error("Use --output with a reranker")
     if args.output:
         if args.output.exists():
             parser.error("Use a new output file")
-        results = run()
+        reranker = None
+        if args.reranker_dir:
+            from mcp.knowledge_reranker import BgeReranker
+
+            reranker = BgeReranker(args.reranker_dir, device=args.device)
+        results = run(reranker, disable_calibration=args.disable_calibration)
         with args.output.open("x", encoding="utf8") as out:
             print(json.dumps(results, ensure_ascii=False), file=out)
     else:

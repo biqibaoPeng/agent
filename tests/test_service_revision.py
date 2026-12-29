@@ -2,11 +2,14 @@
 
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 
 from scripts import benchmark_service_revision as service
+
+# The pre-expansion policy and memory journals were produced at 5b2d4a9.
+# Keep their immutable driver hash separate from the new expanded-corpus run.
+ARCHIVED_DRIVER = "88e40f3564c97ea9c6379043b87b7d69c65e2f75836541df4727804b5aff4ae1"
 
 
 def load(suite):
@@ -37,7 +40,7 @@ def test_recompute_service_changes_and_keep_failed_baselines(suite):
         assert sum("retrieval_policy_gap" in r["trace"] for r in data["gap"]["rows"]) == 12
     assert len({d["code"] for d in data.values()}) == len(data)
     for d in data.values():
-        assert d["driver"] == service.sha(Path(service.__file__).read_text(encoding="utf8"))
+        assert d["driver"] == ARCHIVED_DRIVER
         assert not any(d["summary"][k] for k in ("errors", "leaks", "conflicts"))
         usage = d["summary"]["usage"]
         assert usage["requests"] == usage["reported_requests"] == usage["completed"]

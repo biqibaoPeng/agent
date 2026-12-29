@@ -24,6 +24,7 @@ from core.intent_examples import (
     needs_refinement,
     select_examples,
 )
+from core.intent_support import IntentSupport, eligible
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.shipping import (
     ADDRESS_CHANGE,
@@ -270,6 +271,7 @@ class IntentRecognizer:
         client: ModelClient | None = None,
         intent_strategy: str = "static",
         dynamic_top_k: int = 20,
+        support: IntentSupport | None = None,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -283,6 +285,7 @@ class IntentRecognizer:
         if intent_strategy not in {"static", "retrieval", "dynamic", "adaptive"}:
             raise ValueError("unknown intent strategy")
         self.intent_strategy = intent_strategy
+        self.support = support
         self.dynamic_top_k = max(3, min(dynamic_top_k, 20))
         self.dynamic_stats = {
             "retrievals": 0,
@@ -358,6 +361,7 @@ class IntentRecognizer:
             priority = IntentCategory.QUERY
         llm = {"failed": True}
         provider_failed = False
+        support_failed = False
         if priority:
             intent, fused_confidence = priority, 1.0
         else:
@@ -399,6 +403,28 @@ class IntentRecognizer:
                     intent = IntentCategory(resolved)
                     # Do not borrow the model's certainty for a different intent.
                     fused_confidence = min(fused_confidence or 0.65, 0.80)
+                # The bank does not change the model prompt. Preserve follow-ups,
+                # reviewed exact examples, provider failures and handoff safeguards.
+                if (
+                    self.support is not None
+                    and not history
+                    and not provider_failed
+                    and eligible(message, intent.value)
+                    and not any(message in texts for texts in self._templates.values())
+                ):
+                    try:
+                        vote = await before_deadline(
+                            model_until, asyncio.to_thread, self.support.vote, message
+                        )
+                    except Exception as exc:
+                        logger.warning("意图示例向量检索失败 %s", type(exc).__name__)
+                        vote = None
+                    if vote is None:
+                        support_failed = True
+                    elif vote.resolve(message, intent.value) != intent.value:
+                        intent = IntentCategory(vote.label)
+                        fused_confidence = min(vote.share, 0.80)
+                        llm["reasoning"] = "Reviewed intent examples agreed on " + intent.value
             # Similarity to a handoff template or earlier requests is not consent.
             if intent == IntentCategory.ESCALATION:
                 intent, fused_confidence = pat["intent"], pat["confidence"]
@@ -418,7 +444,7 @@ class IntentRecognizer:
         )
 
         # Do not pin temporary provider failures to a conversation.
-        if not provider_failed and not llm.get("refinement_failed"):
+        if not provider_failed and not support_failed and not llm.get("refinement_failed"):
             if len(self._cache) >= 1000:
                 self._cache.popitem(last=False)
             self._cache[key] = result

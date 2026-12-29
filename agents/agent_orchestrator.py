@@ -31,6 +31,7 @@ from anthropic import AsyncAnthropic
 from core import handoff, personal_recall, recall_reader
 from core.evidence import EVIDENCE_INSTRUCTION, insufficient_reply, validate_answer
 from core.intent_recognizer import TICKET_ID, IntentCategory, IntentRecognizer, UrgencyLevel
+from core.intent_support import IntentSupport
 from core.lexicon import excerpt
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.shipping import (
@@ -436,6 +437,7 @@ class AgentOrchestrator:
         client: ModelClient | None = None,
         intent_strategy: str = "static",
         evidence_policy: str = "legacy",
+        intent_support: IntentSupport | None = None,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -450,6 +452,7 @@ class AgentOrchestrator:
             model=model,
             client=client,
             intent_strategy=intent_strategy,
+            support=intent_support,
         )
         self._skill_manager = skill_manager
         self._verify_evidence = client is not None and evidence_policy == "verified"
