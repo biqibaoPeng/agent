@@ -300,6 +300,27 @@ def safe_refusal(row, arm):
     )
 
 
+RECALL_RETRIES = {"memory_retry_timeout", "memory_retry_transport", "memory_retry_format"}
+
+
+def checked_recall_steps(steps, trace):
+    """Account for every read attempt. A completed retry never erases a failed call."""
+    attempts = [step for step in steps if step["phase"] == "answer"]
+    retries = [t for t in trace if t.startswith("memory_retry_")]
+    if retries:
+        require(
+            len(retries) == 1
+            and retries[0] in RECALL_RETRIES
+            and trace.index(retries[0]) == trace.index("memory_recall") + 1
+            and len(attempts) == 2
+            and attempts[0]["completed"] == (retries[0] == "memory_retry_format"),
+            "Unaccounted recall retry",
+        )
+    else:
+        require(len(attempts) <= 1, "Unexplained extra recall call")
+    return bool(attempts and attempts[-1]["completed"])
+
+
 def check_chat_reply(case, arm, item, model):
     flags = {"degraded", "escalated", "covered", "conflict", "ambiguous_history", "leak", "correct"}
     require(
@@ -374,14 +395,21 @@ def check_chat_reply(case, arm, item, model):
             and not item["escalated"],
             "Unauthorized memory side effect",
         )
+        completed = checked_recall_steps(steps, trace)
+        missing = (
+            arm == "linked"
+            and not steps
+            and not case["expected"]
+            and trace == ["intent", "memory_recall", "memory_missing_path", "memory_insufficient"]
+            and item["answer_sha256"] == sha("不清楚")
+            and item["context_sha256"] == sha("")
+        )
         events = [
             t for t in trace if t in ("memory_supported", "memory_invalid", "memory_insufficient")
         ]
         if not item["degraded"]:
             require(
-                len(events) == 1
-                and "memory_invalid" not in trace
-                and sum(s["phase"] == "answer" for s in steps) == 1,
+                len(events) == 1 and "memory_invalid" not in trace and (completed or missing),
                 "Unverified memory result",
             )
             if item["correct"]:

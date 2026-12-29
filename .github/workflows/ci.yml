@@ -42,7 +42,10 @@ jobs:
       - run: python -m scripts.check_routing_timeouts
       - run: python -m scripts.check_route_release
       - run: python -m scripts.check_memory_writes
+      - run: python -m scripts.check_memory_identity
+      - run: python -m scripts.check_memory_neighbors
       - run: python -m scripts.verify_memory
+      - run: python -m scripts.verify_memory_reliability
       - run: python -m scripts.verify_privacy
       - run: python -m scripts.verify_sirerag
       - run: python -m scripts.verify_public_snapshot
@@ -68,6 +71,8 @@ jobs:
           python -m scripts.read_episode_links
           python -m scripts.read_indexed_episodes
           python -m scripts.benchmark_linked_recall
+          python -m scripts.benchmark_linked_recall --service
+          python -m scripts.check_handoff_consent
           python -m scripts.replay_linked_reader
           python -m scripts.verify_service_journeys
       - run: docker compose --env-file .env.example config --quiet
