@@ -209,3 +209,7 @@ python -m scripts.verify_shipping --live --report logs/shipping-run-1.jsonl
 生产配置应明确 CORS 来源、认证策略、TLS、限流、备份恢复和数据保留期限。备份脚本只对全新 Compose 项目执行恢复，恢复前仍需按实际数据库和合规要求做演练。
 
 本轮可复核结果、失败项和复现命令见 [第二轮优化报告](docs/OPTIMIZATION_V2_RESULTS.md)。
+
+### 本轮公开多跳记忆结果
+
+最终 Live 结果和限制见 docs/OPTIMIZATION_V2_RESULTS.md。主 60 题多跳阅读从 30/60 提到 40/60，等预算三条证据为 32/60，补测失败后重复配对为 31/60 到 43/60。另有 30 道固定去重题为 13/30 到 16/30，作为方向性验证。选择回放与作者标签审计归档在 docs/evidence/memory/path_*.json，均不包含模型原文或密钥。
