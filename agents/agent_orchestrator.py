@@ -123,6 +123,7 @@ class Request:
     uncovered_policy: bool = False
     recall_target: tuple[int, str] | None = field(default=None, repr=False)
     missing_recall_path: bool = False
+    recall_unavailable: bool = False
 
     @property
     def visible_sources(self) -> list[dict]:
@@ -505,6 +506,16 @@ class AgentOrchestrator:
             req.knowledge = []
             req.context = personal_recall.render(req.recall_records)
             req.trace.append("memory_recall")
+            if req.recall_unavailable:
+                req.trace.append("memory_store_unavailable")
+                return OrchestratorResult(
+                    request_id=req.request_id,
+                    intent=req.intent,
+                    agent_type=AgentType.GENERAL,
+                    response="暂时无法核对历史记录，请稍后重试。",
+                    degraded=True,
+                    latency_ms=(time.perf_counter() - t0) * 1000,
+                )
             response = await self._execute(req, AgentType.GENERAL, fallback_allowed=False)
             return OrchestratorResult(
                 request_id=req.request_id,

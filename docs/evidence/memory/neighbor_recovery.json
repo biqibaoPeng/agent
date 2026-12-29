@@ -1,0 +1,82 @@
+[
+  {
+    "trial": 1,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 21,
+      "before_empty": 3
+    },
+    "graph_failures": [
+      "m08",
+      "m10",
+      "m12"
+    ]
+  },
+  {
+    "trial": 2,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 23,
+      "before_empty": 1
+    },
+    "graph_failures": [
+      "m08"
+    ]
+  },
+  {
+    "trial": 3,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 21,
+      "before_empty": 3
+    },
+    "graph_failures": [
+      "m07",
+      "m08",
+      "m12"
+    ]
+  },
+  {
+    "trial": 4,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 22,
+      "before_empty": 2
+    },
+    "graph_failures": [
+      "m08",
+      "m12"
+    ]
+  },
+  {
+    "trial": 5,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 21,
+      "before_empty": 3
+    },
+    "graph_failures": [
+      "m08",
+      "m10",
+      "m12"
+    ]
+  },
+  {
+    "trial": 6,
+    "counts": {
+      "after": 24,
+      "after_empty": 0,
+      "before": 22,
+      "before_empty": 2
+    },
+    "graph_failures": [
+      "m08",
+      "m12"
+    ]
+  }
+]

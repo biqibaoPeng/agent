@@ -21,6 +21,7 @@ from core import personal_recall
 from core.llm_utils import before_deadline, extract_text_content
 from core.privacy import redact
 from mcp.knowledge_base import collection, connect_chroma
+from memory.episode_fallback import exact_owner_neighbors, unfilled_neighbors
 from memory.episode_links import MAX_MATCHES, linked_selection
 from memory.episode_ranking import LIMIT, POOL, Episode, select
 from memory.episode_subjects import exact_history, requested_path, subject_filter, subject_metadata
@@ -54,6 +55,7 @@ class MemoryContext:
     user_profile: Dict[str, Any]  # 用户画像：偏好、常用实体
     summary: str  # 当前会话摘要（压缩后）
     degraded: bool = False
+    history_unavailable: bool = False
 
     @staticmethod
     def _clean(text: str) -> str:
@@ -472,11 +474,15 @@ class MemoryManager:
         safe = [episode for episode in episodes if personal_recall.safe_text(episode.text)]
         return linked_selection(query, safe, lookup)
 
-    async def _search_episodic(self, user, query, *, links=False):
+    async def _search_episodic(self, user, query, *, links=False) -> list[str] | None:
+        """A failed explicit owner lookup returns None, separate from an empty history."""
         if not query:
             return []
+        temporal = self.memory_retrieval == "temporal"
+        owner_question = (
+            temporal and not user.startswith("guest:") and personal_recall.explicit_question(query)
+        )
         try:
-            temporal = self.memory_retrieval == "temporal"
             if links and temporal and self._explicit_paths and not user.startswith("guest:"):
                 fields = requested_path(query)
                 if fields:
@@ -491,23 +497,35 @@ class MemoryManager:
                     except Exception:
                         logger.warning("精确历史查询不可用，使用时间排序")
                         links = False
-            rows = await asyncio.to_thread(
-                self._episodic.query,
-                query_texts=[query],
-                n_results=POOL if temporal else LIMIT,
-                where={"user_id": user},
-                include=["documents", "metadatas"],
-            )
-            documents = (rows.get("documents") or [[]])[0]
-            metadata = (rows.get("metadatas") or [[]])[0]
-            episodes = [
-                Episode.from_record(doc, meta)
-                for doc, meta in zip(documents, metadata, strict=True)
-                if isinstance(doc, str) and isinstance(meta, dict) and meta.get("user_id") == user
-            ]
+            try:
+                rows = await asyncio.to_thread(
+                    self._episodic.query,
+                    query_texts=[query],
+                    n_results=POOL if temporal else LIMIT,
+                    where={"user_id": user},
+                    include=["documents", "metadatas"],
+                )
+            except RuntimeError as exc:
+                if not owner_question or not unfilled_neighbors(exc):
+                    raise
+                async with asyncio.timeout(0.5):
+                    episodes = await asyncio.to_thread(
+                        exact_owner_neighbors, self._episodic, user, query
+                    )
+                logger.info("历史向量近邻不足，已完成本人范围内的精确排序")
+            else:
+                documents = (rows.get("documents") or [[]])[0]
+                metadata = (rows.get("metadatas") or [[]])[0]
+                episodes = [
+                    Episode.from_record(doc, meta)
+                    for doc, meta in zip(documents, metadata, strict=True)
+                    if isinstance(doc, str)
+                    and isinstance(meta, dict)
+                    and meta.get("user_id") == user
+                ]
             if not temporal:
                 return [e.text for e in episodes[:LIMIT]]
-            if links and not user.startswith("guest:") and personal_recall.explicit_question(query):
+            if links and owner_question:
                 try:
                     async with asyncio.timeout(0.5):
                         selected = await asyncio.to_thread(
@@ -519,9 +537,9 @@ class MemoryManager:
                     logger.warning("历史关联查询不可用，使用时间排序")
             selected = [episodes[i] for i in select(query, episodes)]
             return self._display_windows(selected)
-        except Exception:
-            logger.warning("历史检索不可用")
-            return []
+        except Exception as exc:
+            logger.warning("历史检索不可用 %s", type(exc).__name__)
+            return None if owner_question else []
 
     @staticmethod
     def _display_windows(selected):
@@ -588,7 +606,14 @@ class MemoryManager:
         if self.enable_profiles:
             reads.append(self._get_profile(user_id))
         (recent, summary, degraded), history, *profiles = await asyncio.gather(*reads)
-        return MemoryContext(recent, history, profiles[0] if profiles else {}, summary, degraded)
+        return MemoryContext(
+            recent,
+            history or [],
+            profiles[0] if profiles else {},
+            summary,
+            degraded,
+            history_unavailable=history is None,
+        )
 
     @staticmethod
     def _safe_text(value: Any) -> str:

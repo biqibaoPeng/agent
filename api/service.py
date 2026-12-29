@@ -335,7 +335,8 @@ class ChatService:
             if private_recall:
                 if personal_recall.eligible(req.message):
                     req.recall_records = personal_recall.records(ctx)
-                    if options.get("links"):
+                    req.recall_unavailable = ctx.history_unavailable
+                    if options.get("links") and not req.recall_unavailable:
                         req.recall_target = linked_target(req.message, req.recall_records)
                         if (
                             requested_path(req.message)
