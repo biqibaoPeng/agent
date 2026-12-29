@@ -40,7 +40,9 @@ COLUMNS = [
     "after_failed",
     "status",
 ]
-# Keep the old implementation isolated. Its imported helpers must still be identical.
+# Only reviewed snapshots are allowed. 3c260f0 added missing_delivery_policy and an
+# import. It left all five symbols imported by the original recognizer unchanged.
+SHIPPING_WITH_GUIDANCE = "8f0053937f154eb2c4937ae541f6217f767ae7d3fda15a1e104440babe03a43c"
 SHARED = {
     "intent_examples.py": "a0ff934c75b6780fe79705eff755e6271550035e4a39278464456bf8d9a40401",
     "shipping.py": "edb7ffa78078f328fade4c239c31fc97ad0a18ccd0a964dedd29a652b9cae352",
@@ -59,15 +61,19 @@ def file_hash(path):
 
 
 def reference_class(path):
-    for name, expected in SHARED.items():
-        require(file_hash(ROOT / "core" / name) == expected, f"Shared dependency changed: {name}")
+    source = path.read_text(encoding="utf8")
     require(
-        path.name == "intent_recognizer.py" and file_hash(path) == BASELINE,
+        path.name == "intent_recognizer.py"
+        and hashlib.sha256(source.encode()).hexdigest() == BASELINE,
         "Use the pinned recognizer at " + ORIGIN,
     )
+    for name, expected in SHARED.items():
+        allowed = {expected, SHIPPING_WITH_GUIDANCE} if name == "shipping.py" else {expected}
+        require(file_hash(ROOT / "core" / name) in allowed, f"Shared dependency changed: {name}")
     spec = importlib.util.spec_from_file_location("echomind_reference_intent", path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Execute exactly the text that was checked, never a neighbouring bytecode cache.
+    exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
     return module.IntentRecognizer
 
 

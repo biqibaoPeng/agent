@@ -32,13 +32,17 @@ def macro_f1(
 ) -> float:
     if labels is None:
         labels = sorted(set(expected) | set(predicted))
-    scores = []
+    # The paired archives were created with sequential additions. CPython 3.12's
+    # sum on floats can otherwise change the final bit of a frozen Macro-F1.
+    total = 0.0
     for label in labels:
         tp = sum(a == b == label for a, b in zip(expected, predicted, strict=True))
         fp = sum(a != label and b == label for a, b in zip(expected, predicted, strict=True))
         fn = sum(a == label and b != label for a, b in zip(expected, predicted, strict=True))
-        scores.append(2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0)
-    return sum(scores) / len(scores) if scores else 0.0
+        denominator = 2 * tp + fp + fn
+        if denominator:
+            total += 2 * tp / denominator
+    return total / len(labels) if labels else 0.0
 
 
 async def evaluate_fineec(path: Path) -> dict:

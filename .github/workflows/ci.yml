@@ -55,6 +55,7 @@ jobs:
       - run: python -m evaluation.retrieval
       - name: Check paired module results without API calls or model downloads
         run: |
+          python -m scripts.verify_live_intent --details retrieval
           python -m evaluation.intent_boundary_benchmark
           python -m evaluation.retrieval_development
           python -m evaluation.retrieval_profiles
@@ -67,6 +68,7 @@ jobs:
           python -m scripts.read_episode_links
           python -m scripts.read_indexed_episodes
           python -m scripts.benchmark_linked_recall
+          python -m scripts.replay_linked_reader
           python -m scripts.verify_service_journeys
       - run: docker compose --env-file .env.example config --quiet
       - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.bge.yml config --quiet
