@@ -127,6 +127,8 @@ class CircuitBreaker:
 class LocalRanker(Protocol):
     def ranking_enabled(self) -> bool: ...
 
+    def rank_depth(self, top_k: int) -> int: ...
+
     async def candidate_handler(self, params, context) -> list[dict]: ...
 
     def rank_merged(self, query: str, hits: list[dict], k: int) -> list[dict]: ...
@@ -475,7 +477,9 @@ class MCPToolManager:
             pool = reserved + [hit for hit in candidates if self._hit_key(hit) not in keys]
             try:
                 ranked = await asyncio.wait_for(
-                    asyncio.to_thread(ranker.rank_merged, query, pool[: max(10, 3 * top_k)], top_k),
+                    asyncio.to_thread(
+                        ranker.rank_merged, query, pool[: ranker.rank_depth(top_k)], top_k
+                    ),
                     timeout=tool.timeout_s,
                 )
                 return ToolResult(True, ranked, tool_name, reranked=True)

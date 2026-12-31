@@ -7,12 +7,9 @@
 - 意图识别使用公开训练样本构建脱离文本的 MiniLM 向量支持库。它只在英文、无历史、非人工转接、非明确命令等受控条件下参与决策。
 - RAG 使用本地固定版本的 BGE reranker。它只处理公开知识候选，不处理个人记忆。多路查询先合并和过滤，再统一重排一次。
 - 内置六篇 FAQ 保留原有校准排序。知识库导入新文章后，校准失效，才启用第二阶段重排。
-- 所有增强都支持回退。模型加载失败、超时、非有限分数和权限不匹配都会回到原检索结果。
+- 启动阶段校验模型与索引，不兼容时拒绝启动。请求阶段重排超时或分数无效时返回已通过过滤的召回结果。权限不足时直接拒绝工具调用。
 
-在 Live 复测阶段又补充了三项低风险校准。意图支持库对 query 与 billing、complaint
-混淆对使用单独共识门槛，物流边界补充了 lost、slow 等表达，账户和账单的高精度词只在
-shipping、refund 已触发的组合边界中生效。所有规则仍在模型分类之后执行，并保留原有
-安全门槛。
+意图支持库对 query 与 billing、complaint 混淆对使用单独的共识门槛，物流边界补充了 lost 和 slow 等表达。账户、账单等边界由原识别器的规则和模型融合路径处理。向量投票只在主流程给出初步类别后运行。
 
 ## 借鉴来源与融入方式
 
@@ -47,15 +44,15 @@ Live 使用项目已配置的 gpt-6.1-sol，每条问题的两种方案共享同
 | Split | Before | After | 改对 | 改错 |
 | --- | ---: | ---: | ---: | ---: |
 | boundaries | 62/64 | 62/64 | 0 | 0 |
-| support_zh | 98/100 | 98/100 | 0 | 0 |
+| support_zh | 97/100 | 97/100 | 0 | 0 |
 | shipping | 10/10 | 10/10 | 0 | 0 |
-| FineEC | 184/200 | 188/200 | 4 | 0 |
-| CureKart | 378/459 | 397/459 | 19 | 0 |
-| SofMattress | 213/253 | 222/253 | 9 | 0 |
+| FineEC | 189/200 | 192/200 | 3 | 0 |
+| CureKart | 375/459 | 399/459 | 24 | 0 |
+| SofMattress | 213/253 | 223/253 | 10 | 0 |
 | **主集合** | **884/1,022** | **921/1,022** | **37** | **0** |
 | Bitext transfer | 213/270 | 216/270 | 4 | 1 |
 
-本次 Live 复测的主集合 Accuracy 从 86.50% 到 90.12%，Macro-F1 从 81.57% 到 84.85%，配对 McNemar p 为 1.46e-11。相较上一份归档的 915/1,022，新规则再修正 6 题，主集合没有观察到回退。CureKart 和 SofMattress 的提升最明显，FineEC 也保持正向。Bitext 仅作为迁移观察集，当前配对结果为 216/270，存在 1 个回退，McNemar p 为 0.375，不能当作显著泛化结论。
+分组和合计均由[同轮逐题归档](evidence/intent_consensus.json)复算。主集合 Accuracy 从 86.50% 到 90.12%，Macro-F1 从 81.57% 到 84.85%，配对 McNemar p 为 1.46e-11。CureKart 和 SofMattress 贡献了 34 个纠正。更早的 915/1,022 取自另一次请求，两个轮次相差 6 题，不能全部归因于代码变化。Bitext 有 1 个回退和 1 次模型请求失败，均已计入统计，McNemar p 为 0.375，迁移收益尚不显著。
 
 公开集有标签冲突。同一句 'Call me' 在 CureKart 与 SofMattress 中有不同标签。项目没有删除这些题，也没有用最终预测改写 gold。报告按数据集原始标签分别统计。
 
@@ -113,10 +110,11 @@ Live 使用项目已配置的 gpt-6.1-sol，每条问题的两种方案共享同
 
 不设置这两个可选路径即可回到原有意图和 RAG 路径。ECHOMIND_MODE=demo 不允许 BGE Live 知识索引配置。生产环境应先导出并重建独立知识索引，再通过 docker-compose.bge.yml 只读挂载。
 
-重建公开索引和验证文件：
+重建公开索引和验证文件时，第二条导出命令须在单独安装 [requirements-bge-export.txt](../requirements-bge-export.txt) 的 Python 3.11 环境中运行。导出后回到检索环境。服务端 Transformers 4.46.3 导出的图与历史对照哈希不同，复现细节见 [V4 报告](INTENT_RAG_V4.md)。
 
     python -m scripts.prepare_retrieval_assets bitext ecom fiqa reranker encoder
-    python -m scripts.retrieval_corpus ecom --neural --bge-dir data/models/bge-small-zh-v1.5
+    python -m scripts.export_knowledge_encoder data/models/bge-small-zh-v1.5 data/benchmarks/rank-v3/bge-zh
+    python -m scripts.retrieval_corpus ecom --neural --bge-dir data/benchmarks/rank-v3/bge-zh
     python -m evaluation.cross_retrieval --dataset ecom --bge-dir data/benchmarks/rank-v3/bge-zh --reranker-dir data/models/bge-reranker-v2-m3 --device cuda --output logs/rank-v3/ecom-new.json
 
 prepare_retrieval_assets 默认只校验本地文件。增加 --fetch 才允许下载，且下载完成并通过 SHA-256 后才原子发布。已有文件永远不会被覆盖。

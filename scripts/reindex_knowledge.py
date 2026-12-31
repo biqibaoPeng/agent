@@ -1,4 +1,4 @@
-"""Copy a paused knowledge collection to a new BGE index, preserving evidence IDs."""
+"""Copy a paused knowledge collection to a new encoder index, preserving evidence IDs."""
 
 import argparse
 from pathlib import Path
@@ -10,7 +10,8 @@ from mcp.knowledge_encoder import BgeEncoder, ensure_copied, is_knowledge
 def migrate(source, target):
     if (
         not is_knowledge(source.name)
-        or not target.name.startswith("knowledge_bge_")
+        or target.name == "knowledge_base"
+        or not is_knowledge(target.name)
         or source.name == target.name
     ):
         raise ValueError("Use distinct knowledge collections")
@@ -46,7 +47,11 @@ def main():
     location.add_argument("--host")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--source", default="knowledge_base")
-    parser.add_argument("--bge-dir", type=Path, required=True)
+    model = parser.add_mutually_exclusive_group(required=True)
+    model.add_argument("--bge-dir", type=Path)
+    model.add_argument("--e5-dir", type=Path)
+    model.add_argument("--catalog-dir", type=Path)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
     if not is_knowledge(args.source):
         parser.error("Expected a knowledge collection, never a memory collection")
@@ -54,7 +59,16 @@ def main():
         not args.chroma_dir or not (args.chroma_dir / "chroma.sqlite3").is_file()
     ):
         parser.error("Use the existing Chroma data directory")
-    encoder = BgeEncoder(args.bge_dir)
+    if args.catalog_dir:
+        from mcp.knowledge_catalog import CatalogEncoder
+
+        encoder = CatalogEncoder(args.catalog_dir, device=args.device)
+    elif args.e5_dir:
+        from mcp.knowledge_e5 import E5Encoder
+
+        encoder = E5Encoder(args.e5_dir, device=args.device)
+    else:
+        encoder = BgeEncoder(args.bge_dir, cuda=args.device == "cuda")
     client = connect_chroma(args.host, args.port, args.chroma_dir)
     try:
         source = client.get_collection(name=args.source, embedding_function=None)

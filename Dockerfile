@@ -59,7 +59,7 @@ FROM development AS test
 CMD ["python", "-m", "pytest", "-q"]
 
 # ── 阶段 4：生产镜像 ──────────────────────────────────────────────────────────
-FROM base AS production
+FROM base AS runtime
 
 # 非 root 用户运行。先创建用户，后续 COPY 直接带 owner，避免 chown -R 复制出额外大层。
 RUN useradd -m -u 1000 echomind
@@ -85,3 +85,15 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:8000/ready || exit 1
 
 CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+# Opt-in CPU ranking image. Model weights stay in a read-only host mount.
+FROM runtime AS ranking
+USER root
+COPY requirements-reranker.txt ./
+RUN python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0 && \
+    python -m pip install -r requirements-reranker.txt && python -m pip check
+ENV OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
+USER echomind
+
+# Keep ordinary docker build and the base Compose stack on the small image.
+FROM runtime AS production

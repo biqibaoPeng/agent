@@ -1,0 +1,10 @@
+# Separate Python 3.11 environment for reproducing the V3 BGE ONNX graph.
+# Do not install into the server or retrieval benchmark environment.
+torch==2.11.0
+transformers==5.27.1
+tokenizers==0.23.3
+huggingface-hub==2.8.0
+safetensors==0.8.0
+numpy==2.4.6
+onnx==1.20.1
+onnxruntime==1.32.0

@@ -107,7 +107,9 @@ def test_retrieval_download_is_opt_in_verifies_before_publish_and_keeps_existing
 
     @contextmanager
     def stream(*args, **kwargs):
-        yield SimpleNamespace(raise_for_status=lambda: None, iter_bytes=lambda _: [b"ex", b"pected"])
+        yield SimpleNamespace(
+            raise_for_status=lambda: None, iter_bytes=lambda _: [b"ex", b"pected"]
+        )
 
     monkeypatch.setattr(assets.httpx, "stream", stream)
     with pytest.raises(ValueError, match="checksum"):
@@ -121,3 +123,42 @@ def test_retrieval_download_is_opt_in_verifies_before_publish_and_keeps_existing
         assets.prepare(target, "unused", checksum, fetch=True)
     mock.assert_not_called()
     assert target.read_bytes() == b"my local file"
+
+
+def test_only_fineec_checkouts_can_normalize_line_endings(tmp_path, monkeypatch):
+    target = tmp_path / "train.jsonl"
+    target.write_bytes(b"one\r\ntwo\r\n")
+    expected = hashlib.sha256(b"one\ntwo\n").hexdigest()
+    with pytest.raises(ValueError, match="overwritten"):
+        assets.prepare(target, "unused", expected, fetch=False)
+    monkeypatch.setitem(assets.FINEEC_SHA, target.name, expected)
+    assets.prepare(target, "unused", expected, fetch=False)
+    assert target.read_bytes() == b"one\r\ntwo\r\n"
+    target.write_bytes(b"one\r\nchanged\r\n")
+    with pytest.raises(ValueError, match="overwritten"):
+        assets.prepare(target, "unused", expected, fetch=True)
+
+
+def test_public_bundle_is_scoped_verified_and_never_overwrites(tmp_path, monkeypatch):
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "sample").write_bytes(b"weights")
+    (models / "unrelated").write_bytes(b"other")
+    checksum = hashlib.sha256(b"weights").hexdigest()
+    monkeypatch.setattr(assets, "ROOT", tmp_path)
+    monkeypatch.setitem(assets.ASSETS, "sample", [("models/sample", "unused", checksum)])
+    bundle = tmp_path / "bundle"
+    assets.export_models(["sample"], bundle)
+    assert list(bundle.iterdir()) == [bundle / "sample"]
+    assert (bundle / "sample").read_bytes() == b"weights"
+    with pytest.raises(FileExistsError):
+        assets.export_models(["sample"], bundle)
+    with pytest.raises(ValueError, match="model groups"):
+        assets.export_models(["fineec"], tmp_path / "corpus")
+    with pytest.raises(FileExistsError):
+        assets.publish(bundle / "sample", [b"weights"], checksum)
+    assert list(bundle.iterdir()) == [bundle / "sample"]
+    (models / "sample").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="checksum"):
+        assets.export_models(["sample"], tmp_path / "other")
+    assert (bundle / "sample").read_bytes() == b"weights"

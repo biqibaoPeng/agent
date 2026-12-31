@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from core.intent_boundaries import handoff_inquiry
+from core.intent_contrast import ContrastIndex, Match, contrast_text
 
 # The bank is fitted outside the service. Its examples are never added to the LLM prompt.
 FORMAT = "chroma-all-MiniLM-L6-v2-384-v1"
@@ -67,8 +68,17 @@ class Vote:
     label: str
     share: float
     similarity: float
+    match: Match | None = None
 
     def resolve(self, message: str, original: str) -> str:
+        if not eligible(message, original):
+            return original
+        decision = self._consensus(message, original)
+        if self.match is not None:
+            return self.match.resolve(" ".join(message.casefold().split()), decision)
+        return decision
+
+    def _consensus(self, message: str, original: str) -> str:
         """Require stronger consensus to contradict an existing business category."""
         threshold = PAIR_SHARE.get((original, self.label), 0.65 if original == "other" else 0.85)
         if (
@@ -77,7 +87,6 @@ class Vote:
             or self.similarity < 0.55
             or self.share < threshold
             or (original == "technical" and self.label != "account")
-            or not eligible(message, original)
         ):
             return original
         if self.label == "request" and not (
@@ -106,9 +115,10 @@ class IntentSupport:
         self.labels = labels
         self.vectors.flags.writeable = self.labels.flags.writeable = False
         self.encoder = encoder
+        self.contrasts: ContrastIndex | None = None
 
     @classmethod
-    def load(cls, path: Path) -> IntentSupport:
+    def load(cls, path: Path, *, contrast: bool = False) -> IntentSupport:
         from mcp.compact_minilm import compact_minilm
 
         with np.load(path, allow_pickle=False) as raw:
@@ -128,12 +138,20 @@ class IntentSupport:
         if not all((folder / name).is_file() for name in required):
             raise ValueError("Prepare the Chroma MiniLM model before loading intent support")
         bank.vote("Check order status")
+        if contrast:
+            bank.contrasts = ContrastIndex(bank.encoder, normalize, DIM)
         return bank
 
     def vote(self, message: str) -> Vote:
-        vector = np.asarray(self.encoder([normalize(message)])[0], dtype=np.float32)
-        if vector.shape != (DIM,) or not np.isclose(np.linalg.norm(vector), 1, atol=1e-4):
+        text = normalize(message)
+        masked = normalize(contrast_text(message.casefold())) if self.contrasts else text
+        batch = [text] if masked == text else [text, masked]
+        vectors = np.asarray(self.encoder(batch), dtype=np.float32)
+        if vectors.shape != (len(batch), DIM) or not np.allclose(
+            np.linalg.norm(vectors, axis=1), 1, atol=1e-4
+        ):
             raise ValueError("Invalid intent query embedding")
+        vector = vectors[0]
         # Stable ties and no BLAS thread pool for tiny batches.
         similarity = np.einsum("ij,j->i", self.vectors, vector)
         top = np.argsort(-similarity, kind="stable")[:K]
@@ -144,4 +162,5 @@ class IntentSupport:
             name = str(self.labels[key])
             totals[name] = totals.get(name, 0.0) + float(weight)
         winner = max(totals, key=totals.__getitem__)
-        return Vote(winner, totals[winner] / sum(totals.values()), best)
+        match = self.contrasts.match(vectors[-1]) if self.contrasts else None
+        return Vote(winner, totals[winner] / sum(totals.values()), best, match)

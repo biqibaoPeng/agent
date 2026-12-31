@@ -34,6 +34,8 @@ RANKERS = {
     "confidence": confidence,
     "balanced": partial(confidence, lexical_prior=0.5),
     "semantic": partial(confidence, lexical_prior=0.25),
+    "catalog": partial(confidence, lexical_prior=0.25),
+    "passage": partial(confidence, lexical_prior=0.10),
 }
 
 logger = logging.getLogger(__name__)
@@ -281,13 +283,28 @@ class KnowledgeBase:
         # Keep the fingerprinted FAQ's first-hit calibration until an import.
         return self.reranker is not None and not self.calibrated_corpus()
 
+    def recall_depth(self, top_k: int) -> int:
+        k = min(max(1, top_k), 20)
+        if self.fusion in {"catalog", "passage"}:
+            return min(100, max(30, k * 10))
+        return max(10, k * 3)
+
+    def rank_depth(self, top_k: int) -> int:
+        """Apply the same cap to direct ranking and the combined rewrite pool."""
+        if self.fusion == "passage":
+            return min(45, max(10, top_k * 5))
+        return self.recall_depth(top_k)
+
+    def rank_prior(self) -> float:
+        return {"catalog": 3.0, "passage": 8.0}.get(self.fusion, 1.5)
+
     def _recall(self, query: str, top_k: int):
         tokens = lexical_terms(query) if self.fusion == "rrf" else query_terms(query)
-        if self.fusion == "semantic":
+        if self.fusion in {"semantic", "passage"}:
             tokens = content_terms(tokens)
         (pool,) = self.candidate_sets(query, top_k, [tokens])
         k = min(max(1, top_k), 20)
-        depth = max(10, k * 3) if self.ranking_enabled() else k
+        depth = self.rank_depth(k) if self.ranking_enabled() else k
         return pool.rank(depth, RANKERS[self.fusion]), pool.sources
 
     def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
@@ -303,7 +320,12 @@ class KnowledgeBase:
             return hits[:k]
 
     def _rank(self, query, hits, sources, k):
-        ranked = cross_rank(hits, self.reranker.score(query, hits))
+        ranked = cross_rank(
+            hits,
+            self.reranker.score(query, hits),
+            prior=self.rank_prior(),
+            sources=sources if self.fusion == "passage" else None,
+        )
         return select_sources(query, ranked, sources, k)
 
     async def candidate_handler(self, params, context):
@@ -346,7 +368,7 @@ class KnowledgeBase:
         # Independent candidate lists make title-only and rare keyword hits reachable
         # even when the embedding model ranks them outside its top-k.
         operations = knowledge_requirements(query)
-        depth = min(count, max(10, k * 3))
+        depth = min(count, self.recall_depth(k))
         if self.encoder is not None:
             results = self._collection.query(
                 query_embeddings=[self.encoder.query(query)], n_results=depth
@@ -386,6 +408,14 @@ class KnowledgeBase:
         accepted = {}
         title_hits = set()
         sources = {}
+        # Product names can split a Chinese compound with a brand or a modifier.
+        # Only the explicit catalog profile admits two distinct non-adjacent
+        # characters as an anchor. Policy requirements still apply to every hit.
+        characters = (
+            {c for token in tokens for c in token if "\u4e00" <= c <= "\u9fff"}
+            if self.fusion == "catalog"
+            else set()
+        )
         for key, (doc, meta) in documents.items():
             meta = meta or {}
             title = meta.get("title", "")
@@ -394,7 +424,11 @@ class KnowledgeBase:
             source = title + " " + doc
             if not supports_operation(operations, source):
                 continue
-            if key not in lexical and not tokens.intersection(lexical_terms(source)):
+            if (
+                key not in lexical
+                and not tokens.intersection(lexical_terms(source))
+                and (len(characters) < 2 or len(characters.intersection(source)) < 2)
+            ):
                 continue
             if tokens.intersection(lexical_terms(title)):
                 title_hits.add(key)

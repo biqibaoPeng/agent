@@ -107,23 +107,35 @@ def cuda_encoder():
     return encoder
 
 
-def build(dataset, local, cuda=False, *, bge_dir=None):
-    bge = None
+def build(dataset, local, cuda=False, *, bge_dir=None, e5_dir=None, catalog_dir=None):
+    custom = None
+    if catalog_dir is not None:
+        if local or dataset != "ecom" or bge_dir is not None or e5_dir is not None:
+            raise ValueError("Use the catalog encoder with --neural on the product corpus")
+        from mcp.knowledge_catalog import CatalogEncoder
+
+        custom = CatalogEncoder(catalog_dir, device="cuda" if cuda else "cpu")
+    if e5_dir is not None:
+        if local or bge_dir is not None:
+            raise ValueError("Use --neural with one encoder")
+        from mcp.knowledge_e5 import E5Encoder
+
+        custom = E5Encoder(e5_dir, device="cuda" if cuda else "cpu")
     if bge_dir is not None:
         if local or dataset != "ecom":
             raise ValueError("Use --neural --bge-dir with the Chinese corpus")
         from mcp.knowledge_encoder import BgeEncoder
 
-        bge = BgeEncoder(bge_dir, cuda=cuda)
+        custom = BgeEncoder(bge_dir, cuda=cuda)
     # Keep source IDs distinct even when two corpus entries contain the same text.
     # The public datasets have no titles. Corpus IDs must never become searchable titles.
-    path = index_path(dataset, local, bge)
+    path = index_path(dataset, local, custom)
     path.mkdir(parents=True, exist_ok=True)
     if cuda and local:
         raise ValueError("--cuda requires --neural")
-    encoder = bge or (cuda_encoder() if cuda else None)
+    encoder = custom or (cuda_encoder() if cuda else None)
     client = connect_chroma("", 0, path)
-    chunks = bge.collection(client) if bge else collection(client, "knowledge_base", local)
+    chunks = custom.collection(client) if custom else collection(client, "knowledge_base", local)
     existing = chunks.count()
     start = time.perf_counter()
     batch = []
@@ -157,7 +169,7 @@ def build(dataset, local, cuda=False, *, bge_dir=None):
             key = f"{doc['_id']}:{idx}"
             meta = {"title": doc["title"].strip(), "chunk_index": idx, "total_chunks": len(parts)}
             batch.append((key, text, meta))
-            if len(batch) >= (512 if bge else 256):
+            if len(batch) >= (512 if custom else 256):
                 flush()
     flush()
     if not count or count != chunks.count():
@@ -165,8 +177,8 @@ def build(dataset, local, cuda=False, *, bge_dir=None):
     if count >= 1000 and not any(path.glob("*/header.bin")):
         raise RuntimeError("Missing persisted HNSW files. Try an ASCII storage path.")
     info = dict(dataset=dataset, local=local, documents=documents, chunks=count, empty=empty)
-    if bge:
-        info["model_sha256"] = bge.model_sha
+    if custom:
+        info["model_sha256"] = custom.model_sha
     (path / "complete.json").write_text(json.dumps(info), encoding="utf-8")
     print(info, round(time.perf_counter() - start, 2), "s", flush=True)
 
@@ -176,6 +188,16 @@ if __name__ == "__main__":
     parser.add_argument("dataset", choices=["ecom", "fiqa"])
     parser.add_argument("--neural", action="store_true", help="Use Chroma's MiniLM embedding")
     parser.add_argument("--cuda", action="store_true", help="Optional CUDA indexing")
-    parser.add_argument("--bge-dir", type=Path, help="Exported BGE model for EcomRetrieval")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--bge-dir", type=Path, help="Exported BGE model for EcomRetrieval")
+    group.add_argument("--e5-dir", type=Path, help="Pinned E5-instruct model")
+    group.add_argument("--catalog-dir", type=Path, help="Pinned Chinese product encoder")
     args = parser.parse_args()
-    build(args.dataset, not args.neural, args.cuda, bge_dir=args.bge_dir)
+    build(
+        args.dataset,
+        not args.neural,
+        args.cuda,
+        bge_dir=args.bge_dir,
+        e5_dir=args.e5_dir,
+        catalog_dir=args.catalog_dir,
+    )

@@ -1,0 +1,22 @@
+# Optional CPU inference for Live service deployments.
+# Use ./data/models/... for container paths. On the host, provide a dedicated
+# directory from scripts.prepare_retrieval_assets --bundle, with no other data.
+services:
+  echomind:
+    build:
+      target: ranking
+    environment:
+      ECHOMIND_INTENT_SUPPORT_PATH: "${ECHOMIND_INTENT_SUPPORT_PATH:-}"
+      ECHOMIND_INTENT_CONTRAST: "${ECHOMIND_INTENT_CONTRAST:-false}"
+      ECHOMIND_KNOWLEDGE_CATALOG_DIR: "${ECHOMIND_KNOWLEDGE_CATALOG_DIR:-}"
+      ECHOMIND_KNOWLEDGE_E5_DIR: "${ECHOMIND_KNOWLEDGE_E5_DIR:-}"
+      ECHOMIND_KNOWLEDGE_RERANKER_DIR: "${ECHOMIND_KNOWLEDGE_RERANKER_DIR:-}"
+      ECHOMIND_KNOWLEDGE_ENCODER_DEVICE: cpu
+      ECHOMIND_KNOWLEDGE_RERANKER_DEVICE: cpu
+    volumes:
+      - type: bind
+        source: "${ECHOMIND_RANKING_MODELS_DIR:-./data/ranking}"
+        target: /app/data/models
+        read_only: true
+        bind:
+          create_host_path: false

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from anthropic import AsyncAnthropic
 
 from core.intent_boundaries import commerce_intent, explicit_handoff_cn, handoff_inquiry
+from core.intent_contrast import read_only_topic
 from core.intent_examples import (
     Example,
     ExampleIndex,
@@ -409,22 +410,30 @@ class IntentRecognizer:
                     self.support is not None
                     and not history
                     and not provider_failed
-                    and eligible(message, intent.value)
                     and not any(message in texts for texts in self._templates.values())
                 ):
-                    try:
-                        vote = await before_deadline(
-                            model_until, asyncio.to_thread, self.support.vote, message
-                        )
-                    except Exception as exc:
-                        logger.warning("意图示例向量检索失败 %s", type(exc).__name__)
-                        vote = None
-                    if vote is None:
-                        support_failed = True
-                    elif vote.resolve(message, intent.value) != intent.value:
-                        intent = IntentCategory(vote.label)
-                        fused_confidence = min(vote.share, 0.80)
-                        llm["reasoning"] = "Reviewed intent examples agreed on " + intent.value
+                    label = intent.value
+                    confidence = 0.65
+                    if eligible(message, label):
+                        try:
+                            vote = await before_deadline(
+                                model_until, asyncio.to_thread, self.support.vote, message
+                            )
+                        except Exception as exc:
+                            logger.warning("意图示例向量检索失败 %s", type(exc).__name__)
+                            vote = None
+                        if vote is None:
+                            support_failed = True
+                        else:
+                            label = vote.resolve(message, label)
+                            if label == vote.label:
+                                confidence = min(vote.share, 0.80)
+                    elif self.support.contrasts is not None:
+                        label = read_only_topic(message, label)
+                    if label != intent.value:
+                        intent = IntentCategory(label)
+                        fused_confidence = confidence
+                        llm["reasoning"] = "Reviewed intent boundary suggested " + label
             # Similarity to a handoff template or earlier requests is not consent.
             if intent == IntentCategory.ESCALATION:
                 intent, fused_confidence = pat["intent"], pat["confidence"]

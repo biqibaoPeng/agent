@@ -95,13 +95,45 @@ class BgeReranker:
             self._lock.release()
 
 
-def cross_rank(hits: list[dict], logits: list[float], *, prior: float = 1.5) -> list[dict]:
+def source_bonus(hits, values, sources):
+    """Bound corroboration at three distinct passages per article.
+
+    Centering log-sum-exp on the strongest passage keeps a lone hit unchanged.
+    A repeated chunk cannot vote twice. A weak passage contributes exponentially less.
+    """
+    grouped: dict[str, dict[str, float]] = {}
+    for hit, value in zip(hits, values, strict=True):
+        parent = sources.get(hit["id"])
+        if parent:
+            evidence = grouped.setdefault(parent, {})
+            body = " ".join(hit["content"].split())
+            evidence[body] = max(value, evidence.get(body, value))
+    bonus = {}
+    for parent, evidence in grouped.items():
+        best = sorted(evidence.values(), reverse=True)[:3]
+        if len(best) > 1:
+            bonus[parent] = 3.0 * math.log(sum(math.exp((v - best[0]) / 2.0) for v in best))
+    return bonus
+
+
+def cross_rank(
+    hits: list[dict],
+    logits: list[float],
+    *,
+    prior: float = 1.5,
+    sources: dict[str, str] | None = None,
+) -> list[dict]:
     """Use the retrieval score as a bounded prior. Scores are for ranking, not probabilities."""
-    scored = []
+    values = []
     for hit, logit in zip(hits, logits, strict=True):
-        if not math.isfinite(logit):
+        if not math.isfinite(logit) or not math.isfinite(hit["score"]):
             raise ValueError("Nonfinite relevance")
-        value = logit + prior * (min(1.0, max(0.0, hit["score"])) - 0.5)
+        values.append(logit + prior * (min(1.0, max(0.0, hit["score"])) - 0.5))
+    bonuses = source_bonus(hits, values, sources) if sources else {}
+    scored = []
+    for hit, value in zip(hits, values, strict=True):
+        if bonuses:
+            value += bonuses.get(sources.get(hit["id"]), 0.0)
         score = 1.0 / (1.0 + math.exp(-max(-40.0, min(40.0, value))))
         scored.append({**hit, "score": score})
     # Stable ties inherit the deterministic first-stage order.

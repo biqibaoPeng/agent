@@ -1,6 +1,7 @@
 **
 !requirements.txt
 !requirements-dev.txt
+!requirements-reranker.txt
 !pytest.ini
 !.coveragerc
 !ruff.toml

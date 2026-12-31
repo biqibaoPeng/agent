@@ -202,6 +202,6 @@ async def test_runtime_loads_one_optional_bank_for_chat_and_evaluation(tmp_path,
     async with session(settings) as (_, runtime):
         assert runtime.chat.pipeline.orch.recognizer.support is bank
         assert runtime.evaluator()._intent_evaluator._recognizer.support is bank
-        loader.assert_called_once_with(tmp_path / "support.npz")
+        loader.assert_called_once_with(tmp_path / "support.npz", contrast=False)
     with pytest.raises(ValueError, match="retrieval"):
         Settings(intent_strategy="static", intent_support_path=tmp_path)

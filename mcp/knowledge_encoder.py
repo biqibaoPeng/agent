@@ -13,7 +13,9 @@ TOKENIZER_SHA = "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae2
 
 
 def is_knowledge(name: str) -> bool:
-    return name == "knowledge_base" or name.startswith("knowledge_bge_")
+    return name == "knowledge_base" or name.startswith(
+        ("knowledge_bge_", "knowledge_e5_", "knowledge_catalog_")
+    )
 
 
 def ensure_copied(source, target):
@@ -22,7 +24,7 @@ def ensure_copied(source, target):
         keys = source.get(limit=1024, offset=offset, include=[])["ids"]
         if keys and set(keys) != set(target.get(ids=keys, include=[])["ids"]):
             raise ValueError(
-                f"Missing knowledge. Run scripts.reindex_knowledge --source {source.name} before using BGE."
+                f"Missing knowledge. Run scripts.reindex_knowledge --source {source.name} before switching indexes."
             )
 
 

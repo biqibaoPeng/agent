@@ -61,9 +61,14 @@ jobs:
           python -m scripts.verify_live_intent --details retrieval
           python -m evaluation.intent_boundary_benchmark
           python -m evaluation.intent_consensus
+          python -m evaluation.intent_revision
+          python -m scripts.audit_intent_changes
           python -m evaluation.retrieval_development
           python -m evaluation.retrieval_profiles
           python -m evaluation.cross_retrieval
+          python -m evaluation.rag_revision
+          python -m scripts.audit_rag_changes --stress-checks
+          python -m scripts.verify_retrieval_service
           python -m scripts.check_minilm_batches
           python -m scripts.check_policy_scope
           python -m scripts.benchmark_service_revision policy
@@ -85,6 +90,7 @@ jobs:
           python -m scripts.replay_linked_reader
           python -m scripts.verify_service_journeys
       - run: docker compose --env-file .env.example config --quiet
+      - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.ranking.yml config --quiet
       - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.bge.yml config --quiet
         env:
           ECHOMIND_KNOWLEDGE_BGE_DIR: ./tests

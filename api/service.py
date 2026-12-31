@@ -448,11 +448,30 @@ class Runtime:
             runtime.skills = SkillManager(str(settings.skills_dir), settings.max_skill_chars)
             await asyncio.to_thread(runtime.skills.load)
             encoder = None
-            if settings.knowledge_bge_dir is not None:
+            reranker = None
+            if settings.knowledge_catalog_dir is not None:
+                from mcp.knowledge_catalog import ENCODER, RERANKER, CatalogEncoder, CatalogReranker
+
+                encoder = await asyncio.to_thread(
+                    CatalogEncoder,
+                    settings.knowledge_catalog_dir / ENCODER,
+                    device=settings.knowledge_encoder_device,
+                )
+                reranker = await asyncio.to_thread(
+                    CatalogReranker,
+                    settings.knowledge_catalog_dir / RERANKER,
+                    device=settings.knowledge_reranker_device,
+                )
+            elif settings.knowledge_e5_dir is not None:
+                from mcp.knowledge_e5 import E5Encoder
+
+                encoder = await asyncio.to_thread(
+                    E5Encoder, settings.knowledge_e5_dir, device=settings.knowledge_encoder_device
+                )
+            elif settings.knowledge_bge_dir is not None:
                 from mcp.knowledge_encoder import BgeEncoder
 
                 encoder = await asyncio.to_thread(BgeEncoder, settings.knowledge_bge_dir)
-            reranker = None
             if settings.knowledge_reranker_dir is not None:
                 from mcp.knowledge_reranker import BgeReranker
 
@@ -494,11 +513,13 @@ class Runtime:
             runtime.tools.register(
                 knowledge_tool(runtime.kb, require_calibration=settings.retrieval_routing == "auto")
             )
-            runtime.intent_support = (
-                await asyncio.to_thread(IntentSupport.load, settings.intent_support_path)
-                if settings.intent_support_path
-                else None
-            )
+            runtime.intent_support = None
+            if settings.intent_support_path:
+                runtime.intent_support = await asyncio.to_thread(
+                    IntentSupport.load,
+                    settings.intent_support_path,
+                    contrast=settings.intent_contrast,
+                )
             orch = AgentOrchestrator(
                 **config,
                 skill_manager=runtime.skills,

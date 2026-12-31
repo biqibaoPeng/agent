@@ -43,8 +43,14 @@ class Settings(BaseModel):
     memory_summary: Literal["standard", "adaptive"] = "adaptive"
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     intent_support_path: Path | None = None
-    knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic"] = "confidence"
+    intent_contrast: bool = False
+    knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic", "catalog", "passage"] = (
+        "confidence"
+    )
     knowledge_bge_dir: Path | None = None
+    knowledge_e5_dir: Path | None = None
+    knowledge_catalog_dir: Path | None = None
+    knowledge_encoder_device: Literal["cpu", "cuda"] = "cpu"
     knowledge_reranker_dir: Path | None = None
     knowledge_reranker_device: Literal["cpu", "cuda"] = "cpu"
     evidence_policy: Literal["legacy", "verified"] = "verified"
@@ -65,6 +71,7 @@ class Settings(BaseModel):
             and self.mode == "live"
             and self.knowledge_fusion == "confidence"
             and self.knowledge_bge_dir is None
+            and self.knowledge_e5_dir is None
             # Only auto requires the KB's calibration check on every shortcut.
             and (self.knowledge_reranker_dir is None or self.retrieval_routing == "auto")
             and self.evidence_policy == "verified"
@@ -74,6 +81,30 @@ class Settings(BaseModel):
     def check_credentials(self):
         if self.intent_support_path is not None and self.intent_strategy != "retrieval":
             raise ValueError("Intent support requires the retrieval strategy")
+        if self.intent_contrast and self.intent_support_path is None:
+            raise ValueError("Contrastive routing needs an intent support bank")
+        if self.knowledge_fusion == "passage" and (
+            self.mode != "live"
+            or self.knowledge_e5_dir is None
+            or self.knowledge_reranker_dir is None
+        ):
+            raise ValueError("Use passage with the Live E5 encoder and BGE reranker directories")
+        if self.knowledge_fusion == "catalog" or self.knowledge_catalog_dir is not None:
+            if (
+                self.mode != "live"
+                or self.knowledge_fusion != "catalog"
+                or self.knowledge_catalog_dir is None
+                or self.knowledge_bge_dir is not None
+                or self.knowledge_e5_dir is not None
+                or self.knowledge_reranker_dir is not None
+            ):
+                raise ValueError(
+                    "Use catalog with its own Live model directory and no other knowledge models"
+                )
+        if self.knowledge_e5_dir is not None and (
+            self.knowledge_bge_dir is not None or self.mode != "live"
+        ):
+            raise ValueError("Select E5 as a single Live knowledge encoder")
         if self.knowledge_bge_dir is not None and self.mode != "live":
             raise ValueError("BGE is an opt-in Live knowledge index")
         if self.mode == "live":
@@ -174,6 +205,14 @@ class Settings(BaseModel):
                 "ECHOMIND_INTENT_STRATEGY", cls.model_fields["intent_strategy"].default
             ),
             intent_support_path=env.get("ECHOMIND_INTENT_SUPPORT_PATH") or None,
+            intent_contrast=env.get("ECHOMIND_INTENT_CONTRAST", "false"),
+            knowledge_e5_dir=(env.get("ECHOMIND_KNOWLEDGE_E5_DIR") or None)
+            if mode == "live"
+            else None,
+            knowledge_catalog_dir=(env.get("ECHOMIND_KNOWLEDGE_CATALOG_DIR") or None)
+            if mode == "live"
+            else None,
+            knowledge_encoder_device=env.get("ECHOMIND_KNOWLEDGE_ENCODER_DEVICE", "cpu"),
             knowledge_bge_dir=(env.get("ECHOMIND_KNOWLEDGE_BGE_DIR") or None)
             if mode == "live"
             else None,
