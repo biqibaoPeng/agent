@@ -37,8 +37,60 @@ def batches(lengths: list[int], device: str):
         yield order[start : start + limit]
 
 
+def gpu_scores(model, encoded, plan, deadline, *, catalog=False):
+    """Preserve the exact batch shapes. Transfer a pair of results at a time."""
+    import torch
+
+    order = []
+    pending = []
+    scores = [0.0] * len(encoded)
+
+    def flush():
+        if pending:
+            values = torch.cat(pending).float().tolist()
+            for i, score in zip(order, values, strict=True):
+                scores[i] = score
+            pending.clear()
+            order.clear()
+
+    with torch.inference_mode():
+        for indices in plan:
+            if time.monotonic() >= deadline:
+                flush()
+                raise TimeoutError("Knowledge reranker out of time")
+            widths = [len(encoded[i].ids) for i in indices]
+            width = widths[-1]
+            fields = ("ids", "attention_mask", "type_ids") if catalog else ("ids",)
+            rows = [
+                [
+                    getattr(encoded[i], field) + [0 if catalog else 1] * (width - size)
+                    for i, size in zip(indices, widths, strict=True)
+                ]
+                for field in fields
+            ]
+            # Build all fields in a single host allocation. The model sees the
+            # same IDs, segment IDs and padding as the sequential implementation.
+            block = torch.tensor(rows, dtype=torch.long).to("cuda", non_blocking=True)
+            mask = block[1] if catalog else block[0].ne(1)
+            if widths[0] != width:
+                # A batch with known padding needs a mask. Its singleton query
+                # dimension broadcasts across all positions without a device
+                # reduction to check for all-ones or a dense L x L allocation.
+                mask = mask[:, None, :]
+            options = {"token_type_ids": block[2]} if catalog else {}
+            output = model(input_ids=block[0], attention_mask=mask, **options)
+            pending.append(output.logits.flatten())
+            order.extend(indices)
+            if len(pending) == 2:
+                flush()
+        flush()
+    return scores
+
+
 class BgeReranker:
     """Use a verified local XLM-R checkpoint and a single inference slot per worker."""
+
+    fast_search = True
 
     def __init__(self, directory: Path, *, device: str = "cpu"):
         verify_files(directory)
@@ -74,6 +126,10 @@ class BgeReranker:
         try:
             until = time.monotonic() + 3.5
             pairs = [(query, (row["title"] + "\n" + row["content"]).strip()) for row in hits]
+            if self.device == "cuda" and self.fast_search:
+                encoded = self.tokenizer.encode_batch_fast(pairs)
+                groups = batches([len(item.ids) for item in encoded], self.device)
+                return gpu_scores(self.model, encoded, groups, until)
             encoded = self.tokenizer.encode_batch(pairs)
             lengths = [len(item.ids) for item in encoded]
             scores = [0.0] * len(hits)

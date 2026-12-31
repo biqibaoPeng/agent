@@ -119,5 +119,12 @@ async def test_other_paths_still_call_the_recognizer(monkeypatch, scenario):
     monkeypatch.setattr(orch.recognizer, "recognize", recognize)
     result = await Pipeline(orch, tools, shipping_workflow=workflow).run(req)
     recognize.assert_awaited_once()
-    assert "memory_recall" not in req.trace and result.escalated
+    assert "memory_recall" not in req.trace
+    # The mocked classifier always says escalation. Only two messages actually
+    # contain permission or a critical signal. The other four need confirmation.
+    if scenario in ("urgent", "critical-ticket"):
+        assert result.escalated and "handoff_confirmation" not in req.trace
+    else:
+        assert not result.escalated and not result.reason
+        assert "handoff_confirmation" in req.trace and "未创建工单" in result.response
     client.messages.create.assert_not_called()

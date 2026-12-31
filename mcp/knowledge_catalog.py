@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from mcp.knowledge_e5 import batches
+from mcp.knowledge_reranker import gpu_scores
 
 VOCAB = "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c"
 ENCODER = "nlp_corom_sentence-embedding_chinese-base-ecom"
@@ -61,6 +62,7 @@ def load_model(directory: Path, role: str, device: str):
 
 class _CatalogModel:
     role: str
+    fast_search = True
 
     def __init__(self, directory: Path, *, device="cpu"):
         self.tokenizer, self.model = load_model(directory, self.role, device)
@@ -70,6 +72,18 @@ class _CatalogModel:
     def _run(self, pairs, *, deadline=None):
         import torch
 
+        if (
+            self.role == RERANKER
+            and self.device == "cuda"
+            and self.fast_search
+            and deadline is not None
+        ):
+            tokens = self.tokenizer.encode_batch_fast(pairs)
+            groups = batches([len(item.ids) for item in tokens], self.device)
+            values = gpu_scores(self.model, tokens, groups, deadline, catalog=True)
+            if not np.isfinite(values).all():
+                raise ValueError("Invalid CoROM output")
+            return np.asarray(values, dtype=np.float32)
         tokens = self.tokenizer.encode_batch(pairs)
         lengths = [len(t.ids) for t in tokens]
         shape = (len(tokens), 768) if self.role == ENCODER else (len(tokens),)

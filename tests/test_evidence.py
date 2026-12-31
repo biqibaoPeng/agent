@@ -153,7 +153,7 @@ async def test_chat_and_evaluator_share_policy_and_do_not_create_a_ticket(
         assert all(not r["ticket_id"] and not r["escalated"] for r in (denied, valid, malformed))
 
 
-@pytest.mark.parametrize("kind", ["shipping", "ticket", "mixed", "critical", "empty"])
+@pytest.mark.parametrize("kind", ["shipping", "ticket", "mixed", "critical", "flag_only", "empty"])
 async def test_other_workflows_keep_their_authority_and_prompt(kind):
     client = Provider()
     client.output = "业务回复"
@@ -163,8 +163,10 @@ async def test_other_workflows_keep_their_authority_and_prompt(kind):
         req.shipping = ShippingGuide("查件", "请联系客服查件。")
     elif kind == "ticket":
         req.message = "工单"
-    elif kind == "critical":
+    elif kind in ("critical", "flag_only"):
         req.urgency = UrgencyLevel.CRITICAL
+        if kind == "critical":
+            req.message = "紧急，会员积分被盗用了"
     elif kind == "mixed":
         req.message = "登录失败并且退款不到账"
     else:
@@ -173,7 +175,11 @@ async def test_other_workflows_keep_their_authority_and_prompt(kind):
     assert not req.verify_evidence
     assert not any(EVIDENCE_INSTRUCTION in c.get("system", "") for c in client.calls)
     if kind == "critical":
-        assert result.escalated and not client.calls
+        assert result.escalated and result.reason == "urgent" and not client.calls
+    elif kind == "flag_only":
+        # The same priority flag without a user urgency signal cannot authorize a write.
+        assert not result.escalated and not result.reason and not client.calls
+        assert "handoff_confirmation" in req.trace
     elif kind == "mixed":
         assert len(result.agents) == 2
 

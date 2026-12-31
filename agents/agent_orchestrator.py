@@ -144,6 +144,19 @@ class OrchestratorResult:
     latency_ms: float = 0.0
 
 
+def channel_guidance(req: Request) -> OrchestratorResult | None:
+    """The available action is a ticket. Never silently substitute it for outside contact."""
+    if ("工单" in req.message and TICKET_ID.search(req.message)) or not handoff.channel_request(
+        req.message
+    ):
+        return None
+    req.intent, req.urgency, req.confidence = IntentCategory.QUERY, UrgencyLevel.LOW, 1.0
+    req.trace.extend(["intent", "handoff_guidance"])
+    return OrchestratorResult(
+        req.request_id, handoff.handoff_guidance(req.message), AgentType.GENERAL, req.intent
+    )
+
+
 # ── 基础 Agent ────────────────────────────────────────────────────────────────
 
 
@@ -438,6 +451,7 @@ class AgentOrchestrator:
         intent_strategy: str = "static",
         evidence_policy: str = "legacy",
         intent_support: IntentSupport | None = None,
+        intent_service_review: bool = True,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -453,6 +467,7 @@ class AgentOrchestrator:
             client=client,
             intent_strategy=intent_strategy,
             support=intent_support,
+            service_review=intent_service_review,
         )
         self._skill_manager = skill_manager
         self._verify_evidence = client is not None and evidence_policy == "verified"
@@ -484,6 +499,14 @@ class AgentOrchestrator:
         """
         t0 = time.perf_counter()
 
+        # A caller can also invoke the orchestrator without the HTTP pipeline.
+        if (
+            req.intent is None
+            or req.intent == IntentCategory.ESCALATION
+            or req.urgency == UrgencyLevel.CRITICAL
+        ):
+            if info := channel_guidance(req):
+                return info
         # 1. 意图识别（如果调用方已识别则跳过）
         if req.intent is None:
             intent_result = await self._intent_recognizer.recognize(
@@ -493,6 +516,16 @@ class AgentOrchestrator:
             req.urgency = intent_result.urgency
 
         if req.intent == IntentCategory.ESCALATION or req.urgency == UrgencyLevel.CRITICAL:
+            if not self._intent_recognizer.permits_handoff(req.message):
+                # Re-check the user's own words here, even for a pre-classified Request.
+                req.trace.append("handoff_confirmation")
+                return OrchestratorResult(
+                    request_id=req.request_id,
+                    response=handoff.handoff_guidance(req.message),
+                    agent_type=AgentType.GENERAL,
+                    intent=req.intent,
+                    latency_ms=(time.perf_counter() - t0) * 1000,
+                )
             return OrchestratorResult(
                 request_id=req.request_id,
                 response="已收到您的人工处理请求。",

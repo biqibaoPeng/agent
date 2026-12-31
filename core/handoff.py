@@ -1,9 +1,56 @@
 """Render an acknowledgement only after the caller has committed a support ticket."""
 
 import re
+import unicodedata
 
 from core.shipping import SHIPPING_TOPIC
 from tools.tickets import TicketRegistration
+
+# The service can open a ticket, but cannot arrange a call or email on the
+# user's behalf. A request for a particular channel never implies consent to
+# substitute a ticket. Keep this constraint at dispatch, independent of the
+# active intent model or a preclassified Request.
+_ROLE = (
+    r"\b(?:agent|human|person|operator|supervisor|representative|executive|manager|"
+    r"someone|somebody|assistant|customer (?:support|care|service))s?\b"
+)
+_CN_ROLE = r"(?:客服主管|客服专员|专员|真人|人工|坐席|经理|客服)(?:客服|坐席|服务)?"
+_CHANNEL = re.compile(
+    rf"{_ROLE}(?:'s)? (?:contact (?:information|details)|telephone|phone|mobile|"
+    r"e-?mail|whatsapp|number|extension|office address)\b|"
+    rf"\b(?:phone number|contact details|e-?mail address|number|extension) (?:for|of) "
+    rf"(?:(?:a|an|the|real|live|my|your|support|human|service|customer) ){{0,5}}{_ROLE}|"
+    rf"{_ROLE}(?: please| right now| directly)? (?:by|on|via|over|through|using|per) (?:the |a )?"
+    r"(?:e-?mail|phone|telephone|whatsapp|text(?: message)?|sms)\b|"
+    rf"{_ROLE}(?: to| please)? (?:call me|phone me|e-?mail me|give me a call|text me)\b|"
+    rf"{_CN_ROLE}的?"
+    r"(?:联系方式|邮箱|邮件地址|电话号码|电话|手机号|微信号|分机号)|"
+    rf"{_CN_ROLE}(?:尽快|请|给我|帮我){{0,3}}"
+    r"(?:回个?电(?:话)?|打个?电话|发邮件|发短信|加我微信|(?:用|通过)?(?:微信|电话|短信)联系我)|"
+    r"(?:通过|用|拨打|发)(?:打)?(?:电话|微信|邮件|短信|邮箱).{0,14}"
+    r"(?:联系|找到?|请教|咨询|接通|转接?)(?:一下|一位)?(?:客服|人工|真人|坐席|经理)"
+)
+_REPORT = re.compile(
+    r"(?:电话|号码|邮箱)(?:一直|总是|根本|都|老是)?"
+    r"(?:打不通|没人接|无人接听|无效|有误|不可用|被停用|无法接通)|"
+    r"\b(?:spoke|talked|contacted|was told|was given)\b"
+)
+
+
+def channel_request(message: str) -> bool:
+    """Recognize unsupported contact channels, preserving email as an issue topic."""
+    text = " ".join(unicodedata.normalize("NFKC", message).casefold().replace("’", "'").split())
+    # Do not turn a report of a failed call or past contact into a new inquiry.
+    for clause in re.split(r"[。！？!?;；,，]", text):
+        match = _CHANNEL.search(clause)
+        if not match:
+            continue
+        if _REPORT.search(clause) and not re.search(
+            r"\b(?:need|want|would like|connect|transfer|talk|speak)\b|请转|我要找", clause
+        ):
+            continue
+        return True
+    return False
 
 
 def handoff_guidance(message: str) -> str:

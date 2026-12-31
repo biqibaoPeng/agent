@@ -188,7 +188,6 @@ class IntentEvaluator:
         self._recognizer = recognizer
 
     async def evaluate(self, cases: List[IntentTestCase]) -> Dict[str, Any]:
-        predictions, ground_truth = [], []
         case_details: List[Dict[str, Any]] = []
 
         for case in cases:
@@ -196,8 +195,6 @@ class IntentEvaluator:
                 case.message, history=(case.context or {}).get("history")
             )
             predicted = result.intent.value
-            predictions.append(predicted)
-            ground_truth.append(case.expected_intent)
             case_details.append(
                 {
                     "message": case.message,
@@ -208,8 +205,14 @@ class IntentEvaluator:
                 }
             )
 
-        # 纯 Python 计算指标
-        correct = sum(p == g for p, g in zip(predictions, ground_truth))
+        return self.score(case_details)
+
+    @staticmethod
+    def score(case_details: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Score the whole sample once, even when HTTP evaluation ran in batches."""
+        predictions = [row["predicted"] for row in case_details]
+        ground_truth = [row["expected"] for row in case_details]
+        correct = sum(p == g for p, g in zip(predictions, ground_truth, strict=True))
         accuracy = correct / len(predictions) if predictions else 0.0
 
         # 每类 F1
@@ -230,7 +233,7 @@ class IntentEvaluator:
             "accuracy": round(accuracy, 4),
             "macro_f1": round(macro_f1, 4),
             "per_class": per_class,
-            "total": len(cases),
+            "total": len(case_details),
             "correct": correct,
             "cases": case_details,
         }
@@ -252,6 +255,12 @@ class EndToEndEvaluator:
 
     # 质量及格线
     PASS_THRESHOLD = 0.75
+
+    @classmethod
+    def intent_passed(cls, metrics: Dict[str, Any]) -> bool:
+        return metrics["accuracy"] >= cls.PASS_THRESHOLD and not any(
+            c["provider_failed"] for c in metrics["cases"]
+        )
 
     def __init__(
         self,
@@ -305,9 +314,7 @@ class EndToEndEvaluator:
         intent_metrics: Dict[str, Any] = {}
         if intent_cases:
             intent_metrics = await self._intent_evaluator.evaluate(intent_cases)
-            passed = intent_metrics["accuracy"] >= self.PASS_THRESHOLD and not any(
-                c["provider_failed"] for c in intent_metrics["cases"]
-            )
+            passed = self.intent_passed(intent_metrics)
             results.append(
                 EvalResult(
                     test_id="intent_recognition",

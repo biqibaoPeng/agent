@@ -1,5 +1,7 @@
 # EchoMind 物流专项 · 真实模型验证报告
 
+本文记录历史版本。当前 [V5 验证流程](INTENT_RAG_V5.md)把 10 条独立意图拆为 3、3、3、1，10 段对话仍各用一批，合计 14 批。汇总时仍按 1 个意图结果和 13 个逐轮结果计分。
+
 [返回改造复盘](LEARNING_07_LOGISTICS_IMPLEMENTATION.md) · [脱敏原始回答与评分](evidence/shipping_live.json) · [固定用例](../evaluation/datasets/shipping.json) · [验证入口](../scripts/verify_shipping.py#L349)
 
 本文保留首次运行当时的行为和分数。下文行号用于定位当前的对应实现，评审上下文、工单回执和查单分支都已发生变化。后续可对照[独立评审复测](PRIVACY_EVALUATION.md#物流专项的三处关键词差异)与[连续会话验收](SUPPORT_JOURNEY.md)。

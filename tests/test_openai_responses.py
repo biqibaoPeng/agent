@@ -119,7 +119,11 @@ async def test_demo_and_live_shipping_journeys(monkeypatch, local_embeddings):
         assert stages[:3] == ["starting", "preflight", "authenticated"]
         assert stages.count("chat") == 13 and stages.count("ticket") == 2
         assert stages[-1] == "isolation" and live["isolation_changes"]["business"] == {}
-        assert stages.count("evaluation") == stages.count("evaluated") == 11
+        assert stages.count("evaluation") == stages.count("evaluated") == 14
+        batches = [fields["rows"] for stage, fields in events if stage == "evaluated"]
+        assert [batch[0]["metadata"]["total"] for batch in batches[:4]] == [3, 3, 3, 1]
+        assert sum(map(len, batches[4:])) == 13
+        assert live["evaluation"]["intents"] == 10 and live["evaluation"]["total"] == 14
         assert KEY not in json.dumps(events) and KEY not in json.dumps(live)
         assert live["usage"]["reported_requests"] == 0 and live["response_models"] == []
         assert not live["failed_checks"], live

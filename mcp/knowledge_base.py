@@ -26,6 +26,7 @@ from core.lexicon import (
 )
 from core.retrieval_fusion import confidence, rrf
 from mcp.compact_minilm import compact_minilm
+from mcp.keyword_postings import MAX_ROWS, PassagePostings
 from mcp.knowledge_reranker import cross_rank, select_sources
 
 # Match the prior to the corpus. Keep the calibrated FAQ policy unchanged.
@@ -105,10 +106,41 @@ class KeywordIndex:
             "CREATE VIRTUAL TABLE chunks USING fts5(id UNINDEXED, title, body, concepts)"
         )
         self._lock = threading.Lock()
+        self.size = 0
+        self._postings = None
+        self._passages = False
 
     def close(self):
         with self._lock:
+            self._postings = None
             self._db.close()
+
+    def prepare_passages(self):
+        """Opt in after startup loading. Small indexes can cross the limit on import."""
+        with self._lock:
+            self._passages = True
+            self._refresh_postings([])
+
+    def _refresh_postings(self, records):
+        if not self._passages or self.size < 4096:
+            return
+        # Publish only after the SQL commit and a successful incremental update.
+        # An oversized import permanently selects ordinary FTS for this worker.
+        current, self._postings = self._postings, None
+        if self.size <= MAX_ROWS:
+            try:
+                if current is None:
+                    self._postings = PassagePostings.build(
+                        self._db.execute(
+                            "SELECT id, title, body, concepts FROM chunks ORDER BY rowid"
+                        )
+                    )
+                elif current.extend(records):
+                    self._postings = current
+            except (MemoryError, OverflowError):
+                logger.warning("Passage postings unavailable, using FTS5")
+        if self._postings is None:
+            self._passages = False
 
     def add(self, rows):
         records = [
@@ -120,15 +152,21 @@ class KeywordIndex:
             )
             for key, title, body in rows
         ]
-        with self._lock, self._db:
-            self._db.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?)", records)
+        with self._lock:
+            with self._db:
+                self._db.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?)", records)
+            self.size += len(records)
+            self._refresh_postings(records)
 
-    def search(self, tokens, limit) -> dict[str, float]:
-        if not tokens:
+    def search(self, tokens, limit, *, fast=True) -> dict[str, float]:
+        if not tokens or limit <= 0:
             return {}
         # Tokens contain only ASCII alphanumerics or CJK characters. Limit FTS work.
-        expression = " OR ".join(f'"{token}"' for token in sorted(tokens)[:64])
+        words = sorted(tokens)[:64]
         with self._lock:
+            if fast and self._postings is not None:
+                return self._postings.search(words, limit)
+            expression = " OR ".join(f'"{token}"' for token in words)
             rows = self._db.execute(
                 "SELECT id, bm25(chunks, 0, 2, 1, 4) AS distance FROM chunks "
                 "WHERE chunks MATCH ? ORDER BY distance, id LIMIT ?",
@@ -158,6 +196,8 @@ class Candidates:
 
 
 class KnowledgeBase:
+    fast_search = True
+
     def __init__(
         self,
         chroma_host="",
@@ -169,12 +209,14 @@ class KnowledgeBase:
         fusion="confidence",
         encoder=None,
         reranker=None,
+        fast_search=True,
     ):
         if local and encoder is not None:
             raise ValueError("Use the dedicated local demo collection")
         if fusion not in RANKERS:
             raise ValueError("unknown retrieval fusion")
         self.fusion = fusion
+        self.fast_search = fast_search
         self.client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
         self.local = local
         self.encoder = encoder
@@ -197,6 +239,8 @@ class KnowledgeBase:
                 self._load_default_docs()
             else:
                 self._load_keywords()
+            if self.fast_search and self.fusion == "passage":
+                self._keywords.prepare_passages()
         except Exception:
             self._keywords.close()
             raise
@@ -359,7 +403,17 @@ class KnowledgeBase:
         self, query: str, top_k: int, token_sets: list[set[str]]
     ) -> list[Candidates]:
         """Retrieve vectors once, including when comparing two lexical tokenizations."""
-        count = self.doc_count if any(token_sets) else 0
+        count = 0
+        if any(token_sets):
+            # Chunks in this service are append-only. Once we have indexed a full
+            # window the exact count cannot change k or depth. Chroma still reads
+            # the live documents on every request. Small/FAQ collections retain
+            # the existing count and calibration checks.
+            count = (
+                self._keywords.size
+                if self.fast_search and self._keywords.size >= self.recall_depth(20)
+                else self.doc_count
+            )
         if count and count != CALIBRATED_SIZE:
             self._calibrated = False
         k = min(max(1, top_k), 20, count)
@@ -394,7 +448,7 @@ class KnowledgeBase:
         ]
 
     def _join_candidates(self, tokens, depth, operations, dense, documents) -> Candidates:
-        lexical = self._keywords.search(tokens, depth)
+        lexical = self._keywords.search(tokens, depth, fast=self.fast_search)
         missing = [key for key in lexical if key not in documents]
         if missing:
             extra = self._collection.get(ids=missing, include=["metadatas", "documents"])
@@ -424,13 +478,19 @@ class KnowledgeBase:
             source = title + " " + doc
             if not supports_operation(operations, source):
                 continue
-            if (
-                key not in lexical
-                and not tokens.intersection(lexical_terms(source))
-                and (len(characters) < 2 or len(characters.intersection(source)) < 2)
-            ):
-                continue
-            if tokens.intersection(lexical_terms(title)):
+            if key not in lexical:
+                if self.fast_search:
+                    # The two anchors form an OR. Short-circuit the inexpensive
+                    # character test first, after the mandatory policy filter.
+                    if (
+                        len(characters) < 2 or len(characters.intersection(source)) < 2
+                    ) and tokens.isdisjoint(lexical_terms(source)):
+                        continue
+                elif not tokens.intersection(lexical_terms(source)) and (
+                    len(characters) < 2 or len(characters.intersection(source)) < 2
+                ):
+                    continue
+            if (title or not self.fast_search) and tokens.intersection(lexical_terms(title)):
                 title_hits.add(key)
             source = self._source_id(key, meta)
             if source != key:

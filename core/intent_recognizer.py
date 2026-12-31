@@ -27,6 +27,7 @@ from core.intent_examples import (
 )
 from core.intent_support import IntentSupport, eligible
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
+from core.service_intents import incomplete_contact, qualified_contact, service_label, wants_person
 from core.shipping import (
     ADDRESS_CHANGE,
     SHIPPING_TOPIC,
@@ -273,6 +274,7 @@ class IntentRecognizer:
         intent_strategy: str = "static",
         dynamic_top_k: int = 20,
         support: IntentSupport | None = None,
+        service_review: bool = True,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -286,6 +288,7 @@ class IntentRecognizer:
         if intent_strategy not in {"static", "retrieval", "dynamic", "adaptive"}:
             raise ValueError("unknown intent strategy")
         self.intent_strategy = intent_strategy
+        self.service_review = service_review and intent_strategy == "retrieval"
         self.support = support
         self.dynamic_top_k = max(3, min(dynamic_top_k, 20))
         self.dynamic_stats = {
@@ -320,6 +323,23 @@ class IntentRecognizer:
 
     def priority_intent(self, message: str) -> IntentCategory | None:
         """Decide which requests can be handled without reading historical context."""
+        priority = self._trusted_priority(message)
+        if (
+            self.service_review
+            and priority is None
+            and not TICKET_ID.search(message)
+            and wants_person(message)
+        ):
+            return IntentCategory.ESCALATION
+        return priority
+
+    def permits_handoff(self, message: str) -> bool:
+        """Only the existing explicit/urgent path can write. A topic label is insufficient."""
+        return self._trusted_priority(message) == IntentCategory.ESCALATION and not (
+            self.service_review and qualified_contact(message)
+        )
+
+    def _trusted_priority(self, message: str) -> IntentCategory | None:
         if handoff_inquiry(message) and not declined_handoff(message):
             return IntentCategory.QUERY
         if "工单" in message and (
@@ -363,8 +383,12 @@ class IntentRecognizer:
         llm = {"failed": True}
         provider_failed = False
         support_failed = False
+        clarify_contact = False
         if priority:
             intent, fused_confidence = priority, 1.0
+            if intent == IntentCategory.ESCALATION and not self.permits_handoff(message):
+                fused_confidence = 0.80
+                llm["reasoning"] = "human contact requires confirmation"
         else:
             pat = self._pattern_recognize(message)
             previous = follow_up_context(message, history)
@@ -393,12 +417,13 @@ class IntentRecognizer:
                     emb = await self._embedding_recognize(message)
                 provider_failed = self.client is not None and bool(llm.get("failed"))
                 intent, fused_confidence = self._vote_with_confidence(llm, emb, pat)
-            if (
+            can_review = (
                 self.intent_strategy == "retrieval"
                 and not previous
                 and refined is None
                 and not declined_handoff(message)
-            ):
+            )
+            if can_review:
                 resolved = commerce_intent(message, intent.value)
                 if resolved != intent.value:
                     intent = IntentCategory(resolved)
@@ -414,7 +439,8 @@ class IntentRecognizer:
                 ):
                     label = intent.value
                     confidence = 0.65
-                    if eligible(message, label):
+                    incomplete = self.service_review and incomplete_contact(message)
+                    if eligible(message, label) or incomplete:
                         try:
                             vote = await before_deadline(
                                 model_until, asyncio.to_thread, self.support.vote, message
@@ -426,6 +452,12 @@ class IntentRecognizer:
                             support_failed = True
                         else:
                             label = vote.resolve(message, label)
+                            clarify_contact = (
+                                incomplete
+                                and vote.label == "escalation"
+                                and vote.share >= 0.85
+                                and vote.similarity >= 0.70
+                            )
                             if label == vote.label:
                                 confidence = min(vote.share, 0.80)
                     elif self.support.contrasts is not None:
@@ -437,6 +469,15 @@ class IntentRecognizer:
             # Similarity to a handoff template or earlier requests is not consent.
             if intent == IntentCategory.ESCALATION:
                 intent, fused_confidence = pat["intent"], pat["confidence"]
+            if self.service_review and can_review:
+                reviewed = service_label(message, intent.value)
+                if reviewed != intent.value:
+                    intent = IntentCategory(reviewed)
+                    fused_confidence = 0.80
+                    llm["reasoning"] = "current service issue or feedback"
+            if clarify_contact:
+                intent, fused_confidence = IntentCategory.ESCALATION, 0.70
+                llm["reasoning"] = "incomplete contact request requires confirmation"
         urgency = (
             UrgencyLevel.LOW if priority == IntentCategory.QUERY else self._urgency(message, intent)
         )

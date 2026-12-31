@@ -1,0 +1,105 @@
+"""Lossless second-run evidence with shared metadata and explicit cross-run changes."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
+
+from evaluation import rag_latency as benchmark
+from evaluation.intent_boundary_benchmark import require
+from evaluation.live_intent_benchmark import save
+
+REPORT = benchmark.ARCHIVE / "repeat.json"
+REPEATED = ("started", "updated", "latency_us", "summary")
+
+
+def anchor(run):
+    payload = json.dumps(run, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def compact(first, repeat):
+    for run in (first, repeat):
+        require(
+            run["summary"] == benchmark.summary(run, check_code=True), "Inconsistent run summary"
+        )
+    record = {k: repeat[k] for k in REPEATED}
+    record["anchor"] = anchor(first)
+    record["repeat_hash"] = anchor(repeat)
+    # Cross-process nearest-neighbour results can vary. Preserve every such
+    # change. Within a run all three search paths must still agree exactly.
+    record["changes"] = [
+        [i, b, {arm: repeat["proofs"][arm][i] for arm in benchmark.STAGES}]
+        for i, (a, b) in enumerate(zip(first["rows"], repeat["rows"], strict=True))
+        if a != b or first["proofs"]["after"][i] != repeat["proofs"]["after"][i]
+    ]
+    require(restore(first, record) == repeat, "Different settings or lossy reconstruction")
+    return record
+
+
+def restore(first, record):
+    require(
+        set(record) == {*REPEATED, "anchor", "repeat_hash", "changes"}, "Incomplete repeated run"
+    )
+    require(record["anchor"] == anchor(first), "Different reference run")
+    require(
+        datetime.fromisoformat(first["updated"])
+        < datetime.fromisoformat(record["started"])
+        < datetime.fromisoformat(record["updated"]),
+        "Expected a separate run",
+    )
+    require(first["latency_us"] != record["latency_us"], "Copied timing observations")
+    rows = first["rows"].copy()
+    proofs = {arm: values.copy() for arm, values in first["proofs"].items()}
+    previous = -1
+    for i, row, hashes in record["changes"]:
+        require(type(i) is int and previous < i < len(rows), "Invalid changed index")
+        require(set(hashes) == set(benchmark.STAGES), "Missing changed proof")
+        rows[i] = row
+        for arm, values in proofs.items():
+            values[i] = hashes[arm]
+        previous = i
+    run = first | {k: record[k] for k in REPEATED} | {"rows": rows, "proofs": proofs}
+    require(anchor(run) == record["repeat_hash"], "Changed repeated run")
+    return run
+
+
+def verify(first, record):
+    run = restore(first, record)
+    result = benchmark.summary(run, check_code=True)
+    require(result == record["summary"], "Changed repeated measurements")
+    return result["timing"] | {
+        "different_proofs": sum(
+            a != b for a, b in zip(first["proofs"]["after"], run["proofs"]["after"], strict=True)
+        ),
+        "different_top10": sum(a != b for a, b in zip(first["rows"], run["rows"], strict=True)),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, default=REPORT)
+    parser.add_argument("--pack", type=Path, help="Folder containing two new full reports")
+    args = parser.parse_args()
+    reference = {
+        name: json.loads((benchmark.ARCHIVE / f"{name}.json").read_bytes())
+        for name in benchmark.PROFILES
+    }
+    if args.pack:
+        require(not args.report.exists(), "Use a new path")
+        packed = {
+            name: compact(first, json.loads((args.pack / f"{name}.json").read_bytes()))
+            for name, first in reference.items()
+        }
+        save(args.report, packed)
+    data = json.loads(args.report.read_bytes())
+    require(set(data) == set(reference), "Changed datasets")
+    for name, first in reference.items():
+        print(name, verify(first, data[name]))
+
+
+if __name__ == "__main__":
+    main()

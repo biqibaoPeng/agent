@@ -100,6 +100,26 @@ def contains(text, token):
     return bool(re.search(r"(?<!\d)" + re.escape(token) + r"(?!\d)", text.replace("：", ":")))
 
 
+def inspect_case(profile, index, result, response):
+    """A 504 has no response evidence. Keep the search observation and fail the turn."""
+    title, _, _, positive, negative = CASES[profile][index]
+    row = dict(
+        case=index,
+        top1=bool(result["results"] and result["results"][0]["title"] == title),
+        reranked=result["reranked"],
+    )
+    if response.status_code == 504:
+        return row | dict(fact=False, citation=False, no_ticket=False, healthy=False)
+    chat = response.raise_for_status().json()
+    reply = chat["response"]
+    return row | dict(
+        fact=contains(reply, positive) and not contains(reply, negative),
+        citation=chat["knowledge_used"] and any(s["title"] == title for s in chat["sources"]),
+        no_ticket=not chat["escalated"] and not chat["ticket_id"],
+        healthy=chat["mode"] == "live" and not chat["degraded"],
+    )
+
+
 def describe(data):
     name = data["profile"]
     require(data["suite"] == suite_hash(name), "Changed smoke inputs")
@@ -113,6 +133,13 @@ def describe(data):
             and all(type(row[k]) is bool for k in checks),
             "Unexpected smoke evidence",
         )
+    timeouts = data.get("chat_timeouts", [])
+    require(
+        all(type(i) is int and 0 <= i < len(rows) for i in timeouts)
+        and timeouts == sorted(set(timeouts))
+        and all(not any(rows[i][k] for k in checks[2:]) for i in timeouts),
+        "Invalid timeout evidence",
+    )
     require(data["usage"]["requests"] >= data["usage"]["completed"] > 0, "No Live calls")
     return dict(
         total=len(rows),
@@ -121,7 +148,7 @@ def describe(data):
     )
 
 
-async def measure(profile, device, folder):
+async def measure(profile, device, folder, *, e5_dir=None):
     folder.mkdir(parents=True, exist_ok=True)
     async with AsyncExitStack() as stack:
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=folder.resolve())))
@@ -138,7 +165,7 @@ async def measure(profile, device, folder):
             options["knowledge_catalog_dir"] = MODELS
         else:
             options.update(
-                knowledge_e5_dir=MODELS / "multilingual-e5-large-instruct",
+                knowledge_e5_dir=e5_dir or MODELS / "multilingual-e5-large-instruct",
                 knowledge_reranker_dir=MODELS / "bge-reranker-v2-m3",
             )
         config = Settings(**options)
@@ -168,33 +195,19 @@ async def measure(profile, device, folder):
             .json()
         )
         require(added["added_chunks"] == len(cases), "Knowledge ingestion failed")
-        rows = []
-        for i, (title, _, q, positive, negative) in enumerate(cases):
+        rows, timeouts = [], []
+        for i, (_, _, q, _, _) in enumerate(cases):
             result = (
                 (await http.post("/search", headers=owner, params={"query": q, "top_k": 3}))
                 .raise_for_status()
                 .json()
             )
-            chat = (
-                (
-                    await http.post(
-                        "/chat", headers=owner, json={"message": q, "conv_id": f"probe-{i}"}
-                    )
-                )
-                .raise_for_status()
-                .json()
+            response = await http.post(
+                "/chat", headers=owner, json={"message": q, "conv_id": f"probe-{i}"}
             )
-            reply = chat["response"]
-            row = dict(
-                case=i,
-                top1=bool(result["results"] and result["results"][0]["title"] == title),
-                reranked=result["reranked"],
-                fact=contains(reply, positive) and not contains(reply, negative),
-                citation=chat["knowledge_used"]
-                and any(s["title"] == title for s in chat["sources"]),
-                no_ticket=not chat["escalated"] and not chat["ticket_id"],
-                healthy=chat["mode"] == "live" and not chat["degraded"],
-            )
+            if response.status_code == 504:
+                timeouts.append(i)
+            row = inspect_case(profile, i, result, response)
             rows.append(row)
             print(profile, row, flush=True)
         require(
@@ -208,6 +221,7 @@ async def measure(profile, device, folder):
             model=config.model,
             device=device,
             usage=snapshot(provider),
+            chat_timeouts=timeouts,
             rows=rows,
         )
         data["summary"] = describe(data)
@@ -222,22 +236,34 @@ def main():
     parser.add_argument("--profile", choices=CASES)
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cpu")
     parser.add_argument("--folder", type=Path)
+    parser.add_argument("--e5-dir", type=Path, help="Alternate local path to the pinned E5 files")
+    parser.add_argument(
+        "--check-code", action="store_true", help="Also compare the entire service revision"
+    )
     args = parser.parse_args()
+    if args.e5_dir and (not args.live or args.profile == "catalog"):
+        parser.error("--e5-dir requires a Live passage run")
     if args.live and (not args.folder or args.folder.resolve() == ARCHIVE.resolve()):
         parser.error("Use a new local --folder")
+    passed = True
     for profile in [args.profile] if args.profile else CASES:
         path = (args.folder or ARCHIVE) / f"service_{profile}.json"
         if args.live:
             require(not path.exists(), "Use a new result path")
-            data = asyncio.run(measure(profile, args.device, args.folder))
+            data = asyncio.run(measure(profile, args.device, args.folder, e5_dir=args.e5_dir))
             with path.open("x", encoding="utf8") as out:
                 print(json.dumps(data, ensure_ascii=False, indent=2), file=out)
         data = json.loads(path.read_bytes())
         require(
             data["profile"] == profile and data["summary"] == describe(data), "Inconsistent result"
         )
+        if args.check_code:
+            require(data["code"] == experiment_digest(), "Different service revision")
         print(profile, data["summary"], data["usage"])
+        passed &= data["summary"]["passed"] == len(CASES[profile])
+        passed &= data["usage"]["completed"] == data["usage"]["requests"]
+    return int(not passed)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

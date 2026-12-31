@@ -44,6 +44,8 @@ class Settings(BaseModel):
     intent_strategy: Literal["static", "retrieval", "dynamic", "adaptive"] = "retrieval"
     intent_support_path: Path | None = None
     intent_contrast: bool = False
+    intent_service_review: bool = True
+    knowledge_fast_search: bool = True
     knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic", "catalog", "passage"] = (
         "confidence"
     )
@@ -206,6 +208,8 @@ class Settings(BaseModel):
             ),
             intent_support_path=env.get("ECHOMIND_INTENT_SUPPORT_PATH") or None,
             intent_contrast=env.get("ECHOMIND_INTENT_CONTRAST", "false"),
+            intent_service_review=env.get("ECHOMIND_INTENT_SERVICE_REVIEW", "true"),
+            knowledge_fast_search=env.get("ECHOMIND_KNOWLEDGE_FAST_SEARCH", "true"),
             knowledge_e5_dir=(env.get("ECHOMIND_KNOWLEDGE_E5_DIR") or None)
             if mode == "live"
             else None,

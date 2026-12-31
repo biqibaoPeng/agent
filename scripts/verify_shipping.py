@@ -27,6 +27,7 @@ from dotenv import dotenv_values
 from core.llm_utils import extract_text_content
 from core.openai_responses import OpenAIResponsesClient, ResponsesError
 from core.settings import ROOT, Settings
+from evaluation.evaluator import EndToEndEvaluator, IntentEvaluator
 from evaluation.tau_shipping_benchmark import experiment_digest
 
 DATASET = ROOT / "evaluation" / "datasets" / "shipping.json"
@@ -108,34 +109,54 @@ async def evaluate(http, admin, dataset, settings, record=no_events):
     # budget for all model and judge calls. Don't extrapolate a judge score from demo.
     batches = [dataset]
     if live:
-        batches = [{"intent_cases": dataset["intent_cases"], "dialog_cases": []}]
+        cases = dataset["intent_cases"]
+        # Each intent is independent. Leave the per-request service deadline
+        # unchanged and keep all turns of any one dialogue in a single batch.
+        batches = [
+            {"intent_cases": cases[start : start + 3], "dialog_cases": []}
+            for start in range(0, len(cases), 3)
+        ]
         batches.extend(
             {"intent_cases": [], "dialog_cases": [case]} for case in dataset["dialog_cases"]
         )
-    rows = []
+    details, turns = [], []
     for index, batch in enumerate(batches, 1):
         record("evaluation", batch=index, batches=len(batches))
         result = (await http.post("/eval/run", headers=admin, json=batch)).raise_for_status().json()
         if result["judge"] != ("llm" if live else "keyword"):
             raise RuntimeError("unexpected judge")
-        rows.extend(result["results"])
         for row in result["results"]:
+            if row["test_id"] == "intent_recognition":
+                details.extend(row["metadata"]["cases"])
+                continue
+            turns.append(row)
             if "response" in row["metadata"]:
                 row["metadata"]["response"] = redact(row["metadata"]["response"], settings)
         record("evaluated", batch=index, rows=result["results"])
-    intent, *turns = rows
+    expected = [(c["message"], c["expected_intent"]) for c in dataset["intent_cases"]]
+    if [(c["message"], c["expected"]) for c in details] != expected:
+        raise RuntimeError("missing, duplicated or reordered shipping intents")
+    questions = [
+        question
+        for case in dataset["dialog_cases"]
+        for question in (case.get("turns") or [case["question"]])
+    ]
+    if [row["metadata"]["question"] for row in turns] != questions:
+        raise RuntimeError("missing, duplicated or reordered shipping turns")
+    intent = IntentEvaluator.score(details)
+    passed_turns = sum(row["passed"] for row in turns)
     return {
         "judge": result["judge"],
-        "correct_intents": intent["metadata"]["correct"],
-        "intents": intent["metadata"]["total"],
-        "macro_f1": intent["scores"]["macro_f1"],
-        "passed_turns": sum(row["passed"] for row in turns),
+        "correct_intents": intent["correct"],
+        "intents": intent["total"],
+        "macro_f1": intent["macro_f1"],
+        "passed_turns": passed_turns,
         "turns": len(turns),
         "judge_failures": sum(row["metadata"]["judge_failed"] for row in turns),
-        "passed": sum(row["passed"] for row in rows),
-        "total": len(rows),
+        "passed": passed_turns + int(EndToEndEvaluator.intent_passed(intent)),
+        "total": len(turns) + 1,
         "failed_questions": [row["metadata"]["question"] for row in turns if not row["passed"]],
-        "intent_cases": intent["metadata"]["cases"],
+        "intent_cases": details,
         "dialog_results": [
             {"passed": r["passed"], "scores": r["scores"], **r["metadata"]} for r in turns
         ],

@@ -7,7 +7,13 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 from anthropic import AsyncAnthropic
 
-from agents.agent_orchestrator import AgentOrchestrator, AgentType, OrchestratorResult, Request
+from agents.agent_orchestrator import (
+    AgentOrchestrator,
+    AgentType,
+    OrchestratorResult,
+    Request,
+    channel_guidance,
+)
 from core import personal_recall, privacy
 from core.handoff import handoff_guidance, ticket_receipt
 from core.intent_boundaries import handoff_inquiry
@@ -75,6 +81,8 @@ class Pipeline:
     async def run(self, req: Request):
         # Expire a pending confirmation even when this turn bypasses GeneralAgent.
         pending = self.shipping_workflow.begin_turn(req) if self.shipping_workflow else None
+        if info := channel_guidance(req):
+            return info
         adaptive = (
             self.adaptive_retrieval
             and self.shipping_workflow is None
@@ -480,6 +488,8 @@ class Runtime:
                     settings.knowledge_reranker_dir,
                     device=settings.knowledge_reranker_device,
                 )
+            if reranker is not None:
+                reranker.fast_search = settings.knowledge_fast_search
             runtime.kb = await asyncio.to_thread(
                 KnowledgeBase,
                 settings.chroma_host,
@@ -490,6 +500,7 @@ class Runtime:
                 fusion=settings.knowledge_fusion,
                 encoder=encoder,
                 reranker=reranker,
+                fast_search=settings.knowledge_fast_search,
             )
             stack.callback(runtime.kb.close)
             memory = await asyncio.to_thread(
@@ -525,6 +536,7 @@ class Runtime:
                 skill_manager=runtime.skills,
                 intent_strategy=settings.intent_strategy,
                 intent_support=runtime.intent_support,
+                intent_service_review=settings.intent_service_review,
                 evidence_policy=settings.evidence_policy,
             )
             runtime.monitor = PerformanceMonitor(
@@ -556,6 +568,7 @@ class Runtime:
             skill_manager=self.skills,
             intent_strategy=self.settings.intent_strategy,
             intent_support=self.intent_support,
+            intent_service_review=self.settings.intent_service_review,
             evidence_policy=self.settings.evidence_policy,
         )
         tools = MCPToolManager(**self.config)

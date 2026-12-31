@@ -63,12 +63,20 @@ jobs:
           python -m evaluation.intent_consensus
           python -m evaluation.intent_revision
           python -m scripts.audit_intent_changes
+          python -m evaluation.intent_focus --check-code
+          python -m scripts.recheck_intent_failures
+          python -m scripts.verify_contact_flow
+          python -m scripts.audit_service_focus
           python -m evaluation.retrieval_development
           python -m evaluation.retrieval_profiles
           python -m evaluation.cross_retrieval
           python -m evaluation.rag_revision
+          python -m evaluation.rag_latency --check-code
+          python -m scripts.verify_rag_repeat
+          python -m scripts.benchmark_passage_index
           python -m scripts.audit_rag_changes --stress-checks
           python -m scripts.verify_retrieval_service
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v5
           python -m scripts.check_minilm_batches
           python -m scripts.check_policy_scope
           python -m scripts.benchmark_service_revision policy
@@ -87,6 +95,7 @@ jobs:
           python -m scripts.benchmark_linked_recall
           python -m scripts.benchmark_linked_recall --service
           python -m scripts.check_handoff_consent
+          python -m scripts.check_handoff_consent --focus
           python -m scripts.replay_linked_reader
           python -m scripts.verify_service_journeys
       - run: docker compose --env-file .env.example config --quiet

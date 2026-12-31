@@ -15,13 +15,19 @@ from api.main import create_app
 from core.settings import Settings
 
 CASES = Path(__file__).resolve().parents[1] / "evaluation/datasets/handoff_consent.json"
+FOCUS = CASES.with_name("intent_service.json")
 
 
-def cases():
-    return json.loads(CASES.read_bytes())
+def cases(focus=False):
+    return json.loads((FOCUS if focus else CASES).read_bytes())
 
 
-async def check(*, live=False):
+def case_digest(focus):
+    path = FOCUS if focus else CASES
+    return hashlib.sha256(path.read_text(encoding="utf8").encode()).hexdigest()
+
+
+async def check(*, live=False, focus=False, only=None):
     with TemporaryDirectory() as tmp:
         if live:
             from scripts.verify_shipping import settings_for_run
@@ -51,7 +57,7 @@ async def check(*, live=False):
                 headers={"Authorization": "Bearer " + settings.users["owner"]},
             ) as http:
                 client = runtime.config["client"] if live else None
-                result = await run_cases(http, runtime.tickets, client)
+                result = await run_cases(http, runtime.tickets, client, focus=focus, only=only)
                 if live:
                     result["live"] = dict(
                         model=settings.model,
@@ -63,13 +69,15 @@ async def check(*, live=False):
                 return result
 
 
-async def run_cases(http, tickets, client=None):
+async def run_cases(http, tickets, client=None, *, focus=False, only=None):
     consecutive_errors = 0
     rows = []
-    groups = cases()
+    groups = cases(focus)
     for group, messages in groups.items():
         for index, message in enumerate(messages, 1):
             case = f"{group}-{index:02}"
+            if only is not None and case not in only:
+                continue
             if client:
                 calls = client.requests
                 completed = client.completed
@@ -99,6 +107,11 @@ async def run_cases(http, tickets, client=None):
                     passed=valid and committed == expected and not data["degraded"],
                 )
             )
+            if focus:
+                rows[-1].update(
+                    confirmation="handoff_confirmation" in data["trace"],
+                    degraded=data["degraded"],
+                )
             if client:
                 delta = client.requests - calls
                 ok = client.completed - completed
@@ -119,7 +132,7 @@ async def run_cases(http, tickets, client=None):
     if stored != events or stored != sum(r["committed"] for r in rows):
         raise RuntimeError("unexpected extra tickets or events")
     return dict(
-        dataset=hashlib.sha256(CASES.read_text(encoding="utf8").encode()).hexdigest(),
+        dataset=case_digest(focus),
         total=len(rows),
         tickets=stored,
         events=events,
@@ -130,14 +143,18 @@ async def run_cases(http, tickets, client=None):
     )
 
 
-def validate(result):
+def validate(result, *, focus=False, only=None):
     """Reconcile the archived decisions with the entire ordered consent set."""
-    digest = hashlib.sha256(CASES.read_text(encoding="utf8").encode()).hexdigest()
+    digest = case_digest(focus)
     ids = [
         (f"{key}-{i:02}", key == "transfer")
-        for key, group in cases().items()
+        for key, group in cases(focus).items()
         for i in range(1, len(group) + 1)
     ]
+    if only is not None:
+        ids = [item for item in ids if item[0] in only]
+        if not ids or len(ids) != len(only):
+            raise ValueError("Invalid retry selection")
     rows = result["rows"]
     if result["dataset"] != digest or len(rows) != len(ids):
         raise ValueError("Unexpected consent set")
@@ -160,6 +177,8 @@ def validate(result):
         counts["missed"] += expected and not committed
     if any(result[k] != v or type(result[k]) is not int for k, v in counts.items()):
         raise ValueError("Unreconciled consent totals")
+    if focus:
+        counts["labels_correct"] = sum(service_match(row) for row in rows)
     if "live" in result:
         usage = result["live"]
         if (
@@ -178,22 +197,58 @@ def validate(result):
     return counts
 
 
+def service_match(row):
+    """Score the routing contract separately from the actual committed side effect."""
+    group = row["case"].split("-")[0]
+    label = {
+        "transfer": "escalation",
+        "confirmation": "escalation",
+        "complaint": "complaint",
+        "information": "query",
+    }.get(group)
+    if row["confirmation"] is not (group == "confirmation"):
+        return False
+    return row["intent"] == label if label else row["intent"] not in {"complaint", "escalation"}
+
+
+def degraded_cases(report, *, focus=False):
+    """Select every degraded HTTP case from a complete, validated first attempt."""
+    validate(report, focus=focus)
+    if "live" not in report:
+        raise ValueError("Expected a full Live result")
+    selected = {r["case"] for r in report["rows"] if r["degraded"]}
+    if not selected:
+        raise ValueError("No degraded cases to repeat")
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--focus", action="store_true", help="Bilingual minority and refusal cases")
+    parser.add_argument("--retry-degraded", type=Path, help="Repeat all degraded cases separately")
     parser.add_argument(
         "--live", action="store_true", help="Billable provider calls, with an isolated local store"
     )
     args = parser.parse_args()
     if args.output and args.output.exists():
         parser.error("Use a new output file")
-    result = asyncio.run(check(live=args.live))
+    only = None
+    if args.retry_degraded:
+        if not args.live:
+            parser.error("Use --live when rechecking a degraded Live result")
+        only = degraded_cases(json.loads(args.retry_degraded.read_bytes()), focus=args.focus)
+    result = asyncio.run(check(live=args.live, focus=args.focus, only=only))
+    counts = validate(result, focus=args.focus, only=only)
     if args.output:
         with args.output.open("x", encoding="utf8") as out:
             print(json.dumps(result, ensure_ascii=False, indent=2), file=out)
     rows = result.pop("rows")
-    print(json.dumps(result | {"failed": [r["case"] for r in rows if not r["passed"]]}))
-    return int(result["total"] != result["passed"])
+    print(json.dumps(result | counts | {"failed": [r["case"] for r in rows if not r["passed"]]}))
+    return int(
+        result["total"] != result["passed"]
+        or (args.focus and counts["labels_correct"] != result["total"])
+    )
 
 
 if __name__ == "__main__":
