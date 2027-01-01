@@ -1,5 +1,7 @@
 # EchoMind 第六轮优化｜转人工、业务意图与检索质量
 
+> 本文对应 [V6 提交 0cf217d](https://github.com/biqibaoPeng/agent/commit/0cf217ddfe1f252217506c51bd8a68d38e3ab332)。在最新分支使用 `python -m scripts.verify_v6_archive` 核验历史存档。本文中与旧版源码绑定的 `--check-code` 命令需在对应提交运行。当前检索对照和复跑步骤见[第七轮报告](INTENT_RAG_V7.md)。
+
 本轮在 [V5 快照 b6e6dfd](https://github.com/biqibaoPeng/agent/commit/b6e6dfd9245ad3c929ee4c382f68718af1a1f1d6) 的基础上保留 Retrieval，重新运行开关两侧的代码。下面的差值均取自同一批问题、同一轮测量。上轮数字仅用于解释为什么选择这些问题。
 
 | 目标 | V5 同轮基线 | V6 | 判断 |

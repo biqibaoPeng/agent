@@ -9,6 +9,7 @@ from evaluation import catalog_live as live
 from evaluation import retrieval_quality as study
 from evaluation.intent_boundary_benchmark import file_hash
 from mcp.knowledge_base import KnowledgeBase
+from scripts import verify_v6_archive as archived
 
 
 def read(name):
@@ -28,7 +29,7 @@ def test_archived_production_search_is_complete_and_recomputable(name, profile, 
     data = read(name)
     assert data["fusion"] == profile and data["layout"] == layout
     assert data["split"] == ("dev" if name == "fiqa_dev" else "test")
-    summary = study.summary(data, check_code=True)
+    summary = archived.quality_summary(data)
     assert summary == data["summary"]
     all_rows = summary["full"]
     assert all_rows["n"] == n
@@ -88,7 +89,7 @@ def test_changed_results_are_detected(field):
     else:
         data["passage_manifest"] = "changed"
     with pytest.raises(ValueError):
-        study.summary(data, check_code=True)
+        archived.quality_summary(data)
 
 
 def test_hidden_rank_fallback_cannot_be_measured_as_a_valid_search():
@@ -123,7 +124,7 @@ def test_cpu_pilot_with_timeouts_is_retained_separately():
 
 def test_alternating_catalog_live_controls_and_calls():
     data = read("catalog_live")
-    result = live.summarize(data, check_code=True)
+    result = archived.catalog_summary(data)
     assert result == data["summary"] and data["device"] == "cuda"
     assert set(data["models"]) == {data["model"]}
     for arm in live.ARMS:

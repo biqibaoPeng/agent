@@ -67,7 +67,8 @@ jobs:
           python -m evaluation.intent_focus --recovery
           python -m evaluation.contact_generalization --check-code
           python -m scripts.verify_intent_defaults --check-code
-          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json --check-code
+          python -m scripts.verify_v6_archive
+          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json
           python -m scripts.audit_service_focus --report docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --consent docs/evidence/handoff_v6.json --service docs/evidence/service_v6.json
           python -m scripts.recheck_intent_failures
           python -m scripts.verify_contact_flow
@@ -77,19 +78,31 @@ jobs:
           python -m evaluation.cross_retrieval
           python -m evaluation.rag_revision
           python -m evaluation.rag_latency --check-code
-          python -m evaluation.retrieval_quality --check-code
-          python -m evaluation.catalog_live --check-code
+          python -m evaluation.retrieval_quality
+          python -m evaluation.catalog_live
           python -m evaluation.catalog_live --report docs/evidence/rag/v6/catalog_cpu.json
           python -m scripts.verify_rag_repeat
           python -m scripts.verify_rag_repeat --quality
-          python -m scripts.verify_shipping_snapshot --check-code
+          python -m scripts.verify_shipping_snapshot
           python -m scripts.benchmark_passage_index
           python -m scripts.audit_rag_changes --stress-checks
           python -m scripts.audit_rag_changes --quality
-          python -m scripts.verify_passage_answers --check-code
+          python -m scripts.verify_passage_answers
           python -m scripts.verify_retrieval_service
           python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v5
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6 --check-code
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6
+          python -m evaluation.answer_quality fiqa_dev --check-code
+          python -m evaluation.answer_quality fiqa --check-code
+          python -m evaluation.answer_quality ecom --check-code
+          python -m scripts.verify_rag_repeat --answers
+          python -m evaluation.answer_live --check-code
+          python -m scripts.check_answer_rewrite --check-code
+          python -m scripts.verify_answer_reader --check-code
+          python -m scripts.audit_answer_changes
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --check-code
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise --check-code
+          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json --check-code
+          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json --check-code
           python -m scripts.check_minilm_batches
           python -m scripts.check_policy_scope
           python -m scripts.benchmark_service_revision policy

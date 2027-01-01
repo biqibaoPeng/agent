@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from scripts import verify_passage_answers as study
+from scripts import verify_v6_archive as archived
 
 
 def read():
@@ -15,7 +16,7 @@ def read():
 
 def test_complete_live_citation_pairs_match_the_frozen_public_sample():
     data = read()
-    study.validate_inputs(data, check_code=True)
+    archived.validate_inputs(data)
     stats = study.summarize(data)
     assert stats == data["summary"]
     assert stats["pairs"] == len(study.sample()) == 100
@@ -51,7 +52,7 @@ def test_changed_retrieval_inputs_stop_the_experiment(field):
     else:
         data["pairs"].pop()
     with pytest.raises(ValueError):
-        study.validate_inputs(data, check_code=True)
+        archived.validate_inputs(data)
 
 
 @pytest.mark.parametrize("bad", ["citation", "event", "provider", "status", "pair", "swap"])

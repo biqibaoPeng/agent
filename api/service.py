@@ -185,6 +185,8 @@ class Pipeline:
                 req.trace.append("knowledge_search" if result.success else "knowledge_unavailable")
                 if result.reranked:
                     req.trace.append("rerank")
+                if answer_ranking := getattr(result, "answer_ranking", None):
+                    req.trace.append("answer_ranking_" + answer_ranking)
                 # An empty successful search for a named service differs from a failed
                 # search, a general chat turn and an active order workflow.
                 req.uncovered_policy = bool(
@@ -492,15 +494,19 @@ class Runtime:
                 reranker.fast_search = settings.knowledge_fast_search
             knowledge_class = KnowledgeBase
             if settings.knowledge_domain_quality and settings.knowledge_fusion == "catalog":
-                from mcp.product_knowledge import ProductKnowledgeBase
+                from mcp.catalog_identifiers import CatalogIdentifiers
 
-                knowledge_class = ProductKnowledgeBase
+                knowledge_class = CatalogIdentifiers
             elif settings.knowledge_fusion == "passage":
                 from functools import partial
 
                 from mcp.passage_layout import open_passages
 
-                knowledge_class = partial(open_passages, quality=settings.knowledge_domain_quality)
+                knowledge_class = partial(
+                    open_passages,
+                    quality=settings.knowledge_domain_quality,
+                    answer_ranking=settings.knowledge_answer_ranking,
+                )
             runtime.kb = await asyncio.to_thread(
                 knowledge_class,
                 settings.chroma_host,

@@ -48,6 +48,7 @@ class Settings(BaseModel):
     intent_service_recovery: bool = True
     knowledge_fast_search: bool = True
     knowledge_domain_quality: bool = True
+    knowledge_answer_ranking: Literal["off", "local", "live"] = "local"
     knowledge_fusion: Literal["rrf", "confidence", "balanced", "semantic", "catalog", "passage"] = (
         "confidence"
     )
@@ -87,6 +88,10 @@ class Settings(BaseModel):
             raise ValueError("Intent support requires the retrieval strategy")
         if self.intent_contrast and self.intent_support_path is None:
             raise ValueError("Contrastive routing needs an intent support bank")
+        if self.knowledge_answer_ranking == "live" and (
+            self.knowledge_fusion != "passage" or not self.knowledge_domain_quality
+        ):
+            raise ValueError("Live answer ranking requires passage with domain quality enabled")
         if self.knowledge_fusion == "passage" and (
             self.mode != "live"
             or self.knowledge_e5_dir is None
@@ -214,6 +219,7 @@ class Settings(BaseModel):
             intent_service_recovery=env.get("ECHOMIND_INTENT_SERVICE_RECOVERY", "true"),
             knowledge_fast_search=env.get("ECHOMIND_KNOWLEDGE_FAST_SEARCH", "true"),
             knowledge_domain_quality=env.get("ECHOMIND_KNOWLEDGE_DOMAIN_QUALITY", "true"),
+            knowledge_answer_ranking=env.get("ECHOMIND_KNOWLEDGE_ANSWER_RANKING", "local"),
             knowledge_e5_dir=(env.get("ECHOMIND_KNOWLEDGE_E5_DIR") or None)
             if mode == "live"
             else None,

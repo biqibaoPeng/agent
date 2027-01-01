@@ -53,6 +53,7 @@ def open_passages(
     client=None,
     encoder,
     quality,
+    answer_ranking="off",
     **kwargs,
 ):
     """Use the deployed layout on restart, including when switching ranking off."""
@@ -61,6 +62,16 @@ def open_passages(
     client = client or connect_chroma(chroma_host, chroma_port, chroma_path)
     existing = {str(name) for name in client.list_collections() if is_knowledge(str(name))}
     if LAYOUT in existing or (quality and not existing):
+        if quality and answer_ranking in {"local", "live"}:
+            from mcp.answer_retrieval import AnswerPassages
+
+            return AnswerPassages(
+                client=client,
+                encoder=layout_encoder(encoder),
+                quality=quality,
+                answer_ranking=answer_ranking,
+                **kwargs,
+            )
         return WindowKnowledgeBase(
             client=client, encoder=layout_encoder(encoder), quality=quality, **kwargs
         )

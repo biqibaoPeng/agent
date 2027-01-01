@@ -1,0 +1,74 @@
+{
+  "profile": "passage",
+  "code": "be7837752667eb96bfa57e4def64dc0a7301aaaef376cc29b9ce6705d4f3d7e7",
+  "suite": "f879052f75eb51a21704cee1d44e6928ea5d80a07e47d7ebdf7a4e2c92cbd470",
+  "model": "gpt-6.1-sol",
+  "device": "cpu",
+  "usage": {
+    "requests": 15,
+    "completed": 15,
+    "reported_requests": 15,
+    "input_tokens": 17076,
+    "output_tokens": 603
+  },
+  "chat_timeouts": [],
+  "rows": [
+    {
+      "case": 0,
+      "top1": true,
+      "reranked": false,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true,
+      "search_live": false,
+      "chat_live": true
+    },
+    {
+      "case": 1,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true,
+      "search_live": true,
+      "chat_live": true
+    },
+    {
+      "case": 2,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true,
+      "search_live": true,
+      "chat_live": true
+    },
+    {
+      "case": 3,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true,
+      "search_live": true,
+      "chat_live": true
+    }
+  ],
+  "listwise": true,
+  "summary": {
+    "total": 4,
+    "passed": 3,
+    "top1": 4,
+    "reranked": 3,
+    "fact": 4,
+    "citation": 4,
+    "no_ticket": 4,
+    "healthy": 4,
+    "search_live": 3,
+    "chat_live": 4
+  }
+}

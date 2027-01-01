@@ -212,7 +212,10 @@ def create_app(settings: Settings | None = None, *, client=None, chroma_client=N
         result = await runtime.tools.search_with_rewrite("knowledge_search", query.strip(), top_k)
         if not result.success:
             raise HTTPException(503, "检索不可用")
-        return {"query": query, "results": result.data, "reranked": result.reranked}
+        response = {"query": query, "results": result.data, "reranked": result.reranked}
+        if answer_ranking := getattr(result, "answer_ranking", None):
+            response["answer_ranking"] = answer_ranking
+        return response
 
     @app.get("/skills", dependencies=protected)
     async def skills(runtime: Resources):

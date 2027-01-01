@@ -63,7 +63,9 @@ def catalog_sensitivity(data, *, initial=False):
             and data == json.loads(INITIAL_LIVE.read_bytes()),
             "Changed initial catalog comparison",
         )
-    measured = catalog_live.summarize(data, check_code=not initial)
+    from scripts.verify_v6_archive import catalog_summary
+
+    measured = catalog_live.summarize(data) if initial else catalog_summary(data)
     require(data["summary"] == measured, "Changed Live catalog measurements")
     reference = catalog_live.reference(data["sample"])
     healthy, scored, excluded = [], [], []
@@ -98,6 +100,8 @@ def reconcile(rows, summary):
 
 
 def main():
+    from scripts.verify_v6_archive import quality_summary
+
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dataset", choices=revision.PROFILES)
     p.add_argument("--quality", action="store_true", help="Explain V6 and Live branch failures")
@@ -111,7 +115,7 @@ def main():
         if args.quality:
             for run in ("fiqa", "fiqa_existing") if name == "fiqa" else ("ecom",):
                 data = json.loads((retrieval_quality.ARCHIVE / f"{run}.json").read_bytes())
-                result = retrieval_quality.summary(data, check_code=True)
+                result = quality_summary(data)
                 require(result == data["summary"], "Changed V6 retrieval measurements")
                 print(run, reconcile(data["rows"], result["full"]))
             if name == "ecom":

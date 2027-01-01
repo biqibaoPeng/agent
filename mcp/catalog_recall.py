@@ -88,6 +88,16 @@ def compact_results(kb, query, k):
     return hits[:k], parents
 
 
+def catalog_query(query: str) -> bool:
+    """Keep policy, service and support requests outside identifier expansion."""
+    return not knowledge_requirements(query) and not re.search(
+        r"怎么|多少|什么|订单|客服|退款|退货|罚款|快递|密码|登录|投诉|人工|地址|运费|"
+        r"refund|return|account|password|complain|order|invoice|payment|support|delivery|ticket",
+        query,
+        re.I,
+    )
+
+
 def product_probe(query: str) -> bool:
     """Restrict the special path to compact product names, never policy questions."""
     return bool(
@@ -95,13 +105,7 @@ def product_probe(query: str) -> bool:
             (product_key(query) and not re.search(r"\s", query))
             or re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,3}|[\u4e00-\u9fff]{2,6}", query)
         )
-        and not knowledge_requirements(query)
-        and not re.search(
-            r"怎么|多少|什么|订单|客服|退款|退货|罚款|快递|密码|登录|投诉|人工|地址|运费|"
-            r"refund|return|account|password|complain|order|invoice|payment|support|delivery|ticket",
-            query,
-            re.I,
-        )
+        and catalog_query(query)
     )
 
 

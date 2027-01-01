@@ -8,10 +8,10 @@ import pytest
 from evaluation import contact_generalization as extra
 from evaluation import intent_focus as study
 from evaluation import retrieval_quality as rag
-from evaluation.tau_shipping_benchmark import experiment_digest
 from scripts import audit_service_focus as audit
 from scripts import verify_contact_flow as contact
 from scripts import verify_retrieval_service as probes
+from scripts import verify_v6_archive as archived
 from scripts.recheck_intent_failures import fingerprint
 
 
@@ -138,7 +138,7 @@ def test_unseen_pair_validation(field):
 def test_live_contact_roundtrip_and_authorization():
     _, view = extra.verify(initial(), extension(), check_code=True)
     evidence = read(study.RECOVERY.with_name("intent_contact_v6.json"))
-    assert evidence["code"] == experiment_digest()
+    assert evidence["code"] == archived.SERVICE
     counts = contact.audit(view, evidence)
     assert counts["new_tickets"] == counts["events"] == counts["cases"] == counts["reused"]
     assert counts["chat_turns"] == 3 * counts["cases"]
@@ -153,7 +153,7 @@ def test_live_contact_roundtrip_and_authorization():
 @pytest.mark.parametrize("profile", ["catalog", "passage"])
 def test_deployed_retrieval_profiles_reach_the_live_answer_and_cite_the_right_source(profile):
     evidence = read(rag.ARCHIVE / f"service_{profile}.json")
-    assert evidence["code"] == experiment_digest()
+    assert evidence["code"] == archived.SERVICE
     assert evidence["summary"] == probes.describe(evidence)
     assert evidence["summary"]["passed"] == 4
     assert evidence["usage"]["completed"] == evidence["usage"]["requests"]
@@ -170,7 +170,10 @@ def test_shipping_usage_actual_dialog_and_independent_evaluation_are_separate(in
             == "1d2350d41c97e4329678179c778612f0cc228b673e2a80b5ad213d36018d1ca2"
         )
     evidence = read(path)
-    (metrics,) = shipping.validate(evidence, check_code=not initial_run)
+    if not initial_run:
+        assert archived.verify() == 13
+        assert all(obs["code"] == archived.SERVICE for obs in evidence["attempts"])
+    (metrics,) = shipping.validate(evidence)
     assert metrics["completed"] == metrics["requests"] > 0
     if initial_run:
         assert metrics["completed"] == 112 and metrics["matched"] == 11

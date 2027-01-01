@@ -2,7 +2,9 @@
 
 EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求生命周期、数据一致性、故障降级、可观测性和评测闭环。
 
-**最新实测**　[第六轮报告](docs/INTENT_RAG_V6.md)记录了同题 Live 对照。加载示例库和竞争示例时，1,022 条主集的转人工召回从 16/25 提至 21/25，误报均为 1 条。独立 800 条 Bitext 的转人工召回从 268/300 提至 288/300。默认配置另测为 15/25 → 16/25。FiQA 新库 648 题 Hit@1 从 43.98% 提至 49.23%，Recall@10 从 52.16% 提至 55.82%，首轮检索 P50 从 215.5 ms 降至 191.3 ms。商品检索 Hit@1 提高 0.7 个百分点，统计证据较弱。先前的加速和领域重排见[第五轮](docs/INTENT_RAG_V5.md)与[第四轮](docs/INTENT_RAG_V4.md)。
+**最新实测**　[第七轮报告](docs/INTENT_RAG_V7.md)逐题复盘了 FiQA 全部 648 道测试题。V6 到 V7 本地路径的首位命中从 49.23% 提至 50.93%，首轮检索 P50 从 188.12 ms 降至 170.04 ms。单独开启 Live 列表重排后，首位命中达 66.98%，前十命中从 75.31% 提至 84.88%，宏平均 Recall@10 从 55.82% 提至 69.25%。固定 100 题的回答中，引用标注相关资料的从 47 题增至 64 题。与同模型生成查询改写相比，首位和前十分别多命中 104、61 题，检索工具 P50 从 4.49 秒增至 5.26 秒。中文商品库预留的 800 道题未观察到提升。
+
+[第六轮报告](docs/INTENT_RAG_V6.md)记录了意图识别同题对照。加载示例库和竞争示例时，1,022 条主集的转人工召回从 16/25 提至 21/25，误报均为 1 条。独立 800 条 Bitext 的转人工召回从 268/300 提至 288/300。默认配置另测为 15/25 → 16/25。
 
 面试准备可先跟着[一条请求走完十二个模块](docs/REQUEST_FLOW_OPTIMIZATION.md)，对照代码理解为什么改、改在哪里、效果与验证方法。另有[九项优化实验对照](docs/OPTIMIZATION_SUMMARY.md)和[14 轮真实模型客服对话](docs/SUPPORT_JOURNEY.md)，后者保留了两次未通过的记录、修复过程和最终逐轮验收结果。
 
@@ -86,7 +88,9 @@ py -3.11 -m venv .venv-win
 
 ### 检索路径与回退
 
-`ECHOMIND_KNOWLEDGE_FAST_SEARCH=true` 启用检索加速。长文库达到 4,096 个分块后可在 FTS5 外建立紧凑倒排表。`ECHOMIND_KNOWLEDGE_DOMAIN_QUALITY=true` 仅作用于已配置模型的 `catalog` 和 `passage` 模式。新 E5 长文库按文本类型选择分块长度，现有库保留原始 ID。运行 `python -m evaluation.retrieval_quality --check-code` 可离线重算公开结果。开关、迁移边界及复现见[第六轮报告](docs/INTENT_RAG_V6.md)。
+`ECHOMIND_KNOWLEDGE_FAST_SEARCH=true` 启用检索加速。长文库达到 4,096 个分块后可在 FTS5 外建立紧凑倒排表。`ECHOMIND_KNOWLEDGE_DOMAIN_QUALITY=true` 仅作用于已配置模型的 `catalog` 和 `passage` 模式。新 E5 长文库按文本类型选择分块长度，现有库保留原始 ID。
+
+在 V2 长文库中，`ECHOMIND_KNOWLEDGE_ANSWER_RANKING=local` 默认对符合条件的英文问答使用双指令查询与本地重排。`off` 恢复 V6 长文排序。`live` 会将问题及最多 48 篇候选的正文片段发给已有模型服务商，适用于允许外发且可以接受额外延迟的场景。运行 `python -m evaluation.answer_quality fiqa --check-code`、`python -m evaluation.answer_live --check-code` 和 `python -m scripts.audit_answer_changes` 可免费复算[公开集结果与失败归因](docs/INTENT_RAG_V7.md)。
 
 默认 `ECHOMIND_RETRIEVAL_ROUTING=auto` 配合 Live OpenAI、Retrieval 意图识别、置信度融合和引用核验。在已校准的六篇文档上，满足条件的首次问答可跳过改写和重排。直取仍要生成回答、检查引用。导入新知识块后停止自动直取和共享时间预算，回答全部失败时阻止自动建单的保护仍然生效。显式转人工继续按权限处理。
 

@@ -20,7 +20,7 @@ from anthropic import AsyncAnthropic
 
 from core.llm_utils import before_deadline, extract_text_content
 from core.retrieval_routing import prefer_original
-from mcp import catalog_recall
+from mcp import answer_ranking, catalog_recall
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,7 @@ class ToolResult:
     direct: bool = False
     budget_stage: Literal["rewrite", "rerank"] | None = None
     confirmed_gap: bool = False
+    answer_ranking: Literal["local", "live", "fallback"] | None = None
 
 
 @dataclass
@@ -406,6 +407,7 @@ class MCPToolManager:
         ranker = tool.local_ranker if tool is not None else None
         if ranker is not None and not ranker.ranking_enabled():
             ranker = None
+        answer_until = optional_until
         if ranker is not None or not self.routing_ready(tool_name):
             probe_original, optional_until = False, None
 
@@ -422,6 +424,9 @@ class MCPToolManager:
         # miss does too, unless every document would fail the original policy filter.
         initial = []
         original = self._clean_text(query).strip()
+        answer_mode = "off"
+        if tool_name == "knowledge_search" and hasattr(type(ranker), "answer_mode"):
+            answer_mode = ranker.answer_mode(original)
         if (
             allow_generation
             and probe_original
@@ -452,7 +457,11 @@ class MCPToolManager:
         if self._client is None:
             optional_until = None
         variants = None
-        if (
+        if answer_mode in {"local", "live"}:
+            # Both E5 instructions use the original question. Don't mix rewrite
+            # scores or spend an additional provider request on paraphrases.
+            sub_queries = [original]
+        elif (
             allow_generation
             and self._client is not None
             and tool_name == "knowledge_search"
@@ -499,16 +508,32 @@ class MCPToolManager:
                 ranked = await asyncio.wait_for(
                     asyncio.to_thread(
                         ranker.rank_merged,
-                        " ".join([query, *variants]) if variants else query,
+                        " ".join([query, *variants])
+                        if variants
+                        else (original if answer_mode != "off" else query),
                         pool[: ranker.rank_depth(top_k)],
                         top_k,
                     ),
                     timeout=tool.timeout_s,
                 )
-                return ToolResult(True, ranked, tool_name, reranked=True)
             except Exception as exc:
                 logger.warning("知识重排回退 %s", type(exc).__name__)
                 return ToolResult(True, pool[:top_k], tool_name)
+            result = ToolResult(True, ranked, tool_name, reranked=True)
+            if answer_mode in {"local", "live"}:
+                result.answer_ranking = "local"
+            if answer_mode == "live" and allow_generation and self._client is not None:
+                slate = answer_ranking.shortlist(ranked, pool)
+                order = await answer_ranking.vote(
+                    self._client, self._model, original, slate, top_k, until=answer_until
+                )
+                if order is not None:
+                    positions = answer_ranking.result_order(order, top_k)
+                    result.data = [slate[i - 1] for i in positions]
+                    result.answer_ranking = "live"
+                else:
+                    result.answer_ranking = "fallback"
+            return result
         if ranker is None and budget_stage is None and allow_generation:
             deadline = optional_until if len(candidates) > top_k else None
             ranking = await before_deadline(deadline, self._rerank, query, candidates, top_k)

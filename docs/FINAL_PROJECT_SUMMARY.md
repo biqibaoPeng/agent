@@ -4,7 +4,7 @@
 
 EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权、意图识别、知识检索、个人记忆、工具调用、物流 Skill、工单状态管理、Redis 多层记忆、Chroma 向量存储和 Prometheus 监控。
 
-最新实现、Live 测试、回滚与复现见[意图识别与 RAG 第六轮报告](INTENT_RAG_V6.md)。前期工作见 [V5](INTENT_RAG_V5.md)、[V4](INTENT_RAG_V4.md) 与 [V3](INTENT_RAG_V3.md)。下表使用各模块最近一次同轮对照，避免把模型输出波动和向量索引重建差异计入收益。
+最新检索实现、Live 对照、回退和复现见[第七轮 RAG 报告](INTENT_RAG_V7.md)。意图识别和第一轮长文优化见[第六轮报告](INTENT_RAG_V6.md)。各模块均使用同一轮对照，避免把模型输出波动和索引重建差异计入收益。
 
 ## 相较最初版本的主要优化
 
@@ -12,7 +12,7 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 | --- | --- | --- | --- |
 | AgentOrchestrator 与请求链路 | Agent、工具和状态耦合，异常边界不清晰 | 明确请求阶段、状态对象、工具权限和统一降级路径 | 物流、工单、知识和记忆流程可以独立验证 |
 | 意图识别 | 联系失败、间接找人、投诉和咨询容易混淆 | 在 Retrieval 上复核找人语义、拼写与办理动作，间接找人先确认 | 增强配置 Live 主集 949/1,022 → 960/1,022，Macro-F1 88.25% → 90.15%。转人工 16/25 → 21/25，误报均为 1。投诉 49/57 不变，误报 8 → 4。另测默认配置转人工 15/25 → 16/25 |
-| 知识库与 RAG | 片段过短割裂语义，商品型号在分词后漏召回 | 新长文库按文本类型分块，减少 BGE 重排候选。商品库校验完整型号、保留出处 | FiQA Hit@1 43.98% → 49.23%，Recall@10 52.16% → 55.82%，nDCG@10 0.4482 → 0.4909，P50 降低 11.25%。商品 Hit@1 56.10% → 56.80%，增幅较小 |
+| 知识库与 RAG | 相关资料已召回但被截掉，或排在第 2～10 名 | V2 长文库使用双指令召回、来源去重、BGE 重排，可选 Live 比较 48 篇候选 | FiQA 全部 648 题，V6 → V7 本地 → V7 Live 的首位命中 49.23% → 50.93% → 66.98%，前十命中 75.31% → 76.39% → 84.88%。Live 工具 P50 为 5.26 秒 |
 | 批量向量编码 | 大量短文本逐条编码，填充浪费明显 | 按 token 长度分桶批量编码，共用 ONNX 模型 | 4,081 个输入的编码耗时 149.505 秒降到 20.892 秒，约 7.2 倍 |
 | 个人记忆 | 只按时间排序，关系链超过三条就断链 | 用户范围内的实体关系选择，支持有界第四跳，冲突时停止 | 公开 60 道多跳 Live exact 从 30/60 提升到 40/60 |
 | 记忆安全 | 旧格式、跨账号和向量过滤异常可能影响回答 | 用户隔离、旧格式兼容、惰性 Schema 检查、异常回退 | 跨账号测试没有泄漏，Redis 和 Chroma 故障均可降级 |
@@ -23,6 +23,8 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 | 部署与可观测性 | 服务中断时状态不透明 | 健康检查、就绪检查、Prometheus 降级指标和 Docker 栈恢复 | 五服务栈通过 Redis、Chroma、应用重启恢复测试 |
 
 ## 意图识别与检索的版本演进
+
+第七轮在 648 道 FiQA 测试题上定位了 V6 的 329 道首位失败。169 题已在前十，另 160 题前十完全漏掉。显式启用 Live 列表排序后，首位纠正 145 题、退步 30 题，前十纠正 66 题、退步 4 题，宏平均 Recall@10 提高 13.44 个百分点，nDCG@10 从 0.49085 提高到 0.65154。当前保留本地默认排序，首轮检索 P50 从 188.12 ms 降至 170.04 ms。商品库 1,000 道题只新增 1 道命中，预留的 800 题完全相同。
 
 第六轮重新测量 V5 和 V6。主集新增正确 12 题、退步 1 题，查询与办理互相误判从 24 次降至 18 次。转人工主集只有 25 个正例，召回的配对检验 p=0.0625。新抽取的 800 条 Bitext 中有 300 个找人请求，命中从 268 条提高至 288 条。长文检索的三项主要指标在 648 道 FiQA 测试题上均有提升，配对差值的 95% 区间均高于零。商品检索的三个区间均包含零。
 
@@ -67,6 +69,13 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 - 作者标签审计统计为 730 match、52 different、18 missing_edge
 
 ## 全量验证
+
+### 第七轮
+
+- [同模型改写对照](evidence/rag/v7/rewrite.json)覆盖 648 题。旧版让模型生成改写，首位 330、前十 489。新版让模型比较候选，首位 434、前十 550。分别提高 16.05 和 9.41 个百分点。工具中位数从 4.49 秒升至 5.26 秒，回执中的输入 token 总数约为旧版的 3.89 倍。
+- [FiQA 引用对照](evidence/rag/v7/citations.json)按题号固定 100 题。V6 原问题检索与 V7 Live 的前三相关覆盖从 64 增至 81，最终回答引用标注相关文档从 47 增至 64。这个指标不能代表答案事实准确率。
+- [转人工回归](evidence/rag/v7/contact.json)通过 56 个场景和 168 轮聊天，确认前没有建单，确认后登记 56 张工单，再次确认全部复用。物流独立意图 10/10、回答评审 13/13、实际对话关键词 12/13。
+- 复现与延迟、资源代价见[第七轮报告](INTENT_RAG_V7.md)。
 
 ### 第六轮
 
@@ -116,24 +125,29 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 
 意图主集参与过多轮错误分析。第六轮主集转人工仅有 25 个正例，召回变化的配对 p=0.0625。独立 800 条验证了同源 Bitext 上的改善，专项类别占比无法代表实际流量，且下单和修改地址两类仍无增益。主实验加载了公开示例库与竞争示例，默认部署未加载它们。间接找人只会触发确认。
 
-FiQA 的主要收益需要从原始文档建立新库。已有库不会自动迁移，启用增强重排后首条命中只提高 1.85 个百分点。商品模型有同源训练背景，检索增幅的配对区间覆盖零。商品原词优先主要节省改写调用，不能据此推断生产接口整体延迟。默认 FAQ 配置没有启用重模型，纯检索计时也不含答案生成。
+FiQA 新路径只对符合条件的 V2 长文问答生效。V1 库不会自动迁移，示例 FAQ 不使用重模型。Live 重排需要把问题和候选片段传给服务商，延迟受网络和模型负载影响。商品模型有同源训练背景，无法证明跨域泛化。纯本地检索计时不含意图和回答生成。
 
 公开 Benchmark 存在标签与最新事实不一致的样本。记忆专项中的独立 30 题也参与过检查，不能当作未见盲测。历史 Live 网关的未完成请求保留在各自主实验的分母中。检索覆盖率无法单独证明生成式阅读准确率。记忆关联检索默认关闭，只对已认证用户的明确只读历史问题启用。
 
 ## 关键复现入口
 
 - python -m scripts.verify_intent_defaults --check-code
-- python -m scripts.verify_passage_answers --check-code
+- python -m scripts.verify_answer_reader --check-code
 - python -m scripts.verify_rag_repeat --quality
 - python -m scripts.audit_rag_changes --quality
-- python -m scripts.verify_shipping_snapshot --check-code
+- python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json --check-code
 
 - python -m evaluation.intent_focus --recovery
 - python -m evaluation.contact_generalization --check-code
-- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json --check-code
-- python -m evaluation.retrieval_quality --check-code
-- python -m evaluation.catalog_live --check-code
-- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6 --check-code
+- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json --check-code
+- python -m evaluation.answer_quality fiqa --check-code
+- python -m evaluation.answer_quality ecom --check-code
+- python -m evaluation.answer_live --check-code
+- python -m scripts.check_answer_rewrite --check-code
+- python -m scripts.verify_rag_repeat --answers
+- python -m scripts.audit_answer_changes
+- python -m scripts.verify_v6_archive
+- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --check-code
 - python -m evaluation.intent_focus
 - python -m scripts.recheck_intent_failures
 - python -m scripts.verify_contact_flow

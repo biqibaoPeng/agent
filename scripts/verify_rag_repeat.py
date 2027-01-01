@@ -8,10 +8,12 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from evaluation import answer_quality as answers
 from evaluation import rag_latency as benchmark
 from evaluation import retrieval_quality as quality
 from evaluation.intent_boundary_benchmark import require
 from evaluation.live_intent_benchmark import save
+from scripts.verify_v6_archive import quality_summary
 
 REPORT = benchmark.ARCHIVE / "repeat.json"
 REPEATED = ("started", "updated", "latency_us", "summary")
@@ -21,6 +23,8 @@ QUALITY_RUNS = ("ecom", "fiqa", "fiqa_existing")
 def protocol(first):
     # V5 retains a per-query hash for all three equivalent arms. V6 uses
     # two distinct production profiles and records the actual inference work.
+    if "slates" in first:
+        return answers, "work", answers.ARMS
     if "work" in first:
         return quality, "work", quality.ARMS
     return benchmark, "proofs", benchmark.STAGES
@@ -31,10 +35,16 @@ def anchor(run):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def checked_summary(study, run):
+    if study is quality and run["code"] != quality.sources(run["dataset"]):
+        return quality_summary(run)
+    return study.summary(run, check_code=True)
+
+
 def compact(first, repeat):
     study, field, arms = protocol(first)
     for run in (first, repeat):
-        require(run["summary"] == study.summary(run, check_code=True), "Inconsistent run summary")
+        require(run["summary"] == checked_summary(study, run), "Inconsistent run summary")
     record = {k: repeat[k] for k in REPEATED}
     record["anchor"] = anchor(first)
     record["repeat_hash"] = anchor(repeat)
@@ -44,15 +54,24 @@ def compact(first, repeat):
         for i, (a, b) in enumerate(zip(first["rows"], repeat["rows"], strict=True))
         if a != b or any(first[field][arm][i] != repeat[field][arm][i] for arm in arms)
     ]
+    if study is answers:
+        record["candidates"] = [
+            [i, stages, slate]
+            for i, (stages, slate) in enumerate(
+                zip(repeat["stages"], repeat["slates"], strict=True)
+            )
+            if stages != first["stages"][i] or slate != first["slates"][i]
+        ]
     require(restore(first, record) == repeat, "Different settings or lossy reconstruction")
     return record
 
 
 def restore(first, record):
-    _, field, arms = protocol(first)
-    require(
-        set(record) == {*REPEATED, "anchor", "repeat_hash", "changes"}, "Incomplete repeated run"
-    )
+    study, field, arms = protocol(first)
+    expected = {*REPEATED, "anchor", "repeat_hash", "changes"}
+    if study is answers:
+        expected.add("candidates")
+    require(set(record) == expected, "Incomplete repeated run")
     require(record["anchor"] == anchor(first), "Different reference run")
     require(
         datetime.fromisoformat(first["updated"])
@@ -72,6 +91,14 @@ def restore(first, record):
             values[i] = hashes[arm]
         previous = i
     run = first | {k: record[k] for k in REPEATED} | {"rows": rows, field: proofs}
+    if study is answers:
+        run["stages"] = first["stages"].copy()
+        run["slates"] = first["slates"].copy()
+        previous = -1
+        for i, stages, slate in record["candidates"]:
+            require(type(i) is int and previous < i < len(rows), "Invalid candidate index")
+            run["stages"][i], run["slates"][i] = stages, slate
+            previous = i
     require(anchor(run) == record["repeat_hash"], "Changed repeated run")
     return run
 
@@ -79,7 +106,7 @@ def restore(first, record):
 def verify(first, record):
     run = restore(first, record)
     study, field, arms = protocol(first)
-    result = study.summary(run, check_code=True)
+    result = checked_summary(study, run)
     require(result == record["summary"], "Changed repeated measurements")
     if field == "work":
         return dict(
@@ -104,12 +131,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--pack", type=Path, help="Folder containing the new full reports")
-    parser.add_argument(
+    release = parser.add_mutually_exclusive_group()
+    release.add_argument(
         "--quality", action="store_true", help="Check V6 retrieval quality and latency"
+    )
+    release.add_argument(
+        "--answers", action="store_true", help="Check V7 retrieval quality and latency"
     )
     args = parser.parse_args()
     directory = quality.ARCHIVE if args.quality else benchmark.ARCHIVE
     names = QUALITY_RUNS if args.quality else benchmark.PROFILES
+    if args.answers:
+        directory, names = answers.ARCHIVE, ("fiqa", "ecom")
     args.report = args.report or directory / REPORT.name
     reference = {name: json.loads((directory / f"{name}.json").read_bytes()) for name in names}
     if args.pack:

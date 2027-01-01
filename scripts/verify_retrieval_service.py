@@ -92,8 +92,26 @@ CASES = {
 }
 
 
-def suite_hash(name):
-    return hashlib.sha256(json.dumps(CASES[name], ensure_ascii=False).encode()).hexdigest()
+def distractors():
+    """Exercise the actual large-library gate with synthetic, non-sensitive near matches."""
+    return [
+        {
+            "title": f"Event guide {i}",
+            "content": (
+                f"Visitor center {i} keeps workshop materials in lockers. "
+                "Please ask staff about session times and seating capacity."
+            ),
+        }
+        for i in range(512 - len(CASES["passage"]))
+    ]
+
+
+def suite_hash(name, listwise=False):
+    inputs = CASES[name]
+    if listwise:
+        require(name == "passage", "Listwise probes require a passage index")
+        inputs = [inputs, distractors()]
+    return hashlib.sha256(json.dumps(inputs, ensure_ascii=False).encode()).hexdigest()
 
 
 def contains(text, token):
@@ -122,10 +140,13 @@ def inspect_case(profile, index, result, response):
 
 def describe(data):
     name = data["profile"]
-    require(data["suite"] == suite_hash(name), "Changed smoke inputs")
+    listwise = data.get("listwise", False)
+    require(data["suite"] == suite_hash(name, listwise), "Changed smoke inputs")
     rows = data["rows"]
     require(len(rows) == len(CASES[name]), "Missing smoke rows")
     checks = ("top1", "reranked", "fact", "citation", "no_ticket", "healthy")
+    if listwise:
+        checks += ("search_live", "chat_live")
     for i, row in enumerate(rows):
         require(
             row.keys() == {"case", *checks}
@@ -137,7 +158,7 @@ def describe(data):
     require(
         all(type(i) is int and 0 <= i < len(rows) for i in timeouts)
         and timeouts == sorted(set(timeouts))
-        and all(not any(rows[i][k] for k in checks[2:]) for i in timeouts),
+        and all(not any(rows[i][k] for k in checks[2:] if k != "search_live") for i in timeouts),
         "Invalid timeout evidence",
     )
     require(data["usage"]["requests"] >= data["usage"]["completed"] > 0, "No Live calls")
@@ -148,7 +169,7 @@ def describe(data):
     )
 
 
-async def measure(profile, device, folder, *, e5_dir=None):
+async def measure(profile, device, folder, *, e5_dir=None, listwise=False):
     folder.mkdir(parents=True, exist_ok=True)
     async with AsyncExitStack() as stack:
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=folder.resolve())))
@@ -167,6 +188,7 @@ async def measure(profile, device, folder, *, e5_dir=None):
             options.update(
                 knowledge_e5_dir=e5_dir or MODELS / "multilingual-e5-large-instruct",
                 knowledge_reranker_dir=MODELS / "bge-reranker-v2-m3",
+                knowledge_answer_ranking="live" if listwise else "local",
             )
         config = Settings(**options)
         provider = OpenAIResponsesClient(api_key=config.api_key, base_url=config.base_url)
@@ -189,12 +211,14 @@ async def measure(profile, device, folder, *, e5_dir=None):
         owner = {"Authorization": "Bearer " + config.users["owner"]}
         cases = CASES[profile]
         documents = [{"title": t, "content": d} for t, d, *_ in cases]
-        added = (
-            (await http.post("/knowledge/add", headers=admin, json={"documents": documents}))
-            .raise_for_status()
-            .json()
-        )
-        require(added["added_chunks"] == len(cases), "Knowledge ingestion failed")
+        if listwise:
+            documents.extend(distractors())
+        for start in range(0, len(documents), 100):
+            batch = {"documents": documents[start : start + 100]}
+            added = (
+                await http.post("/knowledge/add", headers=admin, json=batch)
+            ).raise_for_status()
+            require(added.json()["added_chunks"] == len(batch["documents"]), "Ingestion failed")
         rows, timeouts = [], []
         for i, (_, _, q, _, _) in enumerate(cases):
             result = (
@@ -208,6 +232,12 @@ async def measure(profile, device, folder, *, e5_dir=None):
             if response.status_code == 504:
                 timeouts.append(i)
             row = inspect_case(profile, i, result, response)
+            if listwise:
+                row["search_live"] = result.get("answer_ranking") == "live"
+                row["chat_live"] = (
+                    response.status_code == 200
+                    and "answer_ranking_live" in response.json()["trace"]
+                )
             rows.append(row)
             print(profile, row, flush=True)
         require(
@@ -217,13 +247,15 @@ async def measure(profile, device, folder, *, e5_dir=None):
         data = dict(
             profile=profile,
             code=experiment_digest(),
-            suite=suite_hash(profile),
+            suite=suite_hash(profile, listwise),
             model=config.model,
             device=device,
             usage=snapshot(provider),
             chat_timeouts=timeouts,
             rows=rows,
         )
+        if listwise:
+            data["listwise"] = True
         data["summary"] = describe(data)
         return data
 
@@ -234,6 +266,11 @@ def main():
         "--live", action="store_true", help="Billable real /search and /chat probes"
     )
     parser.add_argument("--profile", choices=CASES)
+    parser.add_argument(
+        "--listwise",
+        action="store_true",
+        help="Probe both passage endpoints on a 512-document library",
+    )
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cpu")
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--e5-dir", type=Path, help="Alternate local path to the pinned E5 files")
@@ -241,21 +278,33 @@ def main():
         "--check-code", action="store_true", help="Also compare the entire service revision"
     )
     args = parser.parse_args()
+    if args.listwise:
+        if args.profile == "catalog":
+            parser.error("--listwise requires passage")
+        args.profile = "passage"
     if args.e5_dir and (not args.live or args.profile == "catalog"):
         parser.error("--e5-dir requires a Live passage run")
     if args.live and (not args.folder or args.folder.resolve() == ARCHIVE.resolve()):
         parser.error("Use a new local --folder")
     passed = True
     for profile in [args.profile] if args.profile else CASES:
-        path = (args.folder or ARCHIVE) / f"service_{profile}.json"
+        name = "listwise" if args.listwise else profile
+        path = (args.folder or ARCHIVE) / f"service_{name}.json"
         if args.live:
             require(not path.exists(), "Use a new result path")
-            data = asyncio.run(measure(profile, args.device, args.folder, e5_dir=args.e5_dir))
+            data = asyncio.run(
+                measure(
+                    profile, args.device, args.folder, e5_dir=args.e5_dir, listwise=args.listwise
+                )
+            )
             with path.open("x", encoding="utf8") as out:
                 print(json.dumps(data, ensure_ascii=False, indent=2), file=out)
         data = json.loads(path.read_bytes())
         require(
-            data["profile"] == profile and data["summary"] == describe(data), "Inconsistent result"
+            data["profile"] == profile
+            and data.get("listwise", False) is args.listwise
+            and data["summary"] == describe(data),
+            "Inconsistent result",
         )
         if args.check_code:
             require(data["code"] == experiment_digest(), "Different service revision")
