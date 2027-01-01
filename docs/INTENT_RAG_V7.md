@@ -186,12 +186,12 @@ V6 首位落空的 432 题中，283 题已经在第 2～10 名。前十没命中
 
 ## 业务与工程回归
 
-### 真实模型接口
+### 首轮真实模型接口（fd31273）
 
 | 检查 | 样本与结果 | 验收边界 |
 |---|---|---|
 | [转人工](evidence/rag/v7/contact.json) | 56 个场景共 168 轮。确认、建单、事件、复用各 56 次 | 确认前不建单，重复确认不重复建单。复用规则路径后只有 4 次模型调用 |
-| [物流](evidence/rag/v7/shipping.json) | 14 个批次，108 次模型请求完成。独立意图 10/10，回答评审 13/13，逐字命中 12/13 | 第 3 轮“我想改收货地址”答复表达了“发货前”，未逐字命中“未发货”。保留这个失败 |
+| [物流](evidence/rag/v7/shipping.json) | 14 个批次，108 次模型请求完成。独立意图 10/10，回答评审 13/13，逐字命中 12/13 | 第 3 轮“我想改收货地址”答复使用“未发货”，未逐字命中预期的“发货前”。保留这个失败 |
 | [中文商品](evidence/rag/v7/service_catalog.json)、[小型长文库](evidence/rag/v7/service_passage.json) | CPU 分别 4/4，两个配置各完成 16 次模型调用 | 对照普通问答链。逐项检查首位、重排、事实、出处、无误建单及可用性 |
 | [512 分块列表重排，CPU](evidence/rag/v7/service_listwise_cpu.json) | 严格 3/4，首位、引用和事实各 4/4 | 首次检索的本地重排超时，按规则回退。搜索接口 3 次列表调用，聊天 4 次 |
 | [同一批列表重排，GPU](evidence/rag/v7/service_listwise.json) | 严格 4/4，搜索和聊天分别 4/4，16 次模型调用完成 | 验证可选列表路径能通过 HTTP 服务完整触发。小样本无法证明持续负载下的稳定性 |
@@ -203,6 +203,74 @@ V6 首位落空的 432 题中，283 题已经在第 2～10 名。前十没命中
 应用重启后仍可读工单和索引。停止 Redis 时，`/health` 保持 200，`/ready` 返回 503，聊天返回降级状态。恢复后检查了历史摘要、最近消息和过期时间。停止 Chroma 时，检索降级，人工工单仍能创建和查询。Prometheus 能采集到降级请求。验证完成后删除了本次测试容器和卷。
 
 第一次额外把本机直连用的 80 请求、并发 8 参数发向了 Nginx，触发了[每秒 10 请求、突发 20 的限流](../config/nginx/nginx.conf)，返回 429。按 CI 的正常访问方式复测通过，保留原限流配置。这里没有测得公网吞吐率。
+
+## 评测时发现的两处后端故障
+
+### 并发分支失败时发生了什么
+
+旧版生成多条改写后，同一个问题会同时触发多次向量查询和关键词补取。应用设置了 `anonymized_telemetry=False`，但项目锁定的 Chroma 0.6.3 仍会把事件放入进程内的批次字典。开发集并发复现时，调用栈在 `Collection.get` 或 `Collection.query` 后进入 `chromadb.telemetry.product.posthog.Posthog.capture`。两个线程都可能在达到阈值时尝试删除同一批次，导致其中一个收到 `KeyError`。分支丢失会缩小合并候选集合，其他分支还能返回结果。
+
+[修复](../mcp/knowledge_base.py#L69)通过 Chroma 的组件配置停用本就不需要的[遥测队列](../monitor/chroma_telemetry.py)，也应用到[临时公开库](../mcp/public_snapshot.py)和[独立容器](../docker-compose.yml)。检索仍可并行。应用没有捕获并忽略存储异常，也没有改依赖源码、向量、关键词权重或标签。
+
+[正式并发实验](evidence/rag/reads/concurrent.json)使用 65,439 个分块，500 个 FiQA 开发问题先算好 E5 查询向量，两个配置各在同一索引的独立副本上先串行读取，再用 4 个线程重复 6 遍。只测到候选阶段。两边串行全量候选顺序的摘要一致。
+
+| 配置 | 并发读取 | 遥测异常 | 成功时顺序与串行不同 |
+|---|---:|---:|---:|
+| 原组件，已关闭匿名上报 | 3,000 | 23 | 0 |
+| 停用事件队列 | 3,000 | 0 | 0 |
+
+此前的定位实验也出现过 17/3,000 次，正式脚本记录为 23/3,000。竞争受线程调度影响。这一轮 0 次异常无法保证所有负载下永不出现其他故障。可运行 `python -m scripts.benchmark_chroma_reads --device cuda` 重测。[代码](../scripts/benchmark_chroma_reads.py)只统计来自上述遥测函数的 `KeyError`，其他异常会令脚本失败。
+
+[修复后重跑](evidence/rag/reads/repeat.json)了 FiQA 648 题与 EcomRetrieval 1,000 题。两侧前十的文档和排名在 1,648 题中均与主表一致。FiQA 的 648 份扩展列表和主实验也全部相同。对这组相同的候选，复用原始模型编号重新计分，首位 434、前十 550。该步骤验证修复后的排序输入和计算结果，未重新发送 647 次付费请求。
+
+修复复测的本地检索中位数在 FiQA 为 188.07 → 170.77 ms，在商品库为 73.23 → 73.76 ms。复测期间有其他回归任务，主要用于检查结果一致性。速度结论以前两轮独立进程的配对实验为准。
+
+### 命中商品却误建工单
+
+[一次真实故障](evidence/rag/reads/incident.json)中，四条商品搜索都首位命中。第一条“松露户外保温杯的容量是多少毫升”在回答阶段遇到 `ResponsesError`，该轮没有正确回答，隔离测试库里多了一张工单。其余三条通过。脚本因发现意外工单而中止，未生成成功报告。这里保存的是当时日志中的四行布尔结果、错误类型和版本信息，无法从这段日志判定上游的具体 HTTP 状态。
+
+1. **定位**　原[请求管线](https://github.com/biqibaoPeng/agent/blob/fd31273120f23b017e8ca2a462345d111e9bf88d/api/service.py#L204)用 `adaptive_retrieval` 同时决定 FAQ 快速检索和回答失败时是否阻止自动建单。商品和长文索引不具备 FAQ 分数校准条件，这项保护也随之关闭。
+2. **处理**　[配置](../core/settings.py#L65)单独判断 `guard_answer_failure`。默认 Live OpenAI、Retrieval 意图和引用核验下，商品库、长文库以及普通 FAQ 都使用同一失败保护。普通请求在所有回答失败时返回 `degraded=true` 和 `answer_unavailable`，清除引用，提示用户重试或明确转人工。[聊天与评测](../api/service.py#L91)共用该配置。快速检索和共享时间预算仍受原有适用范围约束。显式 `full` 保留旧策略，紧急情况、用户主动要求转人工、部分成功的多 Agent、已绑定的物流业务仍分别按原路径处理。
+3. **验证**　[故障回归](../tests/test_search_outage.py)使用本机 HTTP 测试网关返回 503，分别模拟全阶段和回答阶段不可用。两种库共四种组合，修复前每种都创建 1 张工单，修复后四种都为 0。接着用户明确回复“转人工”会登记 1 张，再次确认仍只有 1 张。每一步都查 SQLite。故障注入与真实网关复测分开统计。
+
+### 修复后再走真实 API
+
+使用同一组接口用例检查从搜索到回答的完整链路。[商品库](evidence/rag/reads/service_catalog.json)和[小型长文库](evidence/rag/reads/service_passage.json)使用 CPU，[512 个分块的长文库](evidence/rag/reads/service_listwise.json)用 CUDA 和 Live 列表重排。三组各 4/4，48 次模型请求全部完成。12 次首位、事实、引用、可用性与无意外工单检查均通过。长文组的独立搜索和聊天内检索各有 4 次实际列表调用。这组小样本只验证接口连接与行为。
+
+[转人工](evidence/rag/reads/contact.json)复测 56 个场景、168 轮对话，明确确认前没有建单，确认后有 56 张工单和 56 条事件，再次确认全部复用。规则路径直接处理了大部分请求，共调用模型 4 次，全部完成。
+
+### 为什么物流对话和独立评审分数不同
+
+`/chat` 用真实问题逐轮聊天，检查工单、引用和降级行为，并记录固定词组是否出现在回答里。Live 环境下逐字匹配只做观察。`/eval/run` 使用同一套问题，在隔离环境中**重新生成**回答，再交给裁判。因此即便独立评审全部通过，用户在前一次聊天里仍可能遇到服务故障。
+
+| 修复后的运行 | 真实对话逐字匹配 | 降级轮数 | 独立意图 | 独立回答评审 | 能核对的请求 |
+|---|---:|---:|---:|---:|---|
+| [首次连续运行](evidence/rag/reads/shipping.json) | 9/13 | 2 | 10/10 | 13/13 | 99/105，完整流程执行结束，验收失败 |
+| [中断后续跑](evidence/rag/reads/shipping_continuation.json) | 10/13 | 0 | 10/10 | 13/13 | 仅续跑部分 47/47，无法核对全程总量 |
+| [最终连续复测](evidence/rag/reads/shipping.json) | 13/13 | 0 | 10/10 | 13/13 | 110/110，完整验收通过 |
+
+- **首次连续运行**　第 9 轮签收异常、第 10 轮延误投诉均走到 `knowledge_search` 和 `answer_unavailable`，缺少可用回答和出处。记录有 6 次模型请求未完成，不能推断为 6 个不同的失败问题。工单查询依次读到 `open` 和 `resolved`。在[可控故障测试](../tests/test_search_outage.py)中用相同的两道题让测试网关返回 503，确认仍能检索到《订单查询》，回答失败时不把未核验的资料当作回答出处，也不自动建单。此处的 503 是测试注入，真实网关的错误状态没有在脱敏结果中保留。
+- **第二次运行**　13 轮实际聊天及两次工单查询已完成。独立评测在第 6 批中断。保留前 5 批完整记录，按原顺序续跑第 6～14 批，每批包含完整对话。续跑回执合计 67,638 个输入 token、3,405 个输出 token。前 4 批中有 1 次分类调用失败，回退结果恰好命中 `query`。10/10 表示最终路由正确，不能说模型调用全部成功。中断进程的总账单和整次隔离检查无法还原。
+- **第二次运行仍有三处字面差异**　第一轮给出了运单号查询建议，未包含预期的“订单号”。第三轮用了“未发货”，预期为“发货前”。第九轮用了“核对”和“核验”，预期为“核实”。第一处缺少指定字段，后两处有相近表达。原始判分不变。精确词组可以检查关键字段，不能单独代表服务可用性或答案质量。
+- **最终连续复测**　从空白隔离存储重新跑完全部 14 批，历时 7 分 14 秒。网关报告 `gpt-6.1-sol`，110 次请求均有回执，共 151,542 个输入 token 和 8,323 个输出 token。仅明确要求转人工的一轮建单，检查到工单由 `open` 变成 `resolved`。独立评测未改变业务数据，监控中的动态路由分数有变化。两次连续运行保存为同一份文件中的两条记录。
+
+同一版服务出现过失败，也完成过整轮验收。两次连续运行之间没有改动排序、提示词、用例或判分条件，不能把 9/13 到 13/13 的变化归为一次算法提升，也不能用一次成功证明上游始终可用。
+
+[续跑脚本](../scripts/resume_shipping_eval.py)从仓库中的[公开用例](../evaluation/datasets/shipping.json)重建模型输入，先校验已完成题目、对话和批次顺序。进度文件只保存决策、分数、版本、批次和计数。新增的[测试](../tests/test_shipping_continuation.py)覆盖中断与顺序异常、分数重算、敏感文本剔除及失败与恢复的差别。
+
+### 清理前后怎样检查交付物
+
+本地所有用例都使用同一套 `pytest` 配置，要求语句覆盖率至少 85%，资源泄漏警告与未捕获的析构异常按错误处理。Windows 用开发环境，Linux 用断网容器。基础镜像刻意不安装可选的 PyTorch，在完整环境中再执行相应的 10 项。
+
+| 环境 | 通过 | 跳过 | 语句覆盖率 |
+|---|---:|---:|---:|
+| Windows，Python 3.11，含 PyTorch | 2,014 | 0 | 87.77% |
+| Linux，Python 3.12，基础镜像 | 2,004 | 10 | 86.46% |
+| Linux，Python 3.12，PyTorch 2.11 CPU | 2,014 | 0 | 87.93% |
+
+Windows 和 Linux 各自运行了 [CI](../.github/workflows/ci.yml) 中的 93 条离线复算命令。三份 Compose 配置、三个 Shell 脚本的语法检查、`pip check`、Ruff 检查和格式校验均通过。三组 pytest 各报告 9,936 条警告。对照 Windows 的完整警告汇总，46 个测试文件触发了同一种警告，来源是 Chroma 0.6.3 在 `chromadb/types.py` 中通过实例读取 `model_fields`，Pydantic 2.11 起已弃用这种写法。升级依赖时需复核这一兼容性问题。用例通过表示相应用例和覆盖率达标，Live 上游服务可用性单独统计。
+
+仓库保留源码、测试、复现说明、去掉正文和密钥的计数及逐题决策。主实验、失败和复测结果分开记录。向量和模型试验副本、临时数据库、原始对话、缓存及构建日志无须提交。离线复算依赖 `docs/evidence/` 下的历史对照，清理本地 `logs/` 不影响指标复算。重新测量延迟或生成新的排名前需要按下文重建临时索引。
 
 ## 如何在项目里开启、回退和复现
 
@@ -229,22 +297,31 @@ ECHOMIND_KNOWLEDGE_ANSWER_RANKING=local
 
 ### 免费离线核对
 
+模型测量保留在[提交 fd31273](https://github.com/biqibaoPeng/agent/commit/fd31273120f23b017e8ca2a462345d111e9bf88d)。此后更换了 Chroma 的事件处理组件，并将网关故障保护与检索优化分离。使用 [verify_v7_archive](../scripts/verify_v7_archive.py) 校验全部 13 份历史文件、测量版源码指纹和重算结果。当前版本的测量单独使用 `--check-code`。该选项会严格比对当前工作树，禁止在已变更的代码上续写旧批次。其他离线命令用于复算指标。
+
 在项目根目录使用安装好 `requirements-dev.txt` 的 Python 3.11 或 3.12。下列命令从[已提交的逐题证据](evidence/rag/v7/)重新计算分数、检查源码指纹、核对题目和统计分母，不需要模型或密钥。它们无法重新生成网关的历史回复。
 
 ~~~powershell
 python -m scripts.verify_v6_archive
-python -m evaluation.answer_quality fiqa_dev --check-code
-python -m evaluation.answer_quality fiqa --check-code
-python -m evaluation.answer_quality ecom --check-code
+python -m scripts.verify_v7_archive
+python -m evaluation.answer_quality fiqa_dev
+python -m evaluation.answer_quality fiqa
+python -m evaluation.answer_quality ecom
 python -m scripts.verify_rag_repeat --answers
-python -m evaluation.answer_live --check-code
-python -m scripts.check_answer_rewrite --check-code
-python -m scripts.verify_answer_reader --check-code
+python -m evaluation.answer_live
+python -m scripts.check_answer_rewrite
+python -m scripts.verify_answer_reader
 python -m scripts.audit_answer_changes
-python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --check-code
-python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise --check-code
-python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json --check-code
-python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json --check-code
+python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7
+python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise
+python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --check-code
+python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --listwise --check-code
+python -m scripts.verify_rag_repeat --answers --report docs/evidence/rag/reads/repeat.json
+python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/reads/shipping.json --check-code
+python -m scripts.resume_shipping_eval --report docs/evidence/rag/reads/shipping_continuation.json
+python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/reads/contact.json --check-code
+python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json
+python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json
 python -m pytest -q --cov --cov-report=term --cov-fail-under=85 -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
 ~~~
 
@@ -257,6 +334,7 @@ python -m pip install -r requirements-dev.txt -r requirements-retrieval-bench.tx
 python -m scripts.prepare_retrieval_assets ecom fiqa catalog e5 reranker --fetch
 python -m scripts.retrieval_corpus ecom --neural --catalog-dir data/models/nlp_corom_sentence-embedding_chinese-base-ecom --cuda
 python -m scripts.passage_index --device cuda
+python -m scripts.benchmark_chroma_reads --device cuda
 New-Item -ItemType Directory -Path logs/check7,logs/check7/second -Force
 python -m evaluation.answer_quality fiqa_dev --measure --device cuda --report logs/check7/fiqa_dev.json --check-code --check-splits
 python -m evaluation.answer_quality fiqa --measure --device cuda --report logs/check7/fiqa.json --check-code --check-splits
@@ -265,7 +343,7 @@ python -m evaluation.answer_quality fiqa --measure --device cuda --report logs/c
 python -m evaluation.answer_quality ecom --measure --device cuda --report logs/check7/second/ecom.json --check-code --check-splits
 ~~~
 
-`scripts.verify_rag_repeat --answers --pack` 以仓库中的首轮为锚点，仅适用于首轮之后、环境与首轮完全一致的复测。自行复跑时，可分别对两个输出文件执行 `python -m evaluation.answer_quality fiqa --report <文件> --check-code --check-splits`，比较两次的 `summary`。HNSW 近邻结果、设备和后台负载都可能影响数值。
+`scripts.verify_rag_repeat --answers --pack` 以仓库中的首轮为锚点，要求同一软硬件环境。校验过程只允许当前 Chroma 修复对应的源文件指纹差异。自行复跑时，可分别对两个输出文件执行 `python -m evaluation.answer_quality fiqa --report <文件> --check-splits`，比较两次的 `summary`。HNSW 近邻结果、设备和后台负载都可能影响数值。
 
 ### 需要付费的真实模型调用
 
@@ -284,6 +362,12 @@ python -m scripts.verify_shipping_snapshot --pack logs/check7/shipping.jsonl --r
 ~~~
 
 逐题 Live 对照与引用实验都按小批次写进度。同一参数、同一结果路径可从完成的批次继续。全新实验请换空目录。每份结果只允许一个进程写入。Windows 上查看进度可将标准输出重定向到单独日志，避免编辑器占用正在替换的 JSON。中断后可能有请求已发送但尚未写入检查点。表中请求和 token 只统计正式记录可核对的部分，实际账单以服务商为准。网关返回的模型名不能单独证明其内部权重版本。
+
+仅当本机物流日志已经走完聊天、最后一行停在独立评测的 `evaluation` 事件时，才用下列命令恢复未完成的批次。它会调用真实网关并产生费用。请保留本地 JSONL，不要提交原始回答。中途再次停止时，沿用相同路径即可跳过已经保存的批次。需要完整验收凭证时须从头跑完 `verify_shipping`。
+
+~~~powershell
+python -m scripts.resume_shipping_eval --live-from logs/check7/shipping.jsonl --report logs/check7/continuation.json
+~~~
 
 ## 面试答辩
 

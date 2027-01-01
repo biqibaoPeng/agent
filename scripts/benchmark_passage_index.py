@@ -93,7 +93,13 @@ def compare(index, questions, info):
 
 
 def verify(data, *, check_splits=False):
-    require(data["code"] == fingerprint(), "Changed measurement code")
+    current = fingerprint()
+    # V5 predates the Chroma telemetry change and this historical verification.
+    previous = current | {
+        "mcp/knowledge_base.py": "4eee2112d2d6b5e508fbd9d36025c6cfe07e3bdcdc4d9076e952e63c53c55e06",
+        "scripts/benchmark_passage_index.py": "aed88438879b40238c949bef0b12b7dea7a4ad2741475345a546330052e12204",
+    }
+    require(data["code"] in (current, previous), "Changed measurement code")
     require(data["rows"] == 115371 and 0 < data["terms"] <= data["postings"], "Unexpected index")
     require(data["additional_bytes"] > 0 and data["build_us"] > 0, "Missing index cost")
     require(

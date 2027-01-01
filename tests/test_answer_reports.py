@@ -11,7 +11,6 @@ from evaluation import answer_quality as study
 from evaluation import contact_generalization as extra
 from evaluation import intent_focus
 from evaluation.intent_boundary_benchmark import file_hash
-from evaluation.tau_shipping_benchmark import experiment_digest
 from mcp.answer_ranking import payload
 from scripts import audit_answer_changes as audit
 from scripts import check_answer_rewrite as rewrite
@@ -20,6 +19,7 @@ from scripts import verify_contact_flow as contact
 from scripts import verify_rag_repeat as repeat
 from scripts import verify_retrieval_service as service
 from scripts import verify_shipping_snapshot as shipping
+from scripts import verify_v7_archive as archived
 
 
 def report(key):
@@ -43,9 +43,13 @@ def test_product_text_diagnosis_does_not_change_the_rankings():
         audit.catalog_overlap(data, cases[::-1], texts)
 
 
+def test_v7_evidence_is_immutable_and_matches_pre_telemetry_sources():
+    assert archived.verify() == 13
+
+
 def test_cold_cpu_fallback_remains_in_the_report():
     cold = report("service_listwise_cpu")
-    assert cold["device"] == "cpu" and cold["code"] == experiment_digest()
+    assert cold["device"] == "cpu" and cold["code"] == archived.SERVICE
     summary = service.describe(cold)
     assert summary == cold["summary"]
     assert summary["total"] == summary["top1"] == summary["citation"] == summary["chat_live"] == 4
@@ -53,10 +57,10 @@ def test_cold_cpu_fallback_remains_in_the_report():
 
 
 def test_generated_rewrites_and_listwise_votes_use_the_same_public_questions_and_gateway():
-    meta, rows, _ = rewrite.inputs(study.ARCHIVE, check_code=True)
+    meta, rows, _ = rewrite.inputs(study.ARCHIVE, check_code=False)
     old = report("rewrite")
     assert all(old[k] == v for k, v in meta.items())
-    assert old["code"] == rewrite.sources()
+    assert old["code"] == archived.original_sources(rewrite.sources())
     stats = rewrite.summarize(rows, old)
     assert old["summary"] == stats and sum(stats["branch_counts"].values()) == 648
     assert old["usage"]["requests"] == len(rows)
@@ -81,7 +85,7 @@ def test_answer_repeat_is_a_separate_run_with_lossless_candidate_evidence(key):
     data = report("repeat")[key]
     second = repeat.restore(first, data)
     assert second["latency_us"] != first["latency_us"]
-    assert second["summary"] == study.summary(second, check_code=True)
+    assert second["summary"] == archived.ranking_summary(study, second)
     assert repeat.compact(first, second) == data
     data["candidates"].append([len(first["rows"]), {}, []])
     with pytest.raises(ValueError, match="candidate index"):
@@ -91,7 +95,7 @@ def test_answer_repeat_is_a_separate_run_with_lossless_candidate_evidence(key):
 def test_live_retrieval_keeps_the_denominator_and_both_local_controls():
     source = report("fiqa")
     run = report("fiqa_live")
-    result = live.summary(source, run, check_code=True)
+    result = archived.vote_summary(source, run)
     assert run["source"] == file_hash(study.ARCHIVE / "fiqa.json")
     assert run["device"] == source["device"] and result == run["summary"]
     assert sum(result["status"].values()) == len(source["rows"]) == 648
@@ -150,7 +154,7 @@ def test_shorter_deadlines_replay_the_same_queries_without_discarding_slow_reque
 
 def test_live_reader_recomputes_paired_citations_and_rejects_invented_sources():
     data = report("citations")
-    summary = citations.validate(data, check_code=True)
+    summary = archived.reader_summary(data)
     assert summary == data["summary"]
     assert sum(summary["changes"].values()) == summary["pairs"] == 100
     assert data["model"] == report("fiqa_live")["model"]
@@ -194,7 +198,7 @@ def test_report_examples_follow_the_same_stored_candidates_and_fallback():
 @pytest.mark.parametrize("profile", ["catalog", "passage", "listwise"])
 def test_live_http_smokes_exercise_expected_knowledge_paths(profile):
     data = report("service_" + profile)
-    assert data["code"] == experiment_digest()
+    assert data["code"] == archived.SERVICE
     assert data.get("listwise", False) is (profile == "listwise")
     assert data["summary"] == service.describe(data)
     assert data["summary"]["passed"] == 4
@@ -214,11 +218,13 @@ def test_live_service_regressions_preserve_consent_and_separate_keyword_checks()
     extension = json.loads(extra.ARCHIVE.read_bytes())
     _, view = extra.verify(initial, extension, check_code=True)
     evidence = report("contact")
-    assert evidence["code"] == experiment_digest()
+    assert evidence["code"] == archived.SERVICE
     stats = contact.audit(view, evidence)
     assert stats["cases"] == stats["events"] == stats["new_tickets"] == stats["reused"] == 56
     assert stats["chat_turns"] == 168
-    (check,) = shipping.validate(report("shipping"), check_code=True)
+    record = report("shipping")
+    assert all(r["code"] == archived.SERVICE for r in record["attempts"])
+    (check,) = shipping.validate(record)
     assert check["completed"] == check["requests"] == 108
     assert check["judged"] == check["turns"] == 13 and check["matched"] == 12
     assert check["correct"] == check["intents"] == 10
@@ -227,7 +233,7 @@ def test_live_service_regressions_preserve_consent_and_separate_keyword_checks()
 @pytest.mark.parametrize("key,n", [("fiqa_dev", 500), ("fiqa", 648), ("ecom", 1000)])
 def test_public_answer_pairs(key, n):
     data = report(key)
-    result = study.summary(data, check_code=True)
+    result = archived.ranking_summary(study, data)
     assert data["summary"] == result
     assert result["full"]["n"] == n
     assert result["same_as_archive"] <= n
@@ -258,7 +264,7 @@ def test_comparisons_cannot_relabel_queries_or_reuse_a_different_revision():
     data = report("fiqa")
     data["code"]["mcp/answer_retrieval.py"] = "invalid"
     with pytest.raises(ValueError, match="implementation"):
-        study.summary(data, check_code=True)
+        archived.ranking_summary(study, data)
     data["rows"][0][1] = ["11111"]
     with pytest.raises(ValueError, match="judgments"):
         study.summary(data)

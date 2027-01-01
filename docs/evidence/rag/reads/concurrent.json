@@ -1,0 +1,27 @@
+{
+  "cases": 500,
+  "chromadb": "0.6.3",
+  "chunks": 65439,
+  "code": {
+    "mcp/knowledge_base.py": "65c7e808f519afea6de9b8c52ccf19088d55afdcdeb867ada72195211e7c320c",
+    "monitor/chroma_telemetry.py": "3d9f1b3d1f4797cbe7ed92f2c0f2d4de3973b25a06bb0c92201ccd33bd9a2f0e",
+    "scripts/benchmark_chroma_reads.py": "00d51b18021cf19dbdf0c4ef0b04db5c8891ef49c8bfa4e68091763ea91b6f5e"
+  },
+  "configured": {
+    "changed": 0,
+    "errors": 0,
+    "queries": 3000,
+    "serial": "ff01d6ef1de8ba0d9dd16074330bd90655552b9e80851c5e8302ef816d3aaf27"
+  },
+  "device": "cuda",
+  "layout": "b734c7655b53307fd00e15ffedf36adc1790f5e7e3861b3ed0ffac9d65603960",
+  "python": "3.11.15",
+  "repeats": 6,
+  "stock": {
+    "changed": 0,
+    "errors": 23,
+    "queries": 3000,
+    "serial": "ff01d6ef1de8ba0d9dd16074330bd90655552b9e80851c5e8302ef816d3aaf27"
+  },
+  "threads": 4
+}

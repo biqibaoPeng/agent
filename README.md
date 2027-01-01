@@ -90,9 +90,9 @@ py -3.11 -m venv .venv-win
 
 `ECHOMIND_KNOWLEDGE_FAST_SEARCH=true` 启用检索加速。长文库达到 4,096 个分块后可在 FTS5 外建立紧凑倒排表。`ECHOMIND_KNOWLEDGE_DOMAIN_QUALITY=true` 仅作用于已配置模型的 `catalog` 和 `passage` 模式。新 E5 长文库按文本类型选择分块长度，现有库保留原始 ID。
 
-在 V2 长文库中，`ECHOMIND_KNOWLEDGE_ANSWER_RANKING=local` 默认对符合条件的英文问答使用双指令查询与本地重排。`off` 恢复 V6 长文排序。`live` 会将问题及最多 48 篇候选的正文片段发给已有模型服务商，适用于允许外发且可以接受额外延迟的场景。运行 `python -m evaluation.answer_quality fiqa --check-code`、`python -m evaluation.answer_live --check-code` 和 `python -m scripts.audit_answer_changes` 可免费复算[公开集结果与失败归因](docs/INTENT_RAG_V7.md)。
+在 V2 长文库中，`ECHOMIND_KNOWLEDGE_ANSWER_RANKING=local` 默认对符合条件的英文问答使用双指令查询与本地重排。`off` 恢复 V6 长文排序。`live` 会将问题及最多 48 篇候选的正文片段发给已有模型服务商，适用于允许外发且可以接受额外延迟的场景。运行 `python -m scripts.verify_v7_archive`、`python -m evaluation.answer_live` 和 `python -m scripts.audit_answer_changes` 可免费复算[公开集结果与失败归因](docs/INTENT_RAG_V7.md)。
 
-默认 `ECHOMIND_RETRIEVAL_ROUTING=auto` 配合 Live OpenAI、Retrieval 意图识别、置信度融合和引用核验。在已校准的六篇文档上，满足条件的首次问答可跳过改写和重排。直取仍要生成回答、检查引用。导入新知识块后停止自动直取和共享时间预算，回答全部失败时阻止自动建单的保护仍然生效。显式转人工继续按权限处理。
+默认 `ECHOMIND_RETRIEVAL_ROUTING=auto` 配合 Live OpenAI、Retrieval 意图识别和引用核验。启用置信度融合后，在已校准的六篇 FAQ 上，符合条件的首次问答可跳过改写和重排，仍需生成回答、核验引用。导入新知识块后停止自动直取和共享时间预算。商品库和长文库也不走 FAQ 直取。三类知识库共用[回答失败保护](docs/INTENT_RAG_V7.md#命中商品却误建工单)，普通请求在回答全部失败时返回降级提示，清空未核验引用，等待用户明确要求转人工再建单。
 
 设为 `full` 并重启可恢复旧版完整检索和失败升级逻辑。`adaptive` 用于显式实验，会放宽语料等限制。更换语料后应先重做同题对照。下面两条命令离线核对固定存档、回放单题，不会发模型请求。
 

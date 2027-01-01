@@ -66,8 +66,16 @@ class LocalEmbedding:
         return vectors
 
 
+def chroma_settings():
+    # Disable local buffering too. The stock product telemetry client can race on reads.
+    return chromadb.Settings(
+        anonymized_telemetry=False,
+        chroma_product_telemetry_impl="monitor.chroma_telemetry.DisabledTelemetry",
+    )
+
+
 def connect_chroma(host, port, path):
-    settings = chromadb.Settings(anonymized_telemetry=False)
+    settings = chroma_settings()
     if host:
         return chromadb.HttpClient(host=host, port=port, settings=settings)
     return chromadb.PersistentClient(path=_storage_path(path), settings=settings)

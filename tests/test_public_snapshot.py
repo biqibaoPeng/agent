@@ -85,9 +85,7 @@ def test_bad_source_is_never_published(articles):
 def test_releases_the_isolated_database_on_initialization_and_consumer_errors(monkeypatch):
     created = []
     released = []
-    admin = public.chromadb.AdminClient(
-        settings=public.chromadb.Settings(anonymized_telemetry=False, is_persistent=False)
-    )
+    admin = public.chromadb.AdminClient(settings=public.chroma_settings())
     original_create = admin.create_database
     original_delete = admin.delete_database
 

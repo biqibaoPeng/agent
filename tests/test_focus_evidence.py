@@ -308,7 +308,7 @@ def test_intent_archive_detects_mislabeled_or_incomplete_pairs(field):
 @pytest.mark.parametrize("name", ["fiqa", "ecom"])
 def test_every_reranker_score_and_result_remains_the_same(name):
     data = read(rag.ARCHIVE / f"{name}.json")
-    summary = rag.summary(data, check_code=True)
+    summary = repeat.checked_summary(rag, data)
     assert summary == data["summary"]
     assert summary["same_top10"] == summary["n"] == rag.base.EXPECTED_ROWS[name]
     assert all(summary["scores"][k] == summary["scores"]["before"] for k in rag.STAGES)

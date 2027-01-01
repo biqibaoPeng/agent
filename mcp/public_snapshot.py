@@ -8,7 +8,7 @@ from uuid import uuid4
 import chromadb
 
 from core.lexicon import query_terms
-from mcp.knowledge_base import KnowledgeBase
+from mcp.knowledge_base import KnowledgeBase, chroma_settings
 from mcp.related_sources import RelatedSources, _check_budget
 
 
@@ -71,7 +71,8 @@ def public_snapshot(articles, groups=(), *, local=False):
     if len({d["title"] for d in docs}) != len(docs):
         raise ValueError("Duplicate public title")
     docs.sort(key=lambda d: sha256(d["title"].encode()).digest())
-    settings = chromadb.Settings(anonymized_telemetry=False, is_persistent=False)
+    settings = chroma_settings()
+    settings.is_persistent = False
     admin = chromadb.AdminClient(settings=settings)
     name = "public_" + uuid4().hex
     admin.create_database(name)

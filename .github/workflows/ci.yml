@@ -68,6 +68,7 @@ jobs:
           python -m evaluation.contact_generalization --check-code
           python -m scripts.verify_intent_defaults --check-code
           python -m scripts.verify_v6_archive
+          python -m scripts.verify_v7_archive
           python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json
           python -m scripts.audit_service_focus --report docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --consent docs/evidence/handoff_v6.json --service docs/evidence/service_v6.json
           python -m scripts.recheck_intent_failures
@@ -77,7 +78,7 @@ jobs:
           python -m evaluation.retrieval_profiles
           python -m evaluation.cross_retrieval
           python -m evaluation.rag_revision
-          python -m evaluation.rag_latency --check-code
+          python -m evaluation.rag_latency
           python -m evaluation.retrieval_quality
           python -m evaluation.catalog_live
           python -m evaluation.catalog_live --report docs/evidence/rag/v6/catalog_cpu.json
@@ -91,18 +92,24 @@ jobs:
           python -m scripts.verify_retrieval_service
           python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v5
           python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6
-          python -m evaluation.answer_quality fiqa_dev --check-code
-          python -m evaluation.answer_quality fiqa --check-code
-          python -m evaluation.answer_quality ecom --check-code
+          python -m evaluation.answer_quality fiqa_dev
+          python -m evaluation.answer_quality fiqa
+          python -m evaluation.answer_quality ecom
           python -m scripts.verify_rag_repeat --answers
-          python -m evaluation.answer_live --check-code
-          python -m scripts.check_answer_rewrite --check-code
-          python -m scripts.verify_answer_reader --check-code
+          python -m evaluation.answer_live
+          python -m scripts.check_answer_rewrite
+          python -m scripts.verify_answer_reader
           python -m scripts.audit_answer_changes
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --check-code
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise --check-code
-          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json --check-code
-          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json --check-code
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise
+          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json
+          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json
+          python -m scripts.verify_rag_repeat --answers --report docs/evidence/rag/reads/repeat.json
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --check-code
+          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --listwise --check-code
+          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/reads/shipping.json --check-code
+          python -m scripts.resume_shipping_eval --report docs/evidence/rag/reads/shipping_continuation.json
+          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/reads/contact.json --check-code
           python -m scripts.check_minilm_batches
           python -m scripts.check_policy_scope
           python -m scripts.benchmark_service_revision policy

@@ -1,0 +1,47 @@
+{
+  "aborted": "Unexpected ticket",
+  "agent_error": "ResponsesError",
+  "code": "ab23a6cc01619c60ce5371fd7538311b58afd5cf9a35010528e88562c7f6f32f",
+  "device": "cpu",
+  "model": "gpt-6.1-sol",
+  "profile": "catalog",
+  "rows": [
+    {
+      "case": 0,
+      "citation": false,
+      "fact": false,
+      "healthy": false,
+      "no_ticket": false,
+      "reranked": true,
+      "top1": true
+    },
+    {
+      "case": 1,
+      "citation": true,
+      "fact": true,
+      "healthy": true,
+      "no_ticket": true,
+      "reranked": true,
+      "top1": true
+    },
+    {
+      "case": 2,
+      "citation": true,
+      "fact": true,
+      "healthy": true,
+      "no_ticket": true,
+      "reranked": true,
+      "top1": true
+    },
+    {
+      "case": 3,
+      "citation": true,
+      "fact": true,
+      "healthy": true,
+      "no_ticket": true,
+      "reranked": true,
+      "top1": true
+    }
+  ],
+  "runner": "46763898a5fe218eef90f35bba298c031e5ad26bcb07208b59cc5f809d041c62"
+}

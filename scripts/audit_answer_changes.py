@@ -13,6 +13,7 @@ from evaluation import answer_live as live
 from evaluation import answer_quality as local
 from evaluation.intent_boundary_benchmark import file_hash, require
 from scripts import verify_answer_reader as citations
+from scripts import verify_v7_archive as archived
 
 
 def ranks(ids, gold):
@@ -205,7 +206,11 @@ def describe(source, run=None):
 
 def reader_effect(data):
     """Separate a missing relevant passage from a reader that did not cite one."""
-    stats = citations.validate(data, check_code=True)
+    stats = (
+        archived.reader_summary(data)
+        if data["code"].get("service") == archived.SERVICE
+        else citations.validate(data, check_code=True)
+    )
     require(data["summary"] == stats, "Different reader results")
     results = {key: Counter() for key in ("hit@1", "hit@3", "cited")}
     missed = {arm: Counter() for arm in local.ARMS}
@@ -303,11 +308,17 @@ def main():
         help="One-based batch end positions from the rewrite log for a worst-case comparison",
     )
     args = parser.parse_args()
+    original = args.folder.resolve() == local.ARCHIVE.resolve()
     for key in ("ecom",) if args.catalog_overlap else ("fiqa", "ecom"):
         path = args.folder / f"{key}.json"
         source = json.loads(path.read_bytes())
+        local_result = (
+            archived.ranking_summary(local, source)
+            if original
+            else local.summary(source, check_code=True)
+        )
         require(
-            source["summary"] == local.summary(source, check_code=True) and source["key"] == key,
+            source["summary"] == local_result and source["key"] == key,
             "Different paired results",
         )
         if args.catalog_overlap:
@@ -319,9 +330,13 @@ def main():
         run = None
         if key == "fiqa":
             run = json.loads((args.folder / "fiqa_live.json").read_bytes())
+            result = (
+                archived.vote_summary(source, run)
+                if original
+                else live.summary(source, run, check_code=True)
+            )
             require(
-                run["source"] == file_hash(path)
-                and run["summary"] == live.summary(source, run, check_code=True),
+                run["source"] == file_hash(path) and run["summary"] == result,
                 "Different Live results",
             )
             if args.rewrite_batches:

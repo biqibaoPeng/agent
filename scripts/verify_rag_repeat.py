@@ -14,6 +14,7 @@ from evaluation import retrieval_quality as quality
 from evaluation.intent_boundary_benchmark import require
 from evaluation.live_intent_benchmark import save
 from scripts.verify_v6_archive import quality_summary
+from scripts.verify_v7_archive import KNOWLEDGE, ranking_summary
 
 REPORT = benchmark.ARCHIVE / "repeat.json"
 REPEATED = ("started", "updated", "latency_us", "summary")
@@ -38,6 +39,8 @@ def anchor(run):
 def checked_summary(study, run):
     if study is quality and run["code"] != quality.sources(run["dataset"]):
         return quality_summary(run)
+    if study is not quality and run["code"].get("mcp/knowledge_base.py") == KNOWLEDGE:
+        return ranking_summary(study, run)
     return study.summary(run, check_code=True)
 
 
@@ -48,6 +51,8 @@ def compact(first, repeat):
     record = {k: repeat[k] for k in REPEATED}
     record["anchor"] = anchor(first)
     record["repeat_hash"] = anchor(repeat)
+    if study is answers and first["code"] != repeat["code"]:
+        record["knowledge_revision"] = repeat["code"]["mcp/knowledge_base.py"]
     # Across independent processes the nearest-neighbour lists can vary.
     record["changes"] = [
         [i, b, {arm: repeat[field][arm][i] for arm in arms}]
@@ -71,6 +76,8 @@ def restore(first, record):
     expected = {*REPEATED, "anchor", "repeat_hash", "changes"}
     if study is answers:
         expected.add("candidates")
+        if "knowledge_revision" in record:
+            expected.add("knowledge_revision")
     require(set(record) == expected, "Incomplete repeated run")
     require(record["anchor"] == anchor(first), "Different reference run")
     require(
@@ -92,6 +99,15 @@ def restore(first, record):
         previous = i
     run = first | {k: record[k] for k in REPEATED} | {"rows": rows, field: proofs}
     if study is answers:
+        if "knowledge_revision" in record:
+            path = "mcp/knowledge_base.py"
+            current = answers.sources(first["dataset"])
+            require(
+                first["code"] == current | {path: KNOWLEDGE}
+                and record["knowledge_revision"] == current[path] != KNOWLEDGE,
+                "Unexpected knowledge revision",
+            )
+            run["code"] = current
         run["stages"] = first["stages"].copy()
         run["slates"] = first["slates"].copy()
         previous = -1

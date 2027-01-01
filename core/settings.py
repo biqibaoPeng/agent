@@ -62,8 +62,8 @@ class Settings(BaseModel):
     retrieval_routing: Literal["full", "auto", "adaptive"] = "auto"
 
     @property
-    def adaptive_retrieval(self) -> bool:
-        """The shortcut depends on confidence-fusion scores and verified citations."""
+    def guard_answer_failure(self) -> bool:
+        """A failed verified answer cannot imply a request for a ticket, on any index."""
         return (
             (
                 self.retrieval_routing == "adaptive"
@@ -74,12 +74,19 @@ class Settings(BaseModel):
                 )
             )
             and self.mode == "live"
+            and self.evidence_policy == "verified"
+        )
+
+    @property
+    def adaptive_retrieval(self) -> bool:
+        """Only calibrated FAQ scores can authorize the retrieval shortcut."""
+        return (
+            self.guard_answer_failure
             and self.knowledge_fusion == "confidence"
             and self.knowledge_bge_dir is None
             and self.knowledge_e5_dir is None
             # Only auto requires the KB's calibration check on every shortcut.
             and (self.knowledge_reranker_dir is None or self.retrieval_routing == "auto")
-            and self.evidence_policy == "verified"
         )
 
     @model_validator(mode="after")

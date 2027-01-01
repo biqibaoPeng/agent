@@ -29,7 +29,9 @@ services:
       - IS_PERSISTENT=TRUE
       - PERSIST_DIRECTORY=/chroma/chroma
       - ANONYMIZED_TELEMETRY=FALSE
+      - CHROMA_PRODUCT_TELEMETRY_IMPL=echomind_telemetry.DisabledTelemetry
     volumes:
+      - ./monitor/chroma_telemetry.py:/chroma/echomind_telemetry.py:ro
       - chromadb-data:/chroma/chroma
     restart: unless-stopped
     networks:

@@ -74,7 +74,10 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 
 - [同模型改写对照](evidence/rag/v7/rewrite.json)覆盖 648 题。旧版让模型生成改写，首位 330、前十 489。新版让模型比较候选，首位 434、前十 550。分别提高 16.05 和 9.41 个百分点。工具中位数从 4.49 秒升至 5.26 秒，回执中的输入 token 总数约为旧版的 3.89 倍。
 - [FiQA 引用对照](evidence/rag/v7/citations.json)按题号固定 100 题。V6 原问题检索与 V7 Live 的前三相关覆盖从 64 增至 81，最终回答引用标注相关文档从 47 增至 64。这个指标不能代表答案事实准确率。
-- [转人工回归](evidence/rag/v7/contact.json)通过 56 个场景和 168 轮聊天，确认前没有建单，确认后登记 56 张工单，再次确认全部复用。物流独立意图 10/10、回答评审 13/13、实际对话关键词 12/13。
+- [转人工复测](evidence/rag/reads/contact.json)覆盖 56 个场景和 168 轮聊天。确认前没有建单，确认后登记 56 张工单，再次确认全部复用。三组搜索与回答接口各 4/4，合计完成 48 次模型请求。
+- [并发复现](evidence/rag/reads/concurrent.json)定位到 Chroma 事件队列竞争，停用该组件后，4 线程 3,000 次读取的异常从 23 次降至 0 次。重新检索 1,648 题，前十顺序全部保持一致。另从[真实故障](evidence/rag/reads/incident.json)发现回答失败会误建单，将工单保护与 FAQ 快速检索分开。四组故障注入中，用户确认前误建单从 4 张降至 0 张。
+- [物流连续验收](evidence/rag/reads/shipping.json)保留了同一版服务的两次运行。首次仅 99/105 次模型请求完成，2 轮降级，验收失败。中间一次[分批恢复](evidence/rag/reads/shipping_continuation.json)仅作独立评测。最后从空白存储重跑，110/110 次请求均完成，实际对话关键词 13/13，独立意图 10/10、回答评审 13/13，业务隔离通过。一次成功不足以证明上游稳定性。
+- Windows Python 3.11 和含 PyTorch 的 Linux Python 3.12 均通过 2,014 项，覆盖率分别为 87.77% 和 87.93%。Linux 基础镜像通过 2,004 项，跳过 10 项可选依赖用例，覆盖率 86.46%。两个平台各通过 93 条离线复算命令。
 - 复现与延迟、资源代价见[第七轮报告](INTENT_RAG_V7.md)。
 
 ### 第六轮
@@ -131,28 +134,33 @@ FiQA 新路径只对符合条件的 V2 长文问答生效。V1 库不会自动�
 
 ## 关键复现入口
 
+- python -m scripts.verify_v7_archive
 - python -m scripts.verify_intent_defaults --check-code
-- python -m scripts.verify_answer_reader --check-code
+- python -m scripts.verify_answer_reader
 - python -m scripts.verify_rag_repeat --quality
 - python -m scripts.audit_rag_changes --quality
-- python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json --check-code
-
+- python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json
+- python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/reads/shipping.json --check-code
+- python -m scripts.resume_shipping_eval --report docs/evidence/rag/reads/shipping_continuation.json
+- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/reads/contact.json --check-code
 - python -m evaluation.intent_focus --recovery
 - python -m evaluation.contact_generalization --check-code
-- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json --check-code
-- python -m evaluation.answer_quality fiqa --check-code
-- python -m evaluation.answer_quality ecom --check-code
-- python -m evaluation.answer_live --check-code
-- python -m scripts.check_answer_rewrite --check-code
+- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json
+- python -m evaluation.answer_quality fiqa
+- python -m evaluation.answer_quality ecom
+- python -m evaluation.answer_live
+- python -m scripts.check_answer_rewrite
 - python -m scripts.verify_rag_repeat --answers
 - python -m scripts.audit_answer_changes
 - python -m scripts.verify_v6_archive
-- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --check-code
+- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --check-code
+- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --listwise --check-code
+- python -m scripts.verify_rag_repeat --answers --report docs/evidence/rag/reads/repeat.json
 - python -m evaluation.intent_focus
 - python -m scripts.recheck_intent_failures
 - python -m scripts.verify_contact_flow
 - python -m scripts.audit_service_focus
-- python -m evaluation.rag_latency --check-code
+- python -m evaluation.rag_latency
 - python -m scripts.verify_rag_repeat
 - python -m scripts.benchmark_passage_index
 - python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v5

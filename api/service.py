@@ -72,11 +72,29 @@ def knowledge_tool(kb, *, require_calibration=False):
 class Pipeline:
     """Resolve intent before retrieval so escalation can bypass the model and index."""
 
-    def __init__(self, orch, tools, *, shipping_workflow=None, adaptive_retrieval=False):
+    def __init__(
+        self,
+        orch,
+        tools,
+        *,
+        shipping_workflow=None,
+        adaptive_retrieval=False,
+        guard_answer_failure=False,
+    ):
         self.orch = orch
         self.tools = tools
         self.shipping_workflow = shipping_workflow
         self.adaptive_retrieval = adaptive_retrieval
+        self.guard_answer_failure = adaptive_retrieval or guard_answer_failure
+
+    @classmethod
+    def configured(cls, orch, tools, settings):
+        return cls(
+            orch,
+            tools,
+            adaptive_retrieval=settings.adaptive_retrieval,
+            guard_answer_failure=settings.guard_answer_failure,
+        )
 
     async def run(self, req: Request):
         # Expire a pending confirmation even when this turn bypasses GeneralAgent.
@@ -203,9 +221,9 @@ class Pipeline:
         result.degraded |= retrieval_failed or req.provider_failed or req.shipping_degraded
         # A transport outage is not a request to create a ticket. Keep the
         # explicit/urgent paths, partial multi-agent answers and bound order
-        # workflow intact. Apply even when auto falls back to full retrieval.
+        # workflow intact. Catalog and passage indexes do not use the FAQ shortcut.
         if (
-            self.adaptive_retrieval
+            self.guard_answer_failure
             and self.shipping_workflow is None
             and result.reason == "failed"
             and not result.agents
@@ -567,7 +585,7 @@ class Runtime:
             stack.push_async_callback(runtime.monitor.stop)
             runtime.chat = ChatService(
                 settings,
-                Pipeline(orch, runtime.tools, adaptive_retrieval=settings.adaptive_retrieval),
+                Pipeline.configured(orch, runtime.tools, settings),
                 memory,
                 runtime.tickets,
                 runtime.monitor,
@@ -595,7 +613,7 @@ class Runtime:
             knowledge_tool(self.kb, require_calibration=self.settings.retrieval_routing == "auto")
         )
         return EndToEndEvaluator(
-            Pipeline(orch, tools, adaptive_retrieval=self.settings.adaptive_retrieval),
+            Pipeline.configured(orch, tools, self.settings),
             orch.recognizer,
             **self.config,
             baseline_path=self.settings.baseline,
