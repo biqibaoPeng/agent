@@ -4,15 +4,15 @@
 
 EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权、意图识别、知识检索、个人记忆、工具调用、物流 Skill、工单状态管理、Redis 多层记忆、Chroma 向量存储和 Prometheus 监控。
 
-最新实现、消融、Live 测试、回滚和复现命令见[意图识别与 RAG 第五轮报告](INTENT_RAG_V5.md)。前期工作见 [V4](INTENT_RAG_V4.md) 与 [V3](INTENT_RAG_V3.md)。下表使用各模块最近一次同轮对照，避免把模型输出波动和向量索引重建差异计入收益。
+最新实现、Live 测试、回滚与复现见[意图识别与 RAG 第六轮报告](INTENT_RAG_V6.md)。前期工作见 [V5](INTENT_RAG_V5.md)、[V4](INTENT_RAG_V4.md) 与 [V3](INTENT_RAG_V3.md)。下表使用各模块最近一次同轮对照，避免把模型输出波动和向量索引重建差异计入收益。
 
 ## 相较最初版本的主要优化
 
 | 模块 | 最初问题 | 最终方案 | 结果 |
 | --- | --- | --- | --- |
 | AgentOrchestrator 与请求链路 | Agent、工具和状态耦合，异常边界不清晰 | 明确请求阶段、状态对象、工具权限和统一降级路径 | 物流、工单、知识和记忆流程可以独立验证 |
-| 意图识别 | 间接找人、投诉和一般咨询容易混淆 | 在 Retrieval 与示例投票上增加本轮语义复核，单独判断是否有建单授权 | Live 主集 937/1,022 → 944/1,022，Macro-F1 85.42% → 87.15%。投诉召回 44/57 → 47/57，转人工召回 13/25 → 16/25，增加 1 次转人工误报 |
-| 知识库与 RAG | 领域重排改善了检索，但计算开销增加 | 保留 CoROM、E5、BGE 及融合逻辑，减少计数与切词，长文使用紧凑 BM25 倒排表，合并 CUDA 传输 | 三组全部 1,648 题的候选、分数和前十逐题相同。商品与 FiQA 检索 P50 分别下降 28.27% 和 28.28% |
+| 意图识别 | 联系失败、间接找人、投诉和咨询容易混淆 | 在 Retrieval 上复核找人语义、拼写与办理动作，间接找人先确认 | 增强配置 Live 主集 949/1,022 → 960/1,022，Macro-F1 88.25% → 90.15%。转人工 16/25 → 21/25，误报均为 1。投诉 49/57 不变，误报 8 → 4。另测默认配置转人工 15/25 → 16/25 |
+| 知识库与 RAG | 片段过短割裂语义，商品型号在分词后漏召回 | 新长文库按文本类型分块，减少 BGE 重排候选。商品库校验完整型号、保留出处 | FiQA Hit@1 43.98% → 49.23%，Recall@10 52.16% → 55.82%，nDCG@10 0.4482 → 0.4909，P50 降低 11.25%。商品 Hit@1 56.10% → 56.80%，增幅较小 |
 | 批量向量编码 | 大量短文本逐条编码，填充浪费明显 | 按 token 长度分桶批量编码，共用 ONNX 模型 | 4,081 个输入的编码耗时 149.505 秒降到 20.892 秒，约 7.2 倍 |
 | 个人记忆 | 只按时间排序，关系链超过三条就断链 | 用户范围内的实体关系选择，支持有界第四跳，冲突时停止 | 公开 60 道多跳 Live exact 从 30/60 提升到 40/60 |
 | 记忆安全 | 旧格式、跨账号和向量过滤异常可能影响回答 | 用户隔离、旧格式兼容、惰性 Schema 检查、异常回退 | 跨账号测试没有泄漏，Redis 和 Chroma 故障均可降级 |
@@ -23,6 +23,8 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 | 部署与可观测性 | 服务中断时状态不透明 | 健康检查、就绪检查、Prometheus 降级指标和 Docker 栈恢复 | 五服务栈通过 Redis、Chroma、应用重启恢复测试 |
 
 ## 意图识别与检索的版本演进
+
+第六轮重新测量 V5 和 V6。主集新增正确 12 题、退步 1 题，查询与办理互相误判从 24 次降至 18 次。转人工主集只有 25 个正例，召回的配对检验 p=0.0625。新抽取的 800 条 Bitext 中有 300 个找人请求，命中从 268 条提高至 288 条。长文检索的三项主要指标在 648 道 FiQA 测试题上均有提升，配对差值的 95% 区间均高于零。商品检索的三个区间均包含零。
 
 第五轮在相同的 1,022 道主集上重新运行 V4 和 V5。准确率 91.68% → 92.37%，纠正 7 题、退步 0 题。转人工精确率 100% → 94.12%，对新增的间接请求先询问是否创建工单。下表保留前几轮的独立实验，数字仅在同一轮内相减。
 
@@ -66,6 +68,14 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 
 ## 全量验证
 
+### 第六轮
+
+- Windows Python 3.11 与 Linux Python 3.12 含 PyTorch 的环境均为 1,895 项通过、0 跳过，覆盖率分别为 87.46% 和 87.63%。Linux 基础镜像通过 1,885 项，跳过 10 项依赖 PyTorch 的测试，覆盖率 86.07%。相比 V5，新增 231 项，覆盖率有所下降，仍通过 85% 门槛。
+- 首次 Linux 回归有 2 项归档校验失败。将开发和 CI 的 NumPy 版本固定为实验使用的 2.4.6 后，两套系统重算的分层抽样计数和置信区间一致。两套系统分别通过 73 条离线检查。Ruff、依赖检查和五服务故障恢复演练均通过。
+- 意图首批完成 2,429/2,429 次 Live 请求，独立追加 449/449 次。另测默认和增强配置 67/67 次。56 个新增找人判定经过 168 轮接口验证，用户确认前零写入，重复确认未多建工单。
+- FiQA 随机抽样 100 题完成 200/200 次 Live 调用，引用标注相关来源的从 37 题增加至 48 题，输入 token 增加约 37%。商品 Live 两轮首位命中分别净增 1 题和净减 1 题，最终复测的改写调用从 89 次降至 24 次，旧路径有 1 次请求未完成。
+- 商品和长文接口联调 8/8 通过。物流复测完成 110/110 次调用，独立评测 14/14，实际对话关键词 11/13。原始分母、失败原因、启用条件和复现命令见[第六轮报告](INTENT_RAG_V6.md)。
+
 ### 第五轮
 
 - Windows Python 3.11 和 Linux Python 3.12 含 PyTorch 的环境均为 1,664 项通过、0 跳过，覆盖率分别为 89.73% 和 89.92%。Linux 基础镜像通过 1,654 项，跳过 10 项依赖 PyTorch 的测试，覆盖率 88.17%。
@@ -104,15 +114,29 @@ EchoMind 是一个面向客服场景的后端 Agent 系统，包含请求鉴权�
 
 ## 需要在面试中主动说明的限制
 
-意图主集是迭代回归。第五轮新增正确答案集中在两类少数意图，主集两个单类的召回差异均未达到 0.05 显著性水平。新抽 Bitext 提高了少数类比例，不能外推线上分布。EcomRetrieval 使用同源训练过的领域模型。第四轮增强检索增加了延迟，第五轮在同模型路径下降低了这部分开销，FiQA 额外使用约 45.53 MiB 的倒排表。检索计时不含生成，不能推断整个对话接口的吞吐。默认配置没有打开重模型。
+意图主集参与过多轮错误分析。第六轮主集转人工仅有 25 个正例，召回变化的配对 p=0.0625。独立 800 条验证了同源 Bitext 上的改善，专项类别占比无法代表实际流量，且下单和修改地址两类仍无增益。主实验加载了公开示例库与竞争示例，默认部署未加载它们。间接找人只会触发确认。
 
-公开 Benchmark 存在标签与最新事实不一致的样本。独立 30 题不是盲测。Live 网关存在未完成请求，主实验按完整分母统计。检索覆盖率不能替代生成式阅读准确率。记忆关联检索默认关闭，只对已认证用户的明确只读历史问题启用。
+FiQA 的主要收益需要从原始文档建立新库。已有库不会自动迁移，启用增强重排后首条命中只提高 1.85 个百分点。商品模型有同源训练背景，检索增幅的配对区间覆盖零。商品原词优先主要节省改写调用，不能据此推断生产接口整体延迟。默认 FAQ 配置没有启用重模型，纯检索计时也不含答案生成。
+
+公开 Benchmark 存在标签与最新事实不一致的样本。记忆专项中的独立 30 题也参与过检查，不能当作未见盲测。历史 Live 网关的未完成请求保留在各自主实验的分母中。检索覆盖率无法单独证明生成式阅读准确率。记忆关联检索默认关闭，只对已认证用户的明确只读历史问题启用。
 
 ## 关键复现入口
 
-- python -m evaluation.intent_focus --check-code
+- python -m scripts.verify_intent_defaults --check-code
+- python -m scripts.verify_passage_answers --check-code
+- python -m scripts.verify_rag_repeat --quality
+- python -m scripts.audit_rag_changes --quality
+- python -m scripts.verify_shipping_snapshot --check-code
+
+- python -m evaluation.intent_focus --recovery
+- python -m evaluation.contact_generalization --check-code
+- python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json --check-code
+- python -m evaluation.retrieval_quality --check-code
+- python -m evaluation.catalog_live --check-code
+- python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6 --check-code
+- python -m evaluation.intent_focus
 - python -m scripts.recheck_intent_failures
-- python -m scripts.verify_contact_flow --check-code
+- python -m scripts.verify_contact_flow
 - python -m scripts.audit_service_focus
 - python -m evaluation.rag_latency --check-code
 - python -m scripts.verify_rag_repeat

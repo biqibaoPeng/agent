@@ -143,8 +143,9 @@ def test_encoder_configuration_requires_explicit_live_mode(tmp_path):
 
 
 @pytest.mark.parametrize("catalog", [True, False])
+@pytest.mark.parametrize("quality", [True, False])
 async def test_serving_backends_keep_memory_separate_and_search_after_ingestion(
-    catalog, tmp_path, monkeypatch, local_embeddings
+    catalog, quality, tmp_path, monkeypatch, local_embeddings
 ):
     from mcp.knowledge_catalog import ENCODER, RERANKER
     from scripts.verify_shipping import settings_for_run
@@ -169,6 +170,7 @@ async def test_serving_backends_keep_memory_separate_and_search_after_ingestion(
         messages=SimpleNamespace(create=AsyncMock(return_value=SimpleNamespace(content=[])))
     )
     options = settings_for_run(tmp_path, True).model_dump()
+    options["knowledge_domain_quality"] = quality
     if catalog:
         monkeypatch.setattr("mcp.knowledge_catalog.CatalogEncoder", encoder)
         monkeypatch.setattr("mcp.knowledge_catalog.CatalogReranker", ranker)
@@ -184,7 +186,11 @@ async def test_serving_backends_keep_memory_separate_and_search_after_ingestion(
     async with session(settings, client=provider) as (http, runtime):
         kb = runtime.kb
         assert kb.ranking_enabled() and kb._collection.name != runtime.memory._episodic.name
-        assert kb.rank_prior() == (3 if catalog else 8)
+        expected = (2, 6) if quality else (3, 8)
+        assert kb.rank_prior() == expected[0 if catalog else 1]
+        assert getattr(kb, "catalog_probe", False) == (catalog and quality)
+        if not quality:
+            assert type(kb) is KnowledgeBase
         await runtime.ingest(
             [
                 {"title": "轻巧型蓝牙音箱", "content": "蓝牙音箱续航六小时。"},

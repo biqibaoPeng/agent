@@ -85,7 +85,12 @@ def report(source, retry):
             "paired": scores[key]["paired"],
             **{label: scores[key][label] for label in study.LABELS},
         }
-        for key in ("primary", "transfer", study.FOCUS)
+        for key in (
+            "primary",
+            "transfer",
+            study.FOCUS,
+            *([study.recovery.NEW] if study.is_recovery(source) else []),
+        )
     } | {"remaining_failures": len(failures(updated))}
 
 
@@ -93,7 +98,7 @@ async def measure(source, path):
     from scripts.verify_shipping import settings_for_run
 
     require((study.ROOT / "docs").resolve() not in path.resolve().parents, "Use a scratch path")
-    cases = study.inputs()
+    cases = study.cases_for(source)
     settings = settings_for_run(study.ROOT / "logs", True)
     endpoint = hashlib.sha256(settings.base_url.rstrip("/").encode()).hexdigest()
     require(
@@ -122,7 +127,12 @@ async def measure(source, path):
             require(study.sources() == source["sources"], "Changed classifier")
             before = snapshot(client)
             row, confirm = await study.classify(
-                client, settings.model, cases[name][index], index, bank
+                client,
+                settings.model,
+                cases[name][index],
+                index,
+                bank,
+                current=study.is_recovery(source),
             )
             after = snapshot(client)
             for k in study.COUNTERS:
@@ -148,7 +158,10 @@ def main():
     args = parser.parse_args()
     first = json.loads(args.first.read_bytes())
     require(
-        study.summarize(first, check_splits=args.live, check_code=True) == first["results"],
+        study.summarize(
+            first, check_splits=args.live, check_code=args.live or study.is_recovery(first)
+        )
+        == first["results"],
         "Changed primary results",
     )
     if args.live:

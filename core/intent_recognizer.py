@@ -28,6 +28,7 @@ from core.intent_examples import (
 from core.intent_support import IntentSupport, eligible
 from core.llm_utils import ModelClient, before_deadline, extract_text_content
 from core.service_intents import incomplete_contact, qualified_contact, service_label, wants_person
+from core.service_recovery import breakdown_evidence, commerce_review, contact_intent
 from core.shipping import (
     ADDRESS_CHANGE,
     SHIPPING_TOPIC,
@@ -275,6 +276,7 @@ class IntentRecognizer:
         dynamic_top_k: int = 20,
         support: IntentSupport | None = None,
         service_review: bool = True,
+        service_recovery: bool = True,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -289,6 +291,7 @@ class IntentRecognizer:
             raise ValueError("unknown intent strategy")
         self.intent_strategy = intent_strategy
         self.service_review = service_review and intent_strategy == "retrieval"
+        self.service_recovery = self.service_review and service_recovery
         self.support = support
         self.dynamic_top_k = max(3, min(dynamic_top_k, 20))
         self.dynamic_stats = {
@@ -328,7 +331,7 @@ class IntentRecognizer:
             self.service_review
             and priority is None
             and not TICKET_ID.search(message)
-            and wants_person(message)
+            and (wants_person(message) or (self.service_recovery and contact_intent(message)))
         ):
             return IntentCategory.ESCALATION
         return priority
@@ -471,13 +474,37 @@ class IntentRecognizer:
                 intent, fused_confidence = pat["intent"], pat["confidence"]
             if self.service_review and can_review:
                 reviewed = service_label(message, intent.value)
+                if self.service_recovery:
+                    reviewed = commerce_review(message, reviewed)
+                    if (
+                        self.support is not None
+                        and not history
+                        and not provider_failed
+                        and not clarify_contact
+                        and (clause := breakdown_evidence(message, reviewed))
+                    ):
+                        try:
+                            evidence = await before_deadline(
+                                model_until, asyncio.to_thread, self.support.vote, clause
+                            )
+                        except Exception as exc:
+                            logger.warning("Service evidence unavailable: %s", type(exc).__name__)
+                            evidence = None
+                        if evidence is None:
+                            support_failed = True
+                        else:
+                            clarify_contact = (
+                                evidence.label == "escalation"
+                                and evidence.share >= 0.90
+                                and evidence.similarity >= 0.68
+                            )
                 if reviewed != intent.value:
                     intent = IntentCategory(reviewed)
                     fused_confidence = 0.80
                     llm["reasoning"] = "current service issue or feedback"
             if clarify_contact:
                 intent, fused_confidence = IntentCategory.ESCALATION, 0.70
-                llm["reasoning"] = "incomplete contact request requires confirmation"
+                llm["reasoning"] = "possible human assistance requires confirmation"
         urgency = (
             UrgencyLevel.LOW if priority == IntentCategory.QUERY else self._urgency(message, intent)
         )

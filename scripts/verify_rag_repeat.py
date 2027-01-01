@@ -9,11 +9,21 @@ from datetime import datetime
 from pathlib import Path
 
 from evaluation import rag_latency as benchmark
+from evaluation import retrieval_quality as quality
 from evaluation.intent_boundary_benchmark import require
 from evaluation.live_intent_benchmark import save
 
 REPORT = benchmark.ARCHIVE / "repeat.json"
 REPEATED = ("started", "updated", "latency_us", "summary")
+QUALITY_RUNS = ("ecom", "fiqa", "fiqa_existing")
+
+
+def protocol(first):
+    # V5 retains a per-query hash for all three equivalent arms. V6 uses
+    # two distinct production profiles and records the actual inference work.
+    if "work" in first:
+        return quality, "work", quality.ARMS
+    return benchmark, "proofs", benchmark.STAGES
 
 
 def anchor(run):
@@ -22,25 +32,24 @@ def anchor(run):
 
 
 def compact(first, repeat):
+    study, field, arms = protocol(first)
     for run in (first, repeat):
-        require(
-            run["summary"] == benchmark.summary(run, check_code=True), "Inconsistent run summary"
-        )
+        require(run["summary"] == study.summary(run, check_code=True), "Inconsistent run summary")
     record = {k: repeat[k] for k in REPEATED}
     record["anchor"] = anchor(first)
     record["repeat_hash"] = anchor(repeat)
-    # Cross-process nearest-neighbour results can vary. Preserve every such
-    # change. Within a run all three search paths must still agree exactly.
+    # Across independent processes the nearest-neighbour lists can vary.
     record["changes"] = [
-        [i, b, {arm: repeat["proofs"][arm][i] for arm in benchmark.STAGES}]
+        [i, b, {arm: repeat[field][arm][i] for arm in arms}]
         for i, (a, b) in enumerate(zip(first["rows"], repeat["rows"], strict=True))
-        if a != b or first["proofs"]["after"][i] != repeat["proofs"]["after"][i]
+        if a != b or any(first[field][arm][i] != repeat[field][arm][i] for arm in arms)
     ]
     require(restore(first, record) == repeat, "Different settings or lossy reconstruction")
     return record
 
 
 def restore(first, record):
+    _, field, arms = protocol(first)
     require(
         set(record) == {*REPEATED, "anchor", "repeat_hash", "changes"}, "Incomplete repeated run"
     )
@@ -53,24 +62,36 @@ def restore(first, record):
     )
     require(first["latency_us"] != record["latency_us"], "Copied timing observations")
     rows = first["rows"].copy()
-    proofs = {arm: values.copy() for arm, values in first["proofs"].items()}
+    proofs = {arm: values.copy() for arm, values in first[field].items()}
     previous = -1
     for i, row, hashes in record["changes"]:
         require(type(i) is int and previous < i < len(rows), "Invalid changed index")
-        require(set(hashes) == set(benchmark.STAGES), "Missing changed proof")
+        require(set(hashes) == set(arms), "Missing changed proof")
         rows[i] = row
         for arm, values in proofs.items():
             values[i] = hashes[arm]
         previous = i
-    run = first | {k: record[k] for k in REPEATED} | {"rows": rows, "proofs": proofs}
+    run = first | {k: record[k] for k in REPEATED} | {"rows": rows, field: proofs}
     require(anchor(run) == record["repeat_hash"], "Changed repeated run")
     return run
 
 
 def verify(first, record):
     run = restore(first, record)
-    result = benchmark.summary(run, check_code=True)
+    study, field, arms = protocol(first)
+    result = study.summary(run, check_code=True)
     require(result == record["summary"], "Changed repeated measurements")
+    if field == "work":
+        return dict(
+            timing=result["timing"],
+            metrics=result["full"]["metrics"],
+            changed_top10={
+                arm: sum(
+                    a[2][arm] != b[2][arm] for a, b in zip(first["rows"], run["rows"], strict=True)
+                )
+                for arm in arms
+            },
+        )
     return result["timing"] | {
         "different_proofs": sum(
             a != b for a, b in zip(first["proofs"]["after"], run["proofs"]["after"], strict=True)
@@ -81,13 +102,16 @@ def verify(first, record):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path, default=REPORT)
-    parser.add_argument("--pack", type=Path, help="Folder containing two new full reports")
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--pack", type=Path, help="Folder containing the new full reports")
+    parser.add_argument(
+        "--quality", action="store_true", help="Check V6 retrieval quality and latency"
+    )
     args = parser.parse_args()
-    reference = {
-        name: json.loads((benchmark.ARCHIVE / f"{name}.json").read_bytes())
-        for name in benchmark.PROFILES
-    }
+    directory = quality.ARCHIVE if args.quality else benchmark.ARCHIVE
+    names = QUALITY_RUNS if args.quality else benchmark.PROFILES
+    args.report = args.report or directory / REPORT.name
+    reference = {name: json.loads((directory / f"{name}.json").read_bytes()) for name in names}
     if args.pack:
         require(not args.report.exists(), "Use a new path")
         packed = {

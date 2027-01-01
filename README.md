@@ -2,7 +2,7 @@
 
 EchoMind 是一个可运行的客服后端与 Agent 项目，重点展示请求生命周期、数据一致性、故障降级、可观测性和评测闭环。
 
-**最新实测**　[意图识别与 RAG 第五轮报告](docs/INTENT_RAG_V5.md)记录了 1,022 题 Live 同题对照。投诉召回率从 77.19% 提至 82.46%，转人工从 52% 提至 64%，转人工精确率从 100% 降至 94.12%。间接找人请求会先确认。增强检索在中文商品 1,000 题、FiQA 648 题上逐题保持前十和分数一致，同轮检索中位耗时分别下降 28.27% 和 28.28%。[第四轮报告](docs/INTENT_RAG_V4.md)记录了此前的排序提升和额外耗时。
+**最新实测**　[第六轮报告](docs/INTENT_RAG_V6.md)记录了同题 Live 对照。加载示例库和竞争示例时，1,022 条主集的转人工召回从 16/25 提至 21/25，误报均为 1 条。独立 800 条 Bitext 的转人工召回从 268/300 提至 288/300。默认配置另测为 15/25 → 16/25。FiQA 新库 648 题 Hit@1 从 43.98% 提至 49.23%，Recall@10 从 52.16% 提至 55.82%，首轮检索 P50 从 215.5 ms 降至 191.3 ms。商品检索 Hit@1 提高 0.7 个百分点，统计证据较弱。先前的加速和领域重排见[第五轮](docs/INTENT_RAG_V5.md)与[第四轮](docs/INTENT_RAG_V4.md)。
 
 面试准备可先跟着[一条请求走完十二个模块](docs/REQUEST_FLOW_OPTIMIZATION.md)，对照代码理解为什么改、改在哪里、效果与验证方法。另有[九项优化实验对照](docs/OPTIMIZATION_SUMMARY.md)和[14 轮真实模型客服对话](docs/SUPPORT_JOURNEY.md)，后者保留了两次未通过的记录、修复过程和最终逐轮验收结果。
 
@@ -76,7 +76,7 @@ py -3.11 -m venv .venv-win
 
 ### 意图识别对比
 
-在 Retrieval 模式下，`ECHOMIND_INTENT_SERVICE_REVIEW=true` 开启投诉和找人意图复核。完整的公开实验还启用了训练示例库和竞争示例，默认部署不加载这两个选项。运行 `python -m evaluation.intent_focus --check-code` 和 `python -m scripts.audit_service_focus` 可离线重算分类、网关故障和工单指标。
+在 Retrieval 模式下，`ECHOMIND_INTENT_SERVICE_REVIEW=true` 开启投诉和找人意图复核，`ECHOMIND_INTENT_SERVICE_RECOVERY=true` 处理联系失败、拼写错误和咨询与办理的边界。间接找人先确认。要复现增强配置，请按[数据准备步骤](docs/INTENT_RAG_V6.md#43-使用原始数据重做检索)构建示例库，并在 Live 服务设置 `ECHOMIND_INTENT_SUPPORT_PATH=./data/models/intent-support-v1.npz` 和 `ECHOMIND_INTENT_CONTRAST=true`。用 `python -m scripts.verify_intent_defaults --check-code` 可离线复核默认与增强配置的差异。
 
 应用默认 `ECHOMIND_INTENT_STRATEGY=retrieval`。有模型客户端时，中英文请求都可用相似示例辅助分类。优先规则仍可直接返回，demo 模式不调用模型。可显式设为 `static`、`adaptive` 或 `dynamic` 做对照。已有部署若显式配置了 `adaptive`，环境变量会覆盖默认值。
 
@@ -86,7 +86,7 @@ py -3.11 -m venv .venv-win
 
 ### 检索路径与回退
 
-`ECHOMIND_KNOWLEDGE_FAST_SEARCH=true` 启用检索加速。长文库达到 4,096 个分块后可在 FTS5 外建立紧凑倒排表。CUDA 重排优化仅在已配置相应模型时生效。运行 `python -m evaluation.rag_latency --check-code` 和 `python -m scripts.verify_rag_repeat` 可复核两轮公开实验。两个开关可独立设为 `false` 并重启，详见[第五轮配置与复现](docs/INTENT_RAG_V5.md)。
+`ECHOMIND_KNOWLEDGE_FAST_SEARCH=true` 启用检索加速。长文库达到 4,096 个分块后可在 FTS5 外建立紧凑倒排表。`ECHOMIND_KNOWLEDGE_DOMAIN_QUALITY=true` 仅作用于已配置模型的 `catalog` 和 `passage` 模式。新 E5 长文库按文本类型选择分块长度，现有库保留原始 ID。运行 `python -m evaluation.retrieval_quality --check-code` 可离线重算公开结果。开关、迁移边界及复现见[第六轮报告](docs/INTENT_RAG_V6.md)。
 
 默认 `ECHOMIND_RETRIEVAL_ROUTING=auto` 配合 Live OpenAI、Retrieval 意图识别、置信度融合和引用核验。在已校准的六篇文档上，满足条件的首次问答可跳过改写和重排。直取仍要生成回答、检查引用。导入新知识块后停止自动直取和共享时间预算，回答全部失败时阻止自动建单的保护仍然生效。显式转人工继续按权限处理。
 

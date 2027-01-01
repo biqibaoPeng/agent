@@ -240,7 +240,10 @@ def test_service_consistency_includes_confirmations(field):
 
 def test_v5_live_input_counts_and_replay():
     data = read(intent.ARCHIVE)
-    report = intent.summarize(data, check_code=True)
+    # Historical V5 was taken on a different classifier. Pin its complete
+    # evidence and verify current code separately in the V6 replay.
+    assert intent.file_hash(intent.ARCHIVE) == intent.V5_DIGEST
+    report = intent.summarize(data)
     assert report == data["results"]
     for name, n in {
         "primary": 1022,
@@ -299,7 +302,7 @@ def test_intent_archive_detects_mislabeled_or_incomplete_pairs(field):
     elif field == "omission":
         sample["rows"].pop()
     with pytest.raises(ValueError):
-        intent.validate(data, check_code=True)
+        audit.validate_v5(data)
 
 
 @pytest.mark.parametrize("name", ["fiqa", "ecom"])

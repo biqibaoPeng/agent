@@ -4,8 +4,12 @@ import argparse
 import json
 from collections import Counter
 
+from evaluation import catalog_live, retrieval_quality
 from evaluation import rag_revision as revision
-from evaluation.intent_boundary_benchmark import require
+from evaluation.intent_boundary_benchmark import file_hash, require
+
+INITIAL_LIVE = catalog_live.ARCHIVE.with_name("catalog_initial.json")
+INITIAL_SHA = "724a2b264ce39757931012f1c6ec29cec975fdd60ca6ec6762dfb13fd3ce2767"
 
 
 def count_changes(rows):
@@ -51,14 +55,72 @@ def stress_checks(name, rows):
             print(name, label, len(sample), result["changes"], "recall@10", recall)
 
 
+def catalog_sensitivity(data, *, initial=False):
+    """Retain both arms in the primary report, remove entire unhealthy pairs here."""
+    if initial:
+        require(
+            file_hash(INITIAL_LIVE) == INITIAL_SHA
+            and data == json.loads(INITIAL_LIVE.read_bytes()),
+            "Changed initial catalog comparison",
+        )
+    measured = catalog_live.summarize(data, check_code=not initial)
+    require(data["summary"] == measured, "Changed Live catalog measurements")
+    reference = catalog_live.reference(data["sample"])
+    healthy, scored, excluded = [], [], []
+    for entry, (qid, gold) in zip(data["rows"], reference, strict=True):
+        arms = entry["arms"]
+        if any(
+            not obs["ok"]
+            or obs["failed_branches"]
+            or (len(obs["docs"]) > 1 and not obs["reranked"])
+            or obs["usage"]["requests"] != obs["usage"]["completed"]
+            for obs in arms.values()
+        ):
+            excluded.append(qid)
+            continue
+        healthy.append(entry)
+        scored.append((qid, gold, {k: v["docs"] for k, v in arms.items()}))
+    return {
+        "excluded": excluded,
+        "healthy_pairs": len(healthy),
+        "sensitivity": catalog_live.scores(healthy, scored, extended=True) if healthy else None,
+    }
+
+
+def reconcile(rows, summary):
+    counts = count_changes(rows)
+    require(
+        counts["promoted"] + counts["new_at_first"] == summary["changes"]["corrected"]
+        and counts["demoted"] + counts["lost_from_first"] == summary["changes"]["regressed"],
+        "First-hit accounting failed",
+    )
+    return dict(sorted(counts.items()))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dataset", choices=revision.PROFILES)
+    p.add_argument("--quality", action="store_true", help="Explain V6 and Live branch failures")
     p.add_argument(
         "--stress-checks", action="store_true", help="Compare historical and same-run V3"
     )
     args = p.parse_args()
+    if args.quality and args.stress_checks:
+        p.error("--stress-checks compares historical V3/V4 only")
     for name in [args.dataset] if args.dataset else revision.PROFILES:
+        if args.quality:
+            for run in ("fiqa", "fiqa_existing") if name == "fiqa" else ("ecom",):
+                data = json.loads((retrieval_quality.ARCHIVE / f"{run}.json").read_bytes())
+                result = retrieval_quality.summary(data, check_code=True)
+                require(result == data["summary"], "Changed V6 retrieval measurements")
+                print(run, reconcile(data["rows"], result["full"]))
+            if name == "ecom":
+                print(
+                    "Pilot",
+                    catalog_sensitivity(json.loads(INITIAL_LIVE.read_bytes()), initial=True),
+                )
+                print("Live", catalog_sensitivity(json.loads(catalog_live.ARCHIVE.read_bytes())))
+            continue
         data = json.loads((revision.ARCHIVE / f"{name}.json").read_bytes())
         result = revision.verify(data)
         if args.stress_checks:
@@ -68,14 +130,7 @@ def main():
             if subset == "held_out":
                 pilot = revision.pilot_ids(rows)
                 rows = [r for r in rows if r[0] not in pilot]
-            counts = count_changes(rows)
-            require(
-                counts["promoted"] + counts["new_at_first"] == summary["changes"]["corrected"]
-                and counts["demoted"] + counts["lost_from_first"]
-                == summary["changes"]["regressed"],
-                "First-hit accounting failed",
-            )
-            print(name, subset, dict(sorted(counts.items())))
+            print(name, subset, reconcile(rows, summary))
 
 
 if __name__ == "__main__":

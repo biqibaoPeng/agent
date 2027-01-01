@@ -105,8 +105,9 @@ async def follow(http, tickets, conv, message):
     )
 
 
-async def measure(source):
-    cases = study.inputs()
+async def measure(source, *, cases=None):
+    if cases is None:
+        cases = study.cases_for(source)
     code = experiment_digest()
     bank = study.v4.v3.BANK
     require(
@@ -120,7 +121,12 @@ async def measure(source):
             settings.model == source["model"] and endpoint == source["endpoint"], "Changed provider"
         )
         options = settings.model_dump()
-        options.update(intent_support_path=bank, intent_contrast=True, monitor_interval=3600)
+        options.update(
+            intent_support_path=bank,
+            intent_contrast=True,
+            monitor_interval=3600,
+            intent_service_recovery=study.is_recovery(source),
+        )
         app = create_app(Settings(**options), chroma_client=stack.enter_context(isolated_chroma()))
         await stack.enter_async_context(app.router.lifespan_context(app))
         runtime = app.state.runtime
@@ -162,14 +168,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="May incur charges on non-rule inputs")
     parser.add_argument("--first", type=Path, default=study.ARCHIVE)
+    parser.add_argument(
+        "--extension",
+        type=Path,
+        help="Include the separate contact spelling holdout and priority decisions",
+    )
     parser.add_argument("--report", type=Path, default=REPORT)
     parser.add_argument("--check-code", action="store_true")
     args = parser.parse_args()
     source = json.loads(args.first.read_bytes())
-    study.validate(source, check_code=args.live, check_splits=args.live)
+    cases = None
+    if args.extension:
+        from evaluation import contact_generalization as extra
+
+        new = json.loads(args.extension.read_bytes())
+        result, source = extra.verify(
+            source, new, check_code=args.live or args.check_code, check_splits=args.live
+        )
+        require(result == new["results"], "Unverified contact decisions")
+        if args.live:
+            cases = study.cases_for(source) | {extra.EXTRA: extra.additional()}
+    else:
+        study.validate(source, check_code=args.live, check_splits=args.live)
     if args.live:
         require(not args.report.exists(), "Use a new output file")
-        result = asyncio.run(measure(source))
+        result = asyncio.run(measure(source, cases=cases))
         save(args.report, result)
     data = json.loads(args.report.read_bytes())
     if args.check_code:

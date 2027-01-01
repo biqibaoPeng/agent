@@ -490,8 +490,19 @@ class Runtime:
                 )
             if reranker is not None:
                 reranker.fast_search = settings.knowledge_fast_search
+            knowledge_class = KnowledgeBase
+            if settings.knowledge_domain_quality and settings.knowledge_fusion == "catalog":
+                from mcp.product_knowledge import ProductKnowledgeBase
+
+                knowledge_class = ProductKnowledgeBase
+            elif settings.knowledge_fusion == "passage":
+                from functools import partial
+
+                from mcp.passage_layout import open_passages
+
+                knowledge_class = partial(open_passages, quality=settings.knowledge_domain_quality)
             runtime.kb = await asyncio.to_thread(
-                KnowledgeBase,
+                knowledge_class,
                 settings.chroma_host,
                 settings.chroma_port,
                 settings.chroma_path or root / "chroma",
@@ -537,6 +548,7 @@ class Runtime:
                 intent_strategy=settings.intent_strategy,
                 intent_support=runtime.intent_support,
                 intent_service_review=settings.intent_service_review,
+                intent_service_recovery=settings.intent_service_recovery,
                 evidence_policy=settings.evidence_policy,
             )
             runtime.monitor = PerformanceMonitor(
@@ -569,6 +581,7 @@ class Runtime:
             intent_strategy=self.settings.intent_strategy,
             intent_support=self.intent_support,
             intent_service_review=self.settings.intent_service_review,
+            intent_service_recovery=self.settings.intent_service_recovery,
             evidence_policy=self.settings.evidence_policy,
         )
         tools = MCPToolManager(**self.config)

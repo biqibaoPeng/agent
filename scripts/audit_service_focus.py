@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
 
+from evaluation import contact_generalization as extension
 from evaluation import intent_focus as study
 from evaluation.intent_boundary_benchmark import require
 from scripts import check_handoff_consent as consent
@@ -14,6 +16,17 @@ from scripts import check_handoff_consent as consent
 DIRECT = study.ROOT / "docs/evidence/handoff_v5.json"
 SERVICE = study.ROOT / "docs/evidence/intent_service_live.json"
 RECOVERY = study.ROOT / "docs/evidence/intent_service_retry.json"
+
+
+def validate_v5(data):
+    """Compare historical inputs with the V5 source manifest frozen at b6e6dfd."""
+    manifest = json.dumps(data["sources"], sort_keys=True, separators=(",", ":")).encode()
+    require(
+        hashlib.sha256(manifest).hexdigest()
+        == "434fc5356d0419ffffa8531516044d4121ab0ce63ec3ed0cdd499d831a3ba25e",
+        "Changed V5 classifier manifest",
+    )
+    study.validate(data)
 
 
 def examine(groups, names):
@@ -101,21 +114,57 @@ def audit_retry(data, retry):
     return counts
 
 
+def audit_extension(source, data):
+    """Keep the local replay distinct from the independent, newly measured sample."""
+    result, view = extension.verify(source, data, check_code=True)
+    require(result == data["results"], "Changed Live holdout")
+    splits = view["splits"]
+    replay = examine(splits, (study.recovery.NEW,))["all"]
+    rows = iter(splits[extension.EXTRA]["rows"])
+    details = {}
+    for label, n in extension.QUOTAS:
+        target = extension.frozen.v3.MAPPING[label]
+        counts = [Counter() for _ in range(2)]
+        for _ in range(n):
+            row = next(rows)
+            for arm, count in enumerate(counts):
+                count[row[arm]] += 1
+        details[label] = {
+            "total": n,
+            "correct": [c[target] for c in counts],
+            "remaining": {k: v for k, v in counts[1].items() if k != target},
+        }
+    for arm, key in enumerate(("before", "after")):
+        require(
+            sum(d["correct"][arm] for d in details.values()) == result[key]["correct"],
+            "Incomplete breakdown by original label",
+        )
+    return {"priority_replay": replay, "live_by_original_label": details}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=study.ARCHIVE)
+    parser.add_argument("--extension", type=Path, help="Separate changed rules from new Live data")
     parser.add_argument("--consent", type=Path, default=DIRECT)
     parser.add_argument("--service", type=Path, default=SERVICE)
     parser.add_argument("--retry", type=Path, default=RECOVERY)
     args = parser.parse_args()
     data = json.loads(args.report.read_bytes())
+    if args.report.resolve() == study.ARCHIVE.resolve():
+        validate_v5(data)
     require(study.summarize(data) == data["results"], "Changed intent metrics")
-    for key, names in (
+    groups = [
         ("primary", study.SPLITS),
         ("transfer", study.TRANSFER),
         (study.FOCUS, (study.FOCUS,)),
-    ):
+    ]
+    if study.is_recovery(data):
+        groups.append((study.recovery.NEW, (study.recovery.NEW,)))
+    for key, names in groups:
         print(key, json.dumps(examine(data["splits"], names), ensure_ascii=False))
+    if args.extension:
+        print(json.dumps(audit_extension(data, json.loads(args.extension.read_bytes()))))
     for path, focus in ((args.consent, False), (args.service, True)):
         print(path.name, audit_service(json.loads(path.read_bytes()), focus=focus))
     data = json.loads(args.service.read_bytes())

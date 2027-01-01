@@ -20,6 +20,7 @@ from anthropic import AsyncAnthropic
 
 from core.llm_utils import before_deadline, extract_text_content
 from core.retrieval_routing import prefer_original
+from mcp import catalog_recall
 
 logger = logging.getLogger(__name__)
 
@@ -450,11 +451,28 @@ class MCPToolManager:
         # lookup still uses its tool timeout and the enclosing chat deadline.
         if self._client is None:
             optional_until = None
-        sub_queries = (
-            await before_deadline(optional_until, self.rewrite_query, query, n=3)
-            if allow_generation
-            else [original]
-        )
+        variants = None
+        if (
+            allow_generation
+            and self._client is not None
+            and tool_name == "knowledge_search"
+            and getattr(ranker, "catalog_probe", False) is True
+            and catalog_recall.product_probe(original)
+        ):
+            # Resolve literal SKUs locally first. Unsupported tools never reach here.
+            version = self._generation
+            initial = await asyncio.gather(recall(original), return_exceptions=True)
+            if version != self._generation:
+                initial = []
+            if self._merge_hits(tool_name, query, initial) == []:
+                variants = await catalog_recall.aliases(self._client, self._model, original)
+            sub_queries = [original, *(variants or [])]
+        else:
+            sub_queries = (
+                await before_deadline(optional_until, self.rewrite_query, query, n=3)
+                if allow_generation
+                else [original]
+            )
         budget_stage = None
         if sub_queries is None:
             sub_queries, budget_stage = [query], "rewrite"
@@ -468,6 +486,8 @@ class MCPToolManager:
             return ToolResult(
                 False, [], tool_name, error="知识检索不可用", budget_stage=budget_stage
             )
+        if variants is not None:
+            candidates = [h for h in candidates if catalog_recall.alias_match(h, variants)]
         if ranker is not None and len(candidates) >= 2:
             # Score once against the user's original intent, after filtering every
             # branch. Reserve original hits so rewrite scores cannot crowd them out.
@@ -478,7 +498,10 @@ class MCPToolManager:
             try:
                 ranked = await asyncio.wait_for(
                     asyncio.to_thread(
-                        ranker.rank_merged, query, pool[: ranker.rank_depth(top_k)], top_k
+                        ranker.rank_merged,
+                        " ".join([query, *variants]) if variants else query,
+                        pool[: ranker.rank_depth(top_k)],
+                        top_k,
                     ),
                     timeout=tool.timeout_s,
                 )

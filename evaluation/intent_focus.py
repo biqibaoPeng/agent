@@ -1,4 +1,4 @@
-"""Paired V4/V5 Live evaluation with a separate, fixed minority-class challenge."""
+"""Paired V4/V5 and V5/V6 service studies. Share only identical requests within a pair."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 from core.intent_recognizer import IntentRecognizer
 from core.intent_support import IntentSupport
 from core.openai_responses import OpenAIResponsesClient
+from evaluation import intent_recovery_split as recovery
 from evaluation import intent_revision as v4
 from evaluation.dynamic_label_benchmark import paired
 from evaluation.intent_boundary_benchmark import describe, file_hash, require
@@ -20,6 +21,8 @@ from scripts.audit_intent_changes import intervals
 
 ROOT = v4.ROOT
 ARCHIVE = ROOT / "docs/evidence/intent_focus.json"
+RECOVERY = ARCHIVE.with_name("intent_recovery.json")
+V5_DIGEST = "299fc03aec2f502b620de35bf5d85baf083982b236e0c8c3dd6909ce1a168b68"
 LABELS = ("complaint", "escalation")
 TRANSFER = (v4.v3.TRANSFER, v4.ADDITIONAL)
 
@@ -29,6 +32,8 @@ def sources():
         "service": file_hash(ROOT / "core/service_intents.py"),
         "splitter": file_hash(ROOT / "evaluation/intent_focus_split.py"),
         "experiment": file_hash(Path(__file__)),
+        "recovery": file_hash(ROOT / "core/service_recovery.py"),
+        "holdout": file_hash(ROOT / "evaluation/intent_recovery_split.py"),
     }
 
 
@@ -82,13 +87,31 @@ def references():
     }
 
 
+def is_recovery(data):
+    require(data.get("comparison", "v4-v5") in ("v4-v5", "v5-v6"), "Unknown comparison")
+    return data.get("comparison") == "v5-v6"
+
+
+def cases_for(data):
+    return recovery.inputs() if is_recovery(data) else inputs()
+
+
 def validate(data, *, partial=False, check_splits=False, check_code=False):
     bank, ref = references()
+    current = is_recovery(data)
+    if current:
+        ref[recovery.NEW] = {
+            "digest": recovery.SIGNATURE,
+            "duplicates": [],
+            "gold": [
+                v4.v3.MAPPING[label] for label, n in recovery.QUOTAS.items() for _ in range(n)
+            ],
+        }
     require(data["bank"] == bank and data["training"] == v4.v3.BANK_SHA, "Changed support")
     require(set(ref) == set(data["splits"]), "Missing evaluation split")
     if check_code:
         require(data["sources"] == sources(), "Changed inference code")
-    groups = inputs() if check_splits else None
+    groups = cases_for(data) if check_splits else None
     requests = completed = 0
     for name, info in ref.items():
         group = data["splits"][name]
@@ -102,10 +125,10 @@ def validate(data, *, partial=False, check_splits=False, check_code=False):
         expected = []
         for i, (a, b, ca, cb, fa, fb, status) in enumerate(rows):
             if a == "escalation":
-                require(a == b and not ca and not cb, "Lost a direct request")
+                require(a == b and (current or not ca and not cb), "Lost a contact request")
             elif b == "escalation":
                 expected.append(i)
-            require(ca or not cb, "Additional V5 call")
+            require(ca or not cb, "Unexpected additional call")
             require(
                 (ca, fa) == (cb, fb) or (ca and not cb and b == "escalation"),
                 "Divergent provider path",
@@ -130,7 +153,7 @@ def summarize(data, **checks):
     groups = data["splits"]
     output = {}
     for name, g in groups.items():
-        output[name] = results(g["rows"], g["gold"], bootstrap=name == FOCUS)
+        output[name] = results(g["rows"], g["gold"], bootstrap=name in (FOCUS, recovery.NEW))
         output[name]["confirmations"] = len(g["confirm"])
     for key, names in (("primary", SPLITS), ("deduplicated", SPLITS), ("transfer", TRANSFER)):
         samples = [
@@ -141,10 +164,32 @@ def summarize(data, **checks):
             if key != "deduplicated" or i not in group["duplicates"]
         ]
         output[key] = results(*map(list, zip(*samples, strict=True)), bootstrap=True)
+    if is_recovery(data):
+        for key, names in (
+            ("primary", SPLITS),
+            ("transfer", TRANSFER),
+            (FOCUS, [FOCUS]),
+            (recovery.NEW, [recovery.NEW]),
+        ):
+            parts = [groups[name] for name in names]
+            rows = [r for part in parts for r in part["rows"]]
+            gold = [g for part in parts for g in part["gold"]]
+            output[key]["commerce"] = {
+                arm: {
+                    label: metrics(gold, [r[i] for r in rows], label)
+                    | {
+                        "as_" + other: sum(
+                            g == label and r[i] == other for g, r in zip(gold, rows, strict=True)
+                        )
+                    }
+                    for label, other in (("query", "request"), ("request", "query"))
+                }
+                for i, arm in enumerate(("before", "after"))
+            }
     return output
 
 
-async def classify(client, model, case, index, bank):
+async def classify(client, model, case, index, bank, *, current=False):
     shared = PairedRequests(client)
     pair = {}
     confirmation = False
@@ -155,7 +200,8 @@ async def classify(client, model, case, index, bank):
             client=shared,
             intent_strategy="retrieval",
             support=bank,
-            service_review=bool(arm),
+            service_review=current or bool(arm),
+            service_recovery=current and bool(arm),
         )
         shared.ids = []
         answer = await recognizer.recognize(case.message, (case.context or {}).get("history"))
@@ -166,15 +212,15 @@ async def classify(client, model, case, index, bank):
     require(len(shared.calls) <= 1, "Different provider requests")
     status = shared.calls[0][0] if shared.calls else "rule"
     row = [x for column in zip(pair[0], pair[1], strict=True) for x in column]
-    return row + [status], confirmation
+    return row + [status], confirmation and pair[0][0] != "escalation"
 
 
-async def measure(path, batch):
+async def measure(path, batch, *, current=False):
     from scripts.verify_shipping import settings_for_run
 
     require((ROOT / "docs").resolve() not in path.resolve().parents, "Use a scratch checkpoint")
     settings = settings_for_run(ROOT / "logs", True)
-    groups = inputs()
+    groups = recovery.inputs() if current else inputs()
     bank_path = v4.v3.BANK
     meta = {
         "sources": sources(),
@@ -183,6 +229,8 @@ async def measure(path, batch):
         "training": v4.v3.BANK_SHA,
         "bank": hashlib.sha256(bank_path.read_bytes()).hexdigest(),
     }
+    if current:
+        meta["comparison"] = "v5-v6"
     data = meta | {
         "started": now(),
         "models": [],
@@ -191,6 +239,7 @@ async def measure(path, batch):
     }
     if path.exists():
         data = json.loads(path.read_bytes())
+        require(is_recovery(data) == current, "Different comparison")
         require(all(data[k] == v for k, v in meta.items()), "Changed run settings")
     validate(data, partial=True)
     bank = IntentSupport.load(bank_path, contrast=True)
@@ -204,7 +253,14 @@ async def measure(path, batch):
                 before = snapshot(client)
                 pairs = await asyncio.gather(
                     *(
-                        classify(client, settings.model, c, i, bank)
+                        classify(
+                            client,
+                            settings.model,
+                            c,
+                            i,
+                            bank,
+                            **({"current": True} if current else {}),
+                        )
                         for i, c in enumerate(cases[start : start + batch], start)
                     )
                 )
@@ -233,18 +289,27 @@ async def measure(path, batch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live", action="store_true", help="Billable paired run on 2,126 inputs")
-    parser.add_argument("--report", type=Path, default=ARCHIVE)
+    parser.add_argument(
+        "--live", action="store_true", help="Billable paired run on the selected splits"
+    )
+    parser.add_argument(
+        "--recovery", action="store_true", help="V5 vs V6, including a new 600-case split"
+    )
+    parser.add_argument("--report", type=Path)
     parser.add_argument("--batch", type=int, choices=range(1, 5), default=4)
     parser.add_argument("--check-splits", action="store_true")
     parser.add_argument("--check-code", action="store_true")
     args = parser.parse_args()
+    args.report = args.report or (RECOVERY if args.recovery else ARCHIVE)
+    if args.report.resolve() == ARCHIVE.resolve():
+        require(file_hash(ARCHIVE) == V5_DIGEST, "Changed V5 evidence")
     if args.live:
-        asyncio.run(measure(args.report, args.batch))
+        asyncio.run(measure(args.report, args.batch, current=args.recovery))
     data = json.loads(args.report.read_bytes())
+    require(is_recovery(data) == args.recovery, "Use --recovery for V6")
     report = summarize(data, check_splits=args.check_splits, check_code=args.check_code)
     require(data["results"] == report, "Changed metrics")
-    for name in ("primary", "transfer", FOCUS):
+    for name in ("primary", "transfer", FOCUS, *([recovery.NEW] if args.recovery else [])):
         print(name, report[name]["paired"], report[name]["ci95"])
 
 

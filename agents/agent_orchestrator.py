@@ -452,6 +452,7 @@ class AgentOrchestrator:
         evidence_policy: str = "legacy",
         intent_support: IntentSupport | None = None,
         intent_service_review: bool = True,
+        intent_service_recovery: bool = True,
     ):
         kwargs: Dict[str, Any] = {"api_key": api_key}
         if base_url:
@@ -468,6 +469,7 @@ class AgentOrchestrator:
             intent_strategy=intent_strategy,
             support=intent_support,
             service_review=intent_service_review,
+            service_recovery=intent_service_recovery,
         )
         self._skill_manager = skill_manager
         self._verify_evidence = client is not None and evidence_policy == "verified"

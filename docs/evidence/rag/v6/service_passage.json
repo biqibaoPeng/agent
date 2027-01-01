@@ -1,0 +1,63 @@
+{
+  "profile": "passage",
+  "code": "93b9a29f228287d4377bbe9403a151861e36b62815336cc2d4849eee4a0701b3",
+  "suite": "c15159f1dac4872ceedc47a72f9ada2f7d87efaaf7f90dddcb0091cbbda29ac4",
+  "model": "gpt-6.1-sol",
+  "device": "cuda",
+  "usage": {
+    "requests": 16,
+    "completed": 16,
+    "reported_requests": 16,
+    "input_tokens": 24887,
+    "output_tokens": 1174
+  },
+  "chat_timeouts": [],
+  "rows": [
+    {
+      "case": 0,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true
+    },
+    {
+      "case": 1,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true
+    },
+    {
+      "case": 2,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true
+    },
+    {
+      "case": 3,
+      "top1": true,
+      "reranked": true,
+      "fact": true,
+      "citation": true,
+      "no_ticket": true,
+      "healthy": true
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "top1": 4,
+    "reranked": 4,
+    "fact": 4,
+    "citation": 4,
+    "no_ticket": 4,
+    "healthy": 4
+  }
+}
