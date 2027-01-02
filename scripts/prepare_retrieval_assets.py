@@ -9,11 +9,12 @@ from uuid import uuid4
 
 import httpx
 
-from evaluation.intent_consensus import ARCHIVE, BANK, BITEXT_SHA
-from mcp import knowledge_catalog, knowledge_e5
-from mcp.knowledge_reranker import FILES, REVISION
+from benchmarks.intent.intent_consensus import ARCHIVE, BANK, BITEXT_SHA
+from benchmarks.retrieval.retrieval_corpus import DIGESTS
+from echomind.retrieval.catalog import models as knowledge_catalog
+from echomind.retrieval.encoders import e5 as knowledge_e5
+from echomind.retrieval.encoders.reranker import FILES, REVISION
 from scripts.export_knowledge_encoder import EXPECTED, SOURCE
-from scripts.retrieval_corpus import DIGESTS
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
 PUBLIC = "https://huggingface.co/datasets/"

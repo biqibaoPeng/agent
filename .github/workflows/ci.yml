@@ -25,112 +25,19 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: |
+            requirements*.txt
+            requirements/*.txt
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pip check
       - run: python -m ruff check .
       - run: python -m ruff format --check .
+      - run: python -m scripts.check_docs
       - run: >-
           python -m pytest -q --cov --cov-report=term-missing --cov-fail-under=85
           -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
-      - run: python -m scripts.verify_evidence_benchmark
-      - run: python -m scripts.audit_shipping_quality
-      - run: python -m scripts.ragrouter_reference
-      - run: python -m scripts.audit_route_transfer
-      - run: python -m scripts.verify_routing --enforce
-      - run: python -m scripts.check_routing_controls
-      - run: python -m scripts.check_routing_timeouts
-      - run: python -m scripts.check_route_release
-      - run: python -m scripts.check_memory_writes
-      - run: python -m scripts.check_memory_identity
-      - run: python -m scripts.check_memory_neighbors
-      - run: python -m scripts.verify_memory
-      - run: python -m scripts.verify_memory_reliability
-      - run: python -m scripts.verify_privacy
-      - run: python -m scripts.verify_sirerag
-      - run: python -m scripts.verify_public_snapshot
-      - run: python -m scripts.verify_lightmem
-      - run: python -m scripts.check_support_journey
-      - run: >-
-          python -m scripts.verify_tau_evidence
-          --first docs/evidence/tau_shipping_chat_live_first.json
-          --second docs/evidence/tau_shipping_chat_live_second.json
-      - run: python -m evaluation.retrieval
-      - name: Check paired module results without API calls or model downloads
-        run: |
-          python -m scripts.verify_live_intent --details retrieval
-          python -m evaluation.intent_boundary_benchmark
-          python -m evaluation.intent_consensus
-          python -m evaluation.intent_revision
-          python -m scripts.audit_intent_changes
-          python -m evaluation.intent_focus
-          python -m evaluation.intent_focus --recovery
-          python -m evaluation.contact_generalization --check-code
-          python -m scripts.verify_intent_defaults --check-code
-          python -m scripts.verify_v6_archive
-          python -m scripts.verify_v7_archive
-          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json
-          python -m scripts.audit_service_focus --report docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --consent docs/evidence/handoff_v6.json --service docs/evidence/service_v6.json
-          python -m scripts.recheck_intent_failures
-          python -m scripts.verify_contact_flow
-          python -m scripts.audit_service_focus
-          python -m evaluation.retrieval_development
-          python -m evaluation.retrieval_profiles
-          python -m evaluation.cross_retrieval
-          python -m evaluation.rag_revision
-          python -m evaluation.rag_latency
-          python -m evaluation.retrieval_quality
-          python -m evaluation.catalog_live
-          python -m evaluation.catalog_live --report docs/evidence/rag/v6/catalog_cpu.json
-          python -m scripts.verify_rag_repeat
-          python -m scripts.verify_rag_repeat --quality
-          python -m scripts.verify_shipping_snapshot
-          python -m scripts.benchmark_passage_index
-          python -m scripts.audit_rag_changes --stress-checks
-          python -m scripts.audit_rag_changes --quality
-          python -m scripts.verify_passage_answers
-          python -m scripts.verify_retrieval_service
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v5
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v6
-          python -m evaluation.answer_quality fiqa_dev
-          python -m evaluation.answer_quality fiqa
-          python -m evaluation.answer_quality ecom
-          python -m scripts.verify_rag_repeat --answers
-          python -m evaluation.answer_live
-          python -m scripts.check_answer_rewrite
-          python -m scripts.verify_answer_reader
-          python -m scripts.audit_answer_changes
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise
-          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json
-          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json
-          python -m scripts.verify_rag_repeat --answers --report docs/evidence/rag/reads/repeat.json
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --check-code
-          python -m scripts.verify_retrieval_service --folder docs/evidence/rag/reads --listwise --check-code
-          python -m scripts.verify_shipping_snapshot --report docs/evidence/rag/reads/shipping.json --check-code
-          python -m scripts.resume_shipping_eval --report docs/evidence/rag/reads/shipping_continuation.json
-          python -m scripts.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/reads/contact.json --check-code
-          python -m scripts.check_minilm_batches
-          python -m scripts.check_policy_scope
-          python -m scripts.benchmark_service_revision policy
-          python -m scripts.benchmark_service_revision policy --expanded
-          python -m scripts.benchmark_service_revision memory
-          python -m evaluation.episode_links_benchmark
-          python -m scripts.benchmark_episode_subjects
-          python -m scripts.read_episode_links
-          python -m scripts.read_indexed_episodes
-          python -m scripts.benchmark_episode_paths
-          python -m scripts.benchmark_episode_paths --release
-          python -m scripts.read_episode_paths
-          python -m scripts.recheck_episode_paths
-          python -m scripts.audit_episode_paths --selection docs/evidence/memory/path_release.json
-          python -m scripts.benchmark_path_latency
-          python -m scripts.benchmark_linked_recall
-          python -m scripts.benchmark_linked_recall --service
-          python -m scripts.check_handoff_consent
-          python -m scripts.check_handoff_consent --focus
-          python -m scripts.replay_linked_reader
-          python -m scripts.verify_service_journeys
+      - name: Recompute frozen experiments and validate their sources
+        run: python -m benchmarks --jobs 2
       - run: docker compose --env-file .env.example config --quiet
       - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.ranking.yml config --quiet
       - run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.bge.yml config --quiet
@@ -152,7 +59,7 @@ jobs:
       - run: python -m pip install httpx==0.28.1
       - run: docker compose --env-file .env.example up -d --build --wait --wait-timeout 180
       - run: python scripts/demo.py --port 8080
-      - run: docker compose --env-file .env.example exec -T echomind python -m evaluation.retrieval --neural
+      - run: docker compose --env-file .env.example exec -T echomind python -m echomind.evaluation.retrieval --neural
       - run: python scripts/check_stack.py --project echomindci --exercise-recovery
       - if: failure()
         run: docker compose --env-file .env.example logs --tail=50

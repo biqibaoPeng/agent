@@ -11,7 +11,7 @@ skills/billing_support/SKILL.md           # 账单服务：扣款、退款、发
 skills/shipping_support/SKILL.md          # 通用 Agent 处理配送时效、查件、改址和签收争议
 ```
 
-[物流实现复盘](../docs/LEARNING_07_LOGISTICS_IMPLEMENTATION.md) 说明了如何验证规则命中。live 会将匹配规则加入系统提示，demo 使用本地物流规则和检索资料。重载 Skill 不会改写知识库或本地 Python 逻辑。
+[物流实现复盘](../docs/learning/06-support.md) 说明了如何验证规则命中。live 会将匹配规则加入系统提示，demo 使用本地物流规则和检索资料。重载 Skill 不会改写知识库或本地 Python 逻辑。
 
 ## Skill 文件格式
 

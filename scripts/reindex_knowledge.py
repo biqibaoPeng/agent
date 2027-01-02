@@ -3,8 +3,8 @@
 import argparse
 from pathlib import Path
 
-from mcp.knowledge_base import connect_chroma
-from mcp.knowledge_encoder import BgeEncoder, ensure_copied, is_knowledge
+from echomind.retrieval.encoders.bge import BgeEncoder, ensure_copied, is_knowledge
+from echomind.retrieval.storage import connect_chroma
 
 
 def migrate(source, target):
@@ -60,11 +60,11 @@ def main():
     ):
         parser.error("Use the existing Chroma data directory")
     if args.catalog_dir:
-        from mcp.knowledge_catalog import CatalogEncoder
+        from echomind.retrieval.catalog.models import CatalogEncoder
 
         encoder = CatalogEncoder(args.catalog_dir, device=args.device)
     elif args.e5_dir:
-        from mcp.knowledge_e5 import E5Encoder
+        from echomind.retrieval.encoders.e5 import E5Encoder
 
         encoder = E5Encoder(args.e5_dir, device=args.device)
     else:

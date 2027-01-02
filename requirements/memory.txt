@@ -1,0 +1,25 @@
+# Optional isolated reference environment. No change to the API or CI runtime.
+-r official-dynamic.txt
+numpy==2.4.6
+pandas==3.1.2
+pyarrow==26.0.1
+openai==2.30.0
+nltk==3.9.2
+rank-bm25==0.2.2
+rouge-score==0.1.2
+editdistance==0.8.1
+absl-py==2.3.1
+tiktoken==0.13.0
+datasets==5.2.0
+posthog==3.25.0
+chromadb==0.6.3
+onnxruntime==1.32.0
+# /chat and the optional Live reader use the project's API and transport.
+fastapi==0.140.13
+uvicorn[standard]==0.51.0
+pydantic==2.13.4
+python-multipart==0.0.32
+redis==6.4.0
+prometheus-client==0.21.1
+httpx[socks]==0.28.1
+python-dotenv==1.2.2

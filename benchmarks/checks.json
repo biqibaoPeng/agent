@@ -1,0 +1,119 @@
+{
+  "archives": [
+    "benchmarks.archives.release",
+    "benchmarks.archives.verify_v6_archive",
+    "benchmarks.archives.verify_v7_archive"
+  ],
+  "grounding": [
+    "benchmarks.grounding.verify_evidence_benchmark",
+    "benchmarks.grounding.verify_sirerag",
+    "benchmarks.grounding.verify_public_snapshot"
+  ],
+  "intent": [
+    "benchmarks.intent.verify_live_intent --details retrieval",
+    "benchmarks.intent.intent_boundary_benchmark",
+    "benchmarks.intent.intent_consensus",
+    "benchmarks.intent.intent_revision",
+    "benchmarks.intent.audit_intent_changes",
+    "benchmarks.intent.intent_focus",
+    "benchmarks.intent.intent_focus --recovery",
+    "benchmarks.intent.contact_generalization",
+    "benchmarks.intent.verify_intent_defaults",
+    "benchmarks.intent.audit_service_focus --report docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --consent docs/evidence/handoff_v6.json --service docs/evidence/service_v6.json",
+    "benchmarks.intent.recheck_intent_failures",
+    "benchmarks.intent.audit_service_focus"
+  ],
+  "memory": [
+    "benchmarks.memory.check_memory_writes",
+    "benchmarks.memory.check_memory_identity",
+    "benchmarks.memory.check_memory_neighbors",
+    "benchmarks.memory.verify_memory",
+    "benchmarks.memory.verify_memory_reliability",
+    "benchmarks.memory.verify_lightmem"
+  ],
+  "multihop": [
+    "benchmarks.multihop.episode_links_benchmark",
+    "benchmarks.multihop.benchmark_episode_subjects",
+    "benchmarks.multihop.read_episode_links",
+    "benchmarks.multihop.read_indexed_episodes",
+    "benchmarks.multihop.benchmark_episode_paths",
+    "benchmarks.multihop.benchmark_episode_paths --release",
+    "benchmarks.multihop.read_episode_paths",
+    "benchmarks.multihop.recheck_episode_paths",
+    "benchmarks.multihop.transfer_episode_paths",
+    "benchmarks.multihop.audit_episode_paths --selection docs/evidence/memory/path_release.json",
+    "benchmarks.multihop.benchmark_path_latency",
+    "benchmarks.multihop.benchmark_linked_recall",
+    "benchmarks.multihop.benchmark_linked_recall --service",
+    "benchmarks.multihop.replay_linked_reader"
+  ],
+  "privacy": [
+    "benchmarks.privacy.verify_privacy"
+  ],
+  "ranking": [
+    "benchmarks.ranking.answer_quality fiqa_dev",
+    "benchmarks.ranking.answer_quality fiqa",
+    "benchmarks.ranking.answer_quality ecom",
+    "benchmarks.ranking.answer_live",
+    "benchmarks.ranking.check_answer_rewrite",
+    "benchmarks.ranking.verify_answer_reader",
+    "benchmarks.ranking.audit_answer_changes"
+  ],
+  "retrieval": [
+    "echomind.evaluation.retrieval",
+    "benchmarks.retrieval.retrieval_development",
+    "benchmarks.retrieval.retrieval_profiles",
+    "benchmarks.retrieval.cross_retrieval",
+    "benchmarks.retrieval.rag_revision",
+    "benchmarks.retrieval.rag_latency",
+    "benchmarks.retrieval.retrieval_quality",
+    "benchmarks.retrieval.catalog_live",
+    "benchmarks.retrieval.catalog_live --report docs/evidence/rag/v6/catalog_cpu.json",
+    "benchmarks.retrieval.verify_rag_repeat",
+    "benchmarks.retrieval.verify_rag_repeat --quality",
+    "benchmarks.retrieval.benchmark_passage_index",
+    "benchmarks.retrieval.audit_rag_changes --stress-checks",
+    "benchmarks.retrieval.audit_rag_changes --quality",
+    "benchmarks.retrieval.verify_passage_answers",
+    "benchmarks.retrieval.verify_retrieval_service",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/v5",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/v6",
+    "benchmarks.retrieval.verify_rag_repeat --answers",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/v7",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/v7 --listwise",
+    "benchmarks.retrieval.verify_rag_repeat --answers --report docs/evidence/rag/reads/repeat.json",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/reads",
+    "benchmarks.retrieval.verify_retrieval_service --folder docs/evidence/rag/reads --listwise",
+    "benchmarks.retrieval.check_minilm_batches",
+    "benchmarks.retrieval.check_policy_scope"
+  ],
+  "routing": [
+    "benchmarks.routing.ragrouter_reference",
+    "benchmarks.routing.audit_route_transfer",
+    "benchmarks.routing.verify_routing --enforce",
+    "benchmarks.routing.check_routing_controls",
+    "benchmarks.routing.check_routing_timeouts",
+    "benchmarks.routing.check_route_release"
+  ],
+  "service": [
+    "benchmarks.service.check_support_journey",
+    "benchmarks.service.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/intent_contact_v6.json",
+    "benchmarks.service.verify_contact_flow",
+    "benchmarks.service.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/v7/contact.json",
+    "benchmarks.service.verify_contact_flow --first docs/evidence/intent_recovery.json --extension docs/evidence/intent_generalization.json --report docs/evidence/rag/reads/contact.json",
+    "benchmarks.service.benchmark_service_revision policy",
+    "benchmarks.service.benchmark_service_revision policy --expanded",
+    "benchmarks.service.benchmark_service_revision memory",
+    "benchmarks.service.check_handoff_consent",
+    "benchmarks.service.check_handoff_consent --focus",
+    "benchmarks.service.verify_service_journeys"
+  ],
+  "shipping": [
+    "benchmarks.shipping.audit_shipping_quality",
+    "benchmarks.shipping.verify_tau_evidence --first docs/evidence/tau_shipping_chat_live_first.json --second docs/evidence/tau_shipping_chat_live_second.json",
+    "benchmarks.shipping.verify_shipping_snapshot",
+    "benchmarks.shipping.verify_shipping_snapshot --report docs/evidence/rag/v7/shipping.json",
+    "benchmarks.shipping.verify_shipping_snapshot --report docs/evidence/rag/reads/shipping.json",
+    "benchmarks.shipping.resume_shipping_eval --report docs/evidence/rag/reads/shipping_continuation.json"
+  ]
+}

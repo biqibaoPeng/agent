@@ -28,23 +28,21 @@ RUN pip install --upgrade pip && \
 RUN python -c "from chromadb.utils.embedding_functions import DefaultEmbeddingFunction; DefaultEmbeddingFunction()(['warmup'])"
 
 FROM scratch AS sources
-COPY agents/ /app/agents/
 COPY api/ /app/api/
-COPY core/ /app/core/
-COPY evaluation/ /app/evaluation/
-COPY mcp/ /app/mcp/
-COPY memory/ /app/memory/
-COPY monitor/ /app/monitor/
+COPY echomind/ /app/echomind/
 COPY skills/ /app/skills/
-COPY tools/ /app/tools/
+COPY fixtures/retrieval_regression.json /app/fixtures/
+COPY fixtures/shipping.json /app/fixtures/
 
 # ── 阶段 3：开发镜像 ──────────────────────────────────────────────────────────
 FROM dependencies AS development
 
-COPY requirements-dev.txt pytest.ini ruff.toml .coveragerc ./
+COPY requirements-dev.txt pyproject.toml ./
 RUN pip install -r requirements-dev.txt && pip check
 COPY --from=sources /app/ ./
 COPY scripts/ ./scripts/
+COPY benchmarks/ ./benchmarks/
+COPY fixtures/ ./fixtures/
 COPY tests/ ./tests/
 COPY docs/evidence/ ./docs/evidence/
 
@@ -72,7 +70,7 @@ COPY --from=dependencies --chown=echomind:echomind /root/.cache/chroma /home/ech
 
 # 复制应用代码
 COPY --from=sources --chown=echomind:echomind /app/ ./
-COPY --chown=echomind:echomind scripts/reindex_knowledge.py ./scripts/
+COPY --chown=echomind:echomind scripts/__init__.py scripts/reindex_knowledge.py ./scripts/
 
 # 创建必要目录，只调整运行期需要写入的目录权限，避免递归 chown 整个应用。
 RUN mkdir -p /app/data/chroma /app/logs /app/config && \
@@ -89,9 +87,9 @@ CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "
 # Opt-in CPU ranking image. Model weights stay in a read-only host mount.
 FROM runtime AS ranking
 USER root
-COPY requirements-reranker.txt ./
+COPY requirements/reranker.txt ./requirements/
 RUN python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0 && \
-    python -m pip install -r requirements-reranker.txt && python -m pip check
+    python -m pip install -r requirements/reranker.txt && python -m pip check
 ENV OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
 USER echomind
 

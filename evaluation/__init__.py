@@ -1,1 +1,0 @@
-# EchoMind evaluation package

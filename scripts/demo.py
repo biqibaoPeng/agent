@@ -85,7 +85,7 @@ async def run(port, requests, concurrency):
         check(mixed["agents"] == ["billing", "general"], "物流和退款未分工")
         check("查件" in mixed["response"] and "审核" in mixed["response"], "遗漏查件或退款信息")
         check(not mixed["ticket_id"], "普通物流咨询意外建单")
-        dataset = Path(__file__).resolve().parents[1] / "evaluation" / "datasets" / "shipping.json"
+        dataset = Path(__file__).resolve().parents[1] / "fixtures" / "shipping.json"
         cases = json.loads(dataset.read_text(encoding="utf-8"))
         shipping = (await api.post("/eval/run", json=cases)).raise_for_status().json()
         print("物流评测", shipping["passed"], "/", shipping["total"], mixed["agents"])

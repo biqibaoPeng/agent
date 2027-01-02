@@ -10,9 +10,9 @@ from pathlib import Path
 
 import numpy as np
 
-from core.intent_recognizer import IntentCategory
-from core.intent_support import DIM, FORMAT, IntentSupport, K, normalize
-from mcp.compact_minilm import compact_minilm
+from echomind.intent.models import IntentCategory
+from echomind.intent.support import DIM, FORMAT, IntentSupport, K, normalize
+from echomind.retrieval.encoders.compact_minilm import compact_minilm
 
 
 def clean(rows, blocked=()):
@@ -27,9 +27,9 @@ def clean(rows, blocked=()):
 
 
 def public_examples():
-    from evaluation.dynamic_label_benchmark import load_dataset
-    from evaluation.intent_boundary_benchmark import ORDER, expected, split
-    from evaluation.live_intent_benchmark import digest
+    from benchmarks.intent.dynamic_label_benchmark import load_dataset
+    from benchmarks.intent.intent_boundary_benchmark import ORDER, expected, split
+    from benchmarks.intent.live_intent_benchmark import digest
 
     blocked = []
     for name in ORDER:
